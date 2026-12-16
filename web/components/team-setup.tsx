@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Check, Copy, ArrowRight } from 'lucide-react';
-import type { ModelProvider } from '../../shared/contracts/model-settings';
 import { api } from '../lib/api';
 import { Avatar, Logo } from './ui';
 import './team.css';
@@ -43,21 +42,32 @@ export function CopyValue({ value, label }: { value: string; label: string }) {
     </div>
   );
 }
-const providers: Record<ModelProvider, string> = {
-  anthropic: 'Anthropic · ANTHROPIC_API_KEY with MODEL_AUTH_MODE=api-key, or workload identity',
-  openai: 'OpenAI · workload identity with a service account and managed token file',
-  gemini: 'Gemini · GEMINI_API_KEY and a qualified shared-v1 model',
-  openrouter: 'OpenRouter · OPENROUTER_API_KEY and a qualified shared-v1 publisher/model',
-};
+// Only poll the read-only readiness endpoint while the app takes over from setup.
+async function waitForHub() {
+  for (let n = 0; n < 30; n++) {
+    const ready = await fetch('/healthz', {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(1500),
+    }).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (ready) return;
+    await new Promise((resolve) => window.setTimeout(resolve, 350));
+  }
+  throw Error(
+    'Your team was created. The Hub is still starting. Try opening it again in a moment.',
+  );
+}
 export function TeamSetup({
-  provider,
+  owner = false,
   invite,
   onSignedIn,
   onCancel,
 }: {
-  provider?: ModelProvider;
+  owner?: boolean;
   invite?: string;
-  onSignedIn: () => void;
+  onSignedIn: (destination?: 'team') => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(''),
@@ -68,9 +78,8 @@ export function TeamSetup({
     [step, setStep] = useState(0);
   const [error, setError] = useState(''),
     [pending, setPending] = useState(false);
-  const owner = !!provider;
   const steps = owner
-    ? ['Name your team', 'Save your key', 'Connect your Workflow']
+    ? ['Name your team', 'Save your key', 'Invite teammates']
     : ['Your profile', 'Save your key', 'Open your hub'];
   async function submit() {
     if (pending) return;
@@ -88,12 +97,11 @@ export function TeamSetup({
         else await api('/api/auth/join', { ...profile, invite });
         setCode('');
         setStep(2);
-      } else {
-        if (!(await fetch('/healthz', { cache: 'no-store' })).ok)
-          throw Error('Your hub is still starting. Wait a few seconds and open it again.');
-        await api('/login', { password: key });
-        onSignedIn();
+        if (!owner) return;
       }
+      if (owner) await waitForHub();
+      await api('/login', { password: key });
+      onSignedIn(owner ? 'team' : undefined);
     } catch (e) {
       setError(
         e instanceof Error
@@ -116,10 +124,10 @@ export function TeamSetup({
             <Avatar name="Miso" botId="welcome-miso" />
             <Avatar name="Nova" botId="welcome-nova" />
           </div>
-          <h1>{owner ? 'Set up Render Bots' : 'Join your team'}</h1>
+          <h1>{owner ? 'Set up your team' : 'Join your team'}</h1>
           <p>
             {owner
-              ? 'One installation for your team. A private Bot Hub for each person.'
+              ? 'You’ll be the team owner. Create your account, then invite people to their own private Bot Hubs.'
               : 'You’ll get your own bots, files and conversations. Your teammates can share bots with you.'}
           </p>
           <ol className="team-progress">
@@ -156,8 +164,9 @@ export function TeamSetup({
                       onChange={(e) => setCode(e.target.value)}
                     />
                     <small>
-                      In the Render Dashboard, open render-bots-team → Environment and copy
-                      SETUP_CODE.
+                      {window.location.protocol === 'http:'
+                        ? 'Use the setup code provided with this local preview.'
+                        : 'In the Render Dashboard, open render-bots-team → Environment and copy SETUP_CODE.'}
                     </small>
                   </label>
                   <label className="field">
@@ -207,45 +216,22 @@ export function TeamSetup({
               </label>
               <p>
                 {owner
-                  ? 'This initializes the empty database and makes you the owner of ' +
-                    company +
-                    '. Tasks stay off until you enable them.'
+                  ? 'You’ll own ' +
+                    company.trim() +
+                    '. Next, you can invite teammates or go straight to your Hub.'
                   : 'Accepting this invitation creates a private Hub for ' + name + '.'}
               </p>
             </>
           )}
-          {step === 2 &&
-            (provider ? (
-              <>
-                <p>
-                  Your team is ready. Open Settings → Team invitations to invite teammates. To run
-                  tasks, configure render-bots-tasks in the Render Dashboard.
-                </p>
-                <div className="field">
-                  RELAY_URL
-                  <CopyValue value={window.location.origin} label="Workflow relay URL" />
-                </div>
-                <p>
-                  <strong>Selected provider</strong>
-                  <br />
-                  {providers[provider]}
-                </p>
-                <details>
-                  <summary>Other supported providers</summary>
-                  {Object.entries(providers)
-                    .filter(([id]) => id !== provider)
-                    .map(([id, line]) => (
-                      <p key={id}>{line}</p>
-                    ))}
-                </details>
-                <p>
-                  Keep credentials on the Workflow. Follow the README to release it, verify your
-                  model and enable execution.
-                </p>
-              </>
-            ) : (
-              <p>Your account is ready. Use the key you saved to sign in on other devices.</p>
-            ))}
+          {step === 2 && (
+            <p role="status">
+              {owner
+                ? pending
+                  ? 'Your team is ready. Opening team setup…'
+                  : 'Your team was created. Open team setup to invite people, or sign in with your saved key.'
+                : 'Your account is ready. Use the key you saved to sign in on other devices.'}
+            </p>
+          )}
           {error && (
             <p role="alert" className="error">
               {error}
@@ -260,14 +246,18 @@ export function TeamSetup({
             }
           >
             {pending
-              ? 'Working…'
+              ? step === 2
+                ? 'Opening…'
+                : 'Working…'
               : step === 0
                 ? 'Continue'
                 : step === 1
                   ? owner
                     ? 'Create team'
                     : 'Accept invitation'
-                  : 'Open Bot Hub'}
+                  : owner
+                    ? 'Open team setup'
+                    : 'Open Bot Hub'}
             <ArrowRight size={16} />
           </button>
           {step === 1 && (

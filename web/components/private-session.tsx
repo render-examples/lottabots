@@ -8,8 +8,8 @@ import {createSessionScope,parseSession,sessionKey} from '../lib/session-scope'
 import type {SessionScope} from '../lib/session-scope'
 import {SignIn} from './sign-in'
 
-type Lease={scope:SessionScope;client:QueryClient;generation:number}
-type PrivateContext={scope:SessionScope;logout:()=>void;invalidate:()=>void}
+type Lease={teamSetup:boolean;scope:SessionScope;client:QueryClient;generation:number}
+type PrivateContext={teamSetup:boolean;scope:SessionScope;logout:()=>void;invalidate:()=>void}
 const Context=createContext<PrivateContext|null>(null)
 export function usePrivateSession(){const value=useContext(Context);if(!value)throw new Error('Private Bot Hub requires a session');return value}
 export const usePrivateApi=()=>usePrivateSession().scope.json
@@ -27,7 +27,7 @@ export function PrivateSession({children}:{children:ReactNode}){
  const current=useRef<Lease|null>(null),sequence=useRef(0),generation=useRef(0),probe=useRef<AbortController|null>(null),mounted=useRef(false),loggingOut=useRef(false)
  const clear=()=>{const old=current.current;current.current=null;if(old){void clearBrowserNotifications();old.scope.dispose();void old.client.cancelQueries();old.client.clear()}setLease(null)}
  const invalidate=()=>{++sequence.current;probe.current?.abort();clear();setPhase('guest')}
- const verify=async()=>{
+ const verify=async(destination?:'team')=>{
   if(loggingOut.current||!mounted.current)return
   const attempt=++sequence.current;probe.current?.abort();const controller=new AbortController();probe.current=controller
   try{
@@ -39,7 +39,7 @@ export function PrivateSession({children}:{children:ReactNode}){
    if(attempt!==sequence.current||!mounted.current)return
    if(current.current?.scope.key!==sessionKey(identity)){
     clear()
-    const next:Lease={scope:createSessionScope(identity,()=>{if(current.current===next)invalidate()}),client:new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}}),generation:++generation.current}
+    const next:Lease={teamSetup:destination==='team',scope:createSessionScope(identity,()=>{if(current.current===next)invalidate()}),client:new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}}),generation:++generation.current}
     current.current=next;setLease(next)
    }
    setError('');setPhase('ready')
@@ -64,7 +64,7 @@ export function PrivateSession({children}:{children:ReactNode}){
   return()=>{mounted.current=false;++sequence.current;probe.current?.abort();const old=current.current;current.current=null;old?.scope.dispose();void old?.client.cancelQueries();old?.client.clear();window.clearInterval(timer);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);window.removeEventListener('storage',storage)}
  },[])
  if(lease&&phase==='ready'&&invite)return <main className="p-8 flex flex-col gap-4"><h1>Already signed in</h1><p>Open the invitation in a separate browser profile to create another account. Opening this page did not redeem the link.</p><button className="button" onClick={()=>setInvite(undefined)}>Return to my Hub</button></main>
- if(lease&&phase==='ready')return <QueryClientProvider key={lease.generation} client={lease.client}><Context.Provider value={{scope:lease.scope,logout:()=>void logout(),invalidate}}>{children}</Context.Provider></QueryClientProvider>
- if(phase==='guest')return <SignIn invite={invite} cancel={()=>setInvite(undefined)} onSignedIn={()=>{setInvite(undefined);announce();setPhase('loading');void verify()}}/>
+ if(lease&&phase==='ready')return <QueryClientProvider key={lease.generation} client={lease.client}><Context.Provider value={{teamSetup:lease.teamSetup,scope:lease.scope,logout:()=>void logout(),invalidate}}>{children}</Context.Provider></QueryClientProvider>
+ if(phase==='guest')return <SignIn invite={invite} cancel={()=>setInvite(undefined)} onSignedIn={destination=>{setInvite(undefined);announce();setPhase('loading');void verify(destination)}}/>
  return <main className="p-8 flex flex-col gap-4"><h1 role={phase==='error'?undefined:'status'}>{phase==='error'?'Bot Hub unavailable':<LoadingLabel>{phase==='logout'?'Signing out…':'Opening your Bot Hub…'}</LoadingLabel>}</h1>{error&&<><p role="alert">{error}</p><button className="button w-fit" onClick={()=>{if(loggingOut.current)void logout();else void verify()}}>{loggingOut.current?'Try signing out again':'Reconnect'}</button></>}</main>
 }

@@ -5,6 +5,7 @@ import { tenantContext } from '../tenancy/capability.ts';
 import { verifiedClientAddress } from '../identity/client-address.ts';
 import { record } from '../../shared/contracts/validation.ts';
 import { data, json } from '../http/primitives.ts';
+import { isModelProvider } from '../../shared/contracts/model-settings.ts';
 import type { TeamClient } from './client.ts';
 
 export function linkDigest(value: unknown) {
@@ -79,14 +80,35 @@ export async function invitations(
   service: TeamClient,
   session: Authorization,
   origin: string,
+  setup: { provider?: string; enabled: boolean },
 ) {
   const scope = tenantContext(session);
   try {
     if (req.method === 'GET') {
       const result = await service({ action: 'list', scope });
+      if (result.owner !== true) return json(res, 200, { owner: false, links: [] });
+      if (
+        typeof result.team !== 'string' ||
+        !Array.isArray(result.links) ||
+        !Array.isArray(result.members)
+      )
+        return json(res, 503, { error: 'Update the private team service to load team setup.' });
+      // This is the configured public origin, never an incoming Host header.
+      const url = new URL(origin);
+      const relayUrl =
+        url.protocol === 'https:' &&
+        url.origin === origin &&
+        !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+          ? url.origin
+          : null;
       return json(res, 200, {
-        owner: result.owner === true,
-        links: result.owner === true ? result.links : [],
+        owner: true,
+        team: result.team,
+        links: result.links,
+        members: result.members,
+        relayUrl,
+        provider: isModelProvider(setup.provider) ? setup.provider : null,
+        enabled: setup.enabled,
       });
     }
     if (req.method !== 'POST' || !req.headers['x-render-bots-session'])

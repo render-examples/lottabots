@@ -361,7 +361,10 @@ export async function createTenantApp(
           if (path === '/api/team/invitations') {
             if (!team || !config.teamService)
               return json(res, 404, { error: 'Invitations disabled' });
-            return invitations(req, res, config.teamService, session, appOrigin);
+            return invitations(req, res, config.teamService, session, appOrigin, {
+              provider: config.modelProvider,
+              enabled: config.executionEnabled !== false && config.agentConfigured,
+            });
           }
           if (await slackSettingsRoute(req, res, path, slack, session, slackSignIn, appOrigin))
             return;

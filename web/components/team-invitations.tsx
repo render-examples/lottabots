@@ -1,9 +1,21 @@
+import type { ModelProvider } from '../../shared/contracts/model-settings';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePrivateApi, usePrivateSession } from './private-session';
 import { CopyValue } from './team-setup';
 
 type Link = { id: string; label: string; expiresAt: string };
+export type TeamInfo =
+  | { owner: false; links: Link[] }
+  | {
+      owner: true;
+      links: Link[];
+      team: string;
+      members: { name: string; owner: boolean }[];
+      provider: ModelProvider | null;
+      relayUrl: string | null;
+      enabled: boolean;
+    };
 const path = '/api/team/invitations';
 export function useInvitations() {
   const request = usePrivateApi(),
@@ -11,13 +23,14 @@ export function useInvitations() {
   return useQuery({
     enabled,
     queryKey: ['team-invitations'],
-    queryFn: () => request<{ owner: boolean; links: Link[] }>(path),
+    queryFn: () => request<TeamInfo>(path),
     retry: false,
   });
 }
 export function TeamInvitations() {
   const request = usePrivateApi(),
     list = useInvitations();
+  const local = list.data?.owner && !list.data.relayUrl;
   const [label, setLabel] = useState(''),
     [issued, setIssued] = useState<{ url: string; id: string }>();
   const [busy, setBusy] = useState(false),
@@ -49,8 +62,9 @@ export function TeamInvitations() {
   return (
     <div className="team-links">
       <p>
-        Anyone with a link can create one team account. Send it privately. Unused links expire after
-        seven days.
+        {local
+          ? 'Create a link and open it in a private window on this computer to try joining as a teammate.'
+          : 'Create a link for one person and send it privately. Anyone with the link can join once within seven days.'}
       </p>
       <form
         onSubmit={(e) => {
@@ -74,7 +88,11 @@ export function TeamInvitations() {
       </form>
       {issued && list.data?.links.some((x) => x.id === issued.id) && (
         <div>
-          <p>Copy this link now. It won’t be shown again.</p>
+          <p role="status">
+            {local
+              ? 'Copy this link now and open it in a private window.'
+              : 'Copy this link now. It won’t be shown again.'}
+          </p>
           <CopyValue value={issued.url} label="Invitation link" key={issued.id} />
         </div>
       )}

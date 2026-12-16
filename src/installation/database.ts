@@ -122,8 +122,8 @@ export async function administer(settings: Installation, raw: unknown) {
   return maintenance(url, schema, async (client) => {
     // Serialize changes with owner offboarding, including company-only revocation.
     const owner = (
-      await client.query<{ user_id: string; workspace_id: string; version: number }>(`
- SELECT o.user_id,m.workspace_id,m.authorization_version::integer AS version FROM team_owner o
+      await client.query<{ user_id: string; workspace_id: string; version: number; team: string }>(`
+ SELECT o.user_id,m.workspace_id,c.name AS team,m.authorization_version::integer AS version FROM team_owner o
  JOIN tenant_users u ON u.id=o.user_id
  JOIN tenant_memberships m ON m.user_id=u.id
  JOIN tenant_workspaces w ON w.id=m.workspace_id AND w.owner_user_id=u.id
@@ -155,7 +155,18 @@ export async function administer(settings: Installation, raw: unknown) {
         'SELECT id,label,expires_at AS "expiresAt" FROM team_links WHERE expires_at>clock_timestamp() AND owner_version=$1 ORDER BY expires_at DESC',
         [owner.version],
       );
-      return { owner: true, links: links.rows };
+      const members = await client.query<{ name: string; owner: boolean }>(
+        `
+        SELECT u.display_name AS name, u.id=$1 AS owner
+        FROM tenant_company_memberships cm
+        JOIN tenant_users u ON u.id=cm.user_id
+        JOIN tenant_workspaces w ON w.id=cm.workspace_id AND w.owner_user_id=u.id
+        JOIN tenant_memberships m ON m.workspace_id=w.id AND m.user_id=u.id
+        WHERE cm.company_id='team' AND cm.active AND u.active AND w.active AND m.active
+        ORDER BY owner DESC, u.display_name, u.id`,
+        [owner.user_id],
+      );
+      return { owner: true, team: owner.team, links: links.rows, members: members.rows };
     }
     if (input.action === 'create') {
       await client.query(

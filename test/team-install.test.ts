@@ -145,6 +145,17 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   const me = await login(key),
     path = '/api/team/invitations';
   const create = { action: 'create', label: 'Sam' };
+  const details = async (headers: Record<string, string>) =>
+    record(await (await request(path, undefined, headers)).json());
+  assert.deepEqual(await details({ ...me.headers, 'x-forwarded-host': 'other.example' }), {
+    owner: true,
+    team: 'Team',
+    members: [{ name: 'Lee', owner: true }],
+    links: [],
+    relayUrl: origin,
+    provider: 'gemini',
+    enabled: false,
+  });
   assert.equal((await request(path, create)).status, 401);
   assert.equal((await request(path, create, { cookie: me.headers.cookie })).status, 403);
   const invite = async () => {
@@ -169,6 +180,11 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   assert.deepEqual(responses.map((r) => r.status).sort(), [200, 400]);
   const other = await login(keys[responses.findIndex((r) => r.status === 200)]);
   assert.notEqual(other.workspace, me.workspace);
+  assert.deepEqual(await details(other.headers), { owner: false, links: [] });
+  assert.deepEqual((await details(me.headers)).members, [
+    { name: 'Lee', owner: true },
+    { name: 'Sam', owner: false },
+  ]);
   assert.equal((await request(path, { ...create, scope: me }, other.headers)).status, 403);
   assert.equal((await join(link.invite)).status, 400);
   const revoked = await invite();
@@ -182,6 +198,7 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
     'UPDATE ' + schema + '.tenant_company_memberships SET active=false WHERE user_id=$1',
     [me.id],
   );
+  assert.deepEqual(await details(me.headers), { owner: false, links: [] });
   assert.equal((await join(stale.invite)).status, 400);
   assert.equal((await request(path, create, me.headers)).status, 403);
   await admin.query(
