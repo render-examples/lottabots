@@ -131,6 +131,20 @@
   flex-shrink: 0;
   font-size: 13px;
 }
+.owner-action {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.owner-action .team-confirm {
+  align-items: flex-start;
+  margin-bottom: 16px;
+  cursor: pointer;
+}
+.owner-action .team-confirm input {
+  flex: none;
+  margin-top: 3px;
+}
 .owner-steps {
   list-style: decimal;
   padding-left: 20px;

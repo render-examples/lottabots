@@ -66,7 +66,7 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 
 1. **[Create a private copy](https://github.com/render-examples/render-bots/generate)** and connect its [Blueprint](render.yaml) in the Render Dashboard. Have your workspace ID, separate Render API keys for the web service and Workflow, and a provider choice ready.
 2. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment, open the web app and follow the wizard. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
-3. **Connect your provider.** Open **Team setup → Bot tasks** for provider instructions. The web app sends its address automatically. Release and verify the Workflow before enabling tasks. You can invite teammates while execution is off.
+3. **Connect your provider.** Open **Team setup → Bot tasks** for provider instructions. The web app sends its address automatically. Release and verify the Workflow, then select **Enable bot tasks** in the app. You can invite teammates while execution is off.
 
 **[Follow the installation guide →](docs/install.md)**
 

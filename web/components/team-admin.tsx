@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { usePrivateApi } from './private-session';
 import { ArrowRight, Users, RefreshCw, Settings2 } from 'lucide-react';
 import { MODEL_PROVIDERS, type ModelProvider } from '../../shared/contracts/model-settings';
 import { Avatar, Logo } from './ui';
@@ -18,11 +20,56 @@ const credentials: Record<ModelProvider, string> = {
 type Owner = Extract<TeamInfo, { owner: true }>;
 
 function TaskSetup({ info }: { info: Owner }) {
-  if (info.local && info.enabled)
+  const request = usePrivateApi(),
+    client = useQueryClient();
+  const [confirmed, setConfirmed] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  async function change(enabled: boolean) {
+    if (busy || (enabled && !confirmed)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request('/api/team/tasks', { enabled, confirmed });
+      setConfirmed(false);
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'Could not confirm the change. Refresh Team setup.',
+      );
+    } finally {
+      await Promise.all(
+        ['team-invitations', 'workspace'].map((key) =>
+          client.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
+      setBusy(false);
+    }
+  }
+  if (info.enabled)
     return (
       <section className="owner-card">
-        <h2>Bot tasks are enabled</h2>
-        <p>Use the deployed app to check your Render Workflow settings.</p>
+        <h2 aria-live="polite">Bot tasks are enabled</h2>
+        <p>
+          Everyone on your team can run bots. Runs can incur model, Workflow and sandbox charges.
+        </p>
+        {info.canManageTasks && (
+          <div className="owner-action">
+            <button
+              type="button"
+              className="button"
+              disabled={busy}
+              onClick={() => void change(false)}
+            >
+              {busy ? 'Turning off…' : 'Turn off bot tasks'}
+            </button>
+            <p>Finish outstanding tasks and stop active sandboxes first.</p>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
       </section>
     );
   if (info.local)
@@ -41,12 +88,8 @@ function TaskSetup({ info }: { info: Owner }) {
     );
   return (
     <section className="owner-card">
-      <h2>{info.enabled ? 'Bot tasks are enabled' : 'Enable bot tasks on Render'}</h2>
-      <p>
-        {info.enabled
-          ? 'The web service allows tasks. Check your Workflow in Render to verify that it can reach the model.'
-          : 'You can skip this until your team wants to run bots. Invitations already work.'}
-      </p>
+      <h2 aria-live="polite">Bot tasks are off</h2>
+      <p>You can invite teammates and manage bots while tasks are off.</p>
       <ol className="owner-steps">
         <li>
           <h3>Connect {info.provider ? PROVIDER_LABELS[info.provider] : 'your model provider'}</h3>
@@ -75,15 +118,38 @@ function TaskSetup({ info }: { info: Owner }) {
             The optional <code>verify-model-tools</code> check makes a billable model request.
           </p>
         </li>
-        <li>
-          <h3>Allow the web app to start tasks</h3>
-          <p>
-            In your copy of <code>render.yaml</code>, set <code>AGENT_CONFIGURED</code> and{' '}
-            <code>EXECUTION_ENABLED</code> to <code>'true'</code> on the web service. Sync the
-            Blueprint and deploy. Tasks can incur model and sandbox charges.
-          </p>
-        </li>
       </ol>
+      {info.canManageTasks ? (
+        <div className="owner-action">
+          <label className="team-confirm">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              disabled={busy}
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+            <span>
+              I’ve verified the Workflow and provider. I understand that anyone on this team can
+              incur model, Workflow and sandbox charges.
+            </span>
+          </label>
+          <button
+            type="button"
+            className="button primary"
+            disabled={!confirmed || busy}
+            onClick={() => void change(true)}
+          >
+            {busy ? 'Enabling…' : 'Enable bot tasks'}
+          </button>
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      ) : (
+        <p>This deployment manages task access through its environment settings.</p>
+      )}
     </section>
   );
 }
@@ -188,7 +254,7 @@ export function TeamAdmin({
                 </ul>
               </section>
             </div>
-            {tasks && <TaskSetup info={info} />}
+            {tasks && <TaskSetup key={String(info.enabled)} info={info} />}
             <p className="owner-later">
               You can return to Team setup from the Bot Hub sidebar.{' '}
               <button className="underline" onClick={onClose}>

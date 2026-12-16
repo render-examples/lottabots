@@ -79,7 +79,13 @@ Build the catalog with `npm run models:catalog -- manifest.json catalog.json` us
 
 Release the Workflow explicitly. Confirm that tasks register and that the Workflow can inspect sandbox group credentials. The optional `verify-model-tools` diagnostic makes a billable model request. Inspect the result before enabling work.
 
-In the web service section of your copy's Blueprint, set `AGENT_CONFIGURED` and `EXECUTION_ENABLED` to `'true'`. Sync and deploy. Keep one coordinator, the deployment disk and the separate bridge secret. Prewarming and routines start disabled. Start with one small task. Check the reply and persisted command output, record the sandbox ID, stop the sandbox and verify termination in Render. Reconcile ambiguous creates, dispatches and commands before another attempt.
+In **Team setup → Bot tasks**, confirm that you verified the Workflow and accept usage charges. Select **Enable bot tasks**. This changes access for everyone on the team immediately and saves your choice in Postgres. No Blueprint edit or redeploy is needed. The app checks that the default model is eligible. It does not test provider credentials or start a run.
+
+![The owner checks the usage confirmation and selects Enable bot tasks.](media/enable-tasks.png)
+
+To turn tasks off, finish or cancel outstanding work and stop active sandboxes. Select **Turn off bot tasks** on the same page. This setting does not stop charges for provisioned services.
+
+The supplied Blueprint uses `EXECUTION_ENABLED=owner` on the web service. New installations start with tasks off. Older copies with fixed environment settings need the updated private service and web app, plus a one-time sync of the new Blueprint to use owner controls. Keep one coordinator, the deployment disk and the separate bridge secret. Prewarming and routines start disabled. Start with one small task. Check the reply and persisted command output, record the sandbox ID, stop the sandbox and verify termination in Render. Reconcile ambiguous creates, dispatches and commands before another attempt.
 
 The default uses Postgres file storage. Encrypted bot secrets, persistent OAuth credentials, project drives and optional connectors require additional configuration or provider access. The Blueprint does not provision OpenBao. Never supply model credentials or Render administration keys to a bot.
 

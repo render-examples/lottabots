@@ -15,6 +15,7 @@ export type TeamInfo =
       provider: ModelProvider | null;
       local: boolean;
       enabled: boolean;
+      canManageTasks: boolean;
     };
 const path = '/api/team/invitations';
 export function useInvitations() {
