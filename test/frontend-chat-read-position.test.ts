@@ -16,13 +16,17 @@ test('the unread divider stays stable during a visit and resets when the chat is
   const source = (
     await readFile(new URL('../web/lib/use-chat-read-position.ts', import.meta.url), 'utf8')
   )
+    .replace(
+      "'./chat-viewport'",
+      JSON.stringify(new URL('../web/lib/chat-viewport.ts', import.meta.url).href),
+    )
     .replace("'react'", JSON.stringify(reactUrl))
     .replace(
-      "import {useQueryClient} from '@tanstack/react-query'",
+      "import { useQueryClient } from '@tanstack/react-query'",
       'const client = {}; const useQueryClient = () => client;',
     )
     .replace(
-      "import {usePrivateSession} from '../components/private-session'",
+      "import { usePrivateSession } from '../components/private-session'",
       'const session = {scope:{}}; const usePrivateSession = () => session;',
     )
     .replace(

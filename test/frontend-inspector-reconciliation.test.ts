@@ -7,13 +7,19 @@ import { parseHTML } from 'linkedom';
 import { act, isValidElement } from 'react';
 import { transformWithOxc } from 'vite';
 
-test('switching bots replaces the overview instead of accumulating schedule cards', async () => {
-  // Compile the actual sibling arrangement from the route. Testing either card alone
+void test('switching bots replaces the overview instead of accumulating schedule cards', async () => {
+  // Compile the actual sibling arrangement from the workspace. Testing either card alone
   // misses collisions between their keys. Leaf stand-ins keep this a DOM reconciliation
   // test with no credentials, network, desktop, or model dependencies.
-  const route = await readFile(new URL('../web/routes/index.tsx', import.meta.url), 'utf8');
-  const overview = route.match(/<><BotSchedule\b[\s\S]*?<\/\>/)?.[0];
-  assert.ok(overview, 'Locate the route overview JSX; update this seam if its composition moves.');
+  const workspace = await readFile(
+    new URL('../web/components/workspace-page.tsx', import.meta.url),
+    'utf8',
+  );
+  const overview = workspace.match(/<>\s*<BotSchedule\b[\s\S]*?<\/>/)?.[0];
+  assert.ok(
+    overview,
+    'Locate the workspace overview JSX; update this seam if its composition moves.',
+  );
   const require = createRequire(import.meta.url);
   const reactUrl = pathToFileURL(require.resolve('react')).href;
   const { code } = await transformWithOxc(
@@ -29,12 +35,15 @@ test('switching bots replaces the overview instead of accumulating schedule card
     'inspector-reconciliation.tsx',
     { jsx: { runtime: 'classic' } },
   );
-  const module = await import(
+  const module: unknown = await import(
     `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
   );
-  const renderOverview: unknown = module.renderOverview;
-  assert.equal(typeof renderOverview, 'function');
-  if (typeof renderOverview !== 'function') throw new Error('Missing overview renderer');
+  function isRenderer(value: unknown): value is (bot: { id: string; name: string }) => unknown {
+    return typeof value === 'function';
+  }
+  assert.ok(module && typeof module === 'object' && 'renderOverview' in module);
+  const { renderOverview } = module;
+  assert.ok(isRenderer(renderOverview), 'Missing overview renderer');
 
   const { window, document } = parseHTML('<html><body><main id="root"></main></body></html>');
   const globals = new Map<string, PropertyDescriptor | undefined>();
@@ -55,7 +64,12 @@ test('switching bots replaces the overview instead of accumulating schedule card
       const element: unknown = renderOverview({ id: name, name });
       assert.ok(isValidElement(element));
       await act(async () => root.render(element));
-      for (const selector of ['.bot-schedule', '.computer-preview', '.recent-activity', '.bot-resources']) {
+      for (const selector of [
+        '.bot-schedule',
+        '.computer-preview',
+        '.recent-activity',
+        '.bot-resources',
+      ]) {
         assert.equal(
           host.querySelectorAll(selector).length,
           1,

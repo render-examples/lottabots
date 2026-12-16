@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { VisibleBotProgress } from './bot-progress.ts';
 import type { SessionScope } from './session-scope.ts';
 import { readBotProgressStream, retainBotProgress } from './bot-progress-stream.ts';
@@ -18,12 +18,21 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+function observeVisibility(notify: () => void) {
+  document.addEventListener('visibilitychange', notify);
+  return () => document.removeEventListener('visibilitychange', notify);
+}
+const isVisible = () => document.visibilityState === 'visible';
+
 export function useBotProgress(
   botId: string | undefined,
   scope: SessionScope,
   onRefresh: () => void,
   onUnauthorized: () => void,
 ): { progress: VisibleBotProgress | null; connected: boolean } {
+  // The coordinator reads persisted progress for every open stream, including
+  // idle ones. Stop hidden streams and reauthorize on return.
+  const visible = useSyncExternalStore(observeVisibility, isVisible);
   const [progress, setProgress] = useState<VisibleBotProgress | null>(null);
   const [connectedBot, setConnectedBot] = useState<string | null>(null);
   const callbacks = useRef({ onRefresh, onUnauthorized });
@@ -31,10 +40,11 @@ export function useBotProgress(
   useEffect(() => {
     const controller = new AbortController(),
       signal = controller.signal;
-    setProgress(null);
+    setProgress((previous) => (previous?.botId === botId ? previous : null));
     setConnectedBot(null);
-    if (!botId) return () => controller.abort();
-    let signature = '';
+    if (!botId || !visible) return () => controller.abort();
+    // An empty first snapshot has no task transitions to reconcile.
+    let signature = '[]';
     const run = async () => {
       let failures = 0;
       while (!signal.aborted) {
@@ -94,7 +104,7 @@ export function useBotProgress(
     return () => {
       controller.abort();
     };
-  }, [botId, scope]);
+  }, [botId, scope, visible]);
   return {
     progress: progress?.botId === botId ? progress : null,
     connected: connectedBot === botId && !!botId,

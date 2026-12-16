@@ -1,3 +1,4 @@
+import './onboarding.css';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronRight, Circle, Minus, X } from 'lucide-react';

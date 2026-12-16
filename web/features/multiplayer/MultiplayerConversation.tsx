@@ -1,3 +1,4 @@
+import { readUpload } from '../../lib/read-upload';
 import { RequestReview } from './RequestReview';
 import {
   AssistantRuntimeProvider,
@@ -181,18 +182,7 @@ export function MultiplayerConversation({
     setUploading(true);
     try {
       for (const file of files) {
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            if (typeof reader.result !== 'string') {
-              reject(new Error('Could not read file.'));
-              return;
-            }
-            resolve(reader.result.split(',')[1] ?? '');
-          };
-          reader.onerror = () => reject(new Error(`Could not read ${file.name}`));
-          reader.readAsDataURL(file);
-        });
+        const base64 = await readUpload(file);
         scope.assertActive();
         const body = { name: file.name, mime: file.type || 'application/octet-stream', base64 },
           key = `upload:${file.name}:${file.size}:${file.lastModified}`,

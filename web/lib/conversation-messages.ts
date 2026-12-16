@@ -74,10 +74,12 @@ export function messageConfirmed(chats: Chat[], pending: PendingMessage): boolea
 }
 
 /** Virtual stream parts are readable, but reply/reaction requests need a persisted row. */
+export function isReply(chat: Chat): boolean {
+  return chat.kind === 'assistant' || chat.kind === 'handoff-result';
+}
+
 export function actionableReply(chats: Chat[], id: string): Chat | undefined {
-  return chats.find(
-    (chat) => chat.id === id && (chat.kind === 'assistant' || chat.kind === 'handoff-result'),
-  );
+  return chats.find((chat) => chat.id === id && isReply(chat));
 }
 
 /** Stream parts share their eventual persisted IDs, including unread-position anchors. */

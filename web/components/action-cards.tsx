@@ -1,10 +1,15 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePrivateSession } from './private-session';
-import { ConnectionsDialog } from '../features/connections';
+import { deferredDialog } from './deferred';
 import type { ConnectionSetupRequest } from '../../shared/contracts/connection-request';
 import type { WorkspaceControls } from '../../shared/contracts/workspace-controls';
 import './workspace-tools.css';
+
+const ConnectionsDialog = deferredDialog(
+  'connections',
+  async () => (await import('../features/connections')).ConnectionsDialog,
+);
 
 export function ActionCards({ bot }: { bot: { id: string; name: string } }) {
   const { scope } = usePrivateSession();

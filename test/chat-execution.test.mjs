@@ -81,13 +81,13 @@ test('state snapshots cannot mix old chats with a newer reply turn or terminal t
   const send=(text,turn,state)=>lab.taskEvent(task.id,{...identity,kind:'reply',text,metadata:{turn,state}});
   await send('Checking files.',0,'streaming');
   async function race(mutation,inspect){
-    const entered=Promise.withResolvers(),release=Promise.withResolvers(),original=store.chats.bind(store);
+    const entered=Promise.withResolvers(),release=Promise.withResolvers(),original=store.workspaceHistory.bind(store);
     let gated=false,finished=false;
-    store.chats=async(...args)=>{const rows=await original(...args);if(args[0]==='scout'&&!gated){gated=true;entered.resolve();await release.promise;}return rows;};
+    store.workspaceHistory=async()=>{const rows=await original();if(rows.some(row=>row.bot.id==='scout')&&!gated){gated=true;entered.resolve();await release.promise;}return rows;};
     const snapshot=lab.state();await entered.promise;
     const write=mutation().then(()=>{finished=true;});
     await new Promise(resolve=>setImmediate(resolve));assert.equal(finished,false);
-    release.resolve();const state=await snapshot;await write;store.chats=original;
+    release.resolve();const state=await snapshot;await write;store.workspaceHistory=original;
     inspect(state.bots.find(b=>b.id==='scout'));
   }
   await race(async()=>{await send('Checking files.',0,'commentary');await send('The answer',1,'streaming');},bot=>{

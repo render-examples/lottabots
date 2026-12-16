@@ -11,13 +11,22 @@ import {
   parseThreadSummary,
 } from './validation';
 export const multiplayerKey = ['multiplayer'] as const;
-export function useMultiplayerState() {
+// The workspace owns the timer. Dialogs and the hub observe the same cache.
+export function useMultiplayerState({ poll = false } = {}) {
   const { scope } = usePrivateSession();
   return useQuery({
     queryKey: [...multiplayerKey, 'state'],
     queryFn: async ({ signal }) =>
       parseMultiplayerState(await scope.json<unknown>('/api/multiplayer', undefined, signal)),
-    refetchInterval: 3000,
+    refetchInterval: (query) => {
+      const state = query.state.data;
+      if (!poll || state?.enabled === false) return false;
+      return !state ||
+        state.invitations.length ||
+        state.threads.some((thread) => thread.status === 'pending')
+        ? 3000
+        : 15000;
+    },
     retry: false,
   });
 }

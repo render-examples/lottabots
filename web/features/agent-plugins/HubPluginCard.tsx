@@ -1,3 +1,4 @@
+import {consentUrl} from '../../lib/auth'
 import {useState,type ReactNode} from 'react'
 import {useMutation} from '@tanstack/react-query'
 import {usePrivateSession} from '../../components/private-session'
@@ -29,10 +30,8 @@ export function HubPluginCard({pluginId,botId,botName,data,refresh}:{pluginId:'l
      }
      const result=await scope.json<{authorizationUrl?:string}>(`/api/connections/${target.id}/connect`,{})
      if(!result.authorizationUrl)throw new Error('The service did not return a sign-in address.')
-     const url=new URL(result.authorizationUrl)
-     if(url.protocol!=='https:'||url.username||url.password)throw new Error('Invalid sign-in address.')
      scope.assertActive()
-     window.location.assign(url.href)
+     window.location.assign(consentUrl(result.authorizationUrl))
      return
    }
    if(!connection)throw new Error(`Connect ${name} first.`)

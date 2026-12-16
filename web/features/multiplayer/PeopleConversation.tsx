@@ -13,6 +13,7 @@ import type {
   PeopleConversationMessage,
 } from '../../../shared/contracts/people-conversations.ts';
 import { defaultAvatar } from '../../../shared/contracts/avatar.ts';
+import { visibleChatId, watchChatViewport } from '../../lib/chat-viewport';
 import { ChatComposer } from '../../components/chat-composer';
 import { PALETTE, avatarInk } from '../../components/avatar-parts';
 import { PersonAvatar } from '../../components/person-avatar';
@@ -60,7 +61,6 @@ export function PeopleConversation({
     markRead = useMarkConversationRead(id),
     identities = useRequestIdentity();
   const [adding, setAdding] = useState(false),
-    [chosen, setChosen] = useState<MentionBot | null>(null),
     [menu, setMenu] = useState<Menu | null>(null),
     [notice, setNotice] = useState('');
   const candidates = usePeopleConversationCandidates(id, adding);
@@ -72,14 +72,29 @@ export function PeopleConversation({
     .map((item) => ({ id: item.bot.id, name: item.bot.name }));
   const askableRef = useRef(askable);
   askableRef.current = askable;
+  const chosenBot = useRef<MentionBot | null>(null);
   const menuRef = useRef(menu);
   menuRef.current = menu;
 
-  const unread = conversation?.unread === true,
-    { mutate: markAsRead } = markRead;
+  const viewport = useRef<HTMLDivElement>(null);
+  const readTarget =
+    conversation?.unread && conversation.canSend && !adding ? conversation.readTargetId : undefined;
+  const { mutate: markAsRead } = markRead;
+  const acknowledged = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (unread) markAsRead();
-  }, [unread, conversation?.updatedAt, markAsRead]);
+    const root = viewport.current;
+    if (!root || !readTarget || acknowledged.current === readTarget) return;
+    const saved = new Set([readTarget]);
+    return watchChatViewport(root, () => {
+      if (acknowledged.current === readTarget || !visibleChatId(root, saved)) return;
+      acknowledged.current = readTarget;
+      markAsRead(readTarget, {
+        onError: () => {
+          if (acknowledged.current === readTarget) acknowledged.current = undefined;
+        },
+      });
+    });
+  }, [readTarget, markAsRead, query.dataUpdatedAt]);
 
   const runtime = useExternalStoreRuntime<PeopleConversationMessage>({
     messages: conversation?.messages ?? [],
@@ -99,10 +114,16 @@ export function PeopleConversation({
         .join('\n')
         .trim();
       if (!content) return;
+      const chosen = chosenBot.current;
       const botId = mentionedBotId(content, chosen);
       setNotice('');
       if (botId && !executionEnabled) {
         setNotice('Bots are paused right now. Remove the mention to send this to people only.');
+        runtime.thread.composer.setText(content);
+        return;
+      }
+      if (botId && !askable.some((bot) => bot.id === botId && bot.name === chosen?.name)) {
+        setNotice('This bot is no longer available. Check the mention before sending.');
         runtime.thread.composer.setText(content);
         return;
       }
@@ -113,12 +134,12 @@ export function PeopleConversation({
           body: { ...body, requestId: identities.get('message', body) },
         });
         identities.clear('message');
-        setChosen(null);
+        if (chosenBot.current === chosen) chosenBot.current = null;
       } catch (error) {
         setNotice(
           error instanceof Error ? error.message : 'Send could not be confirmed. Try again.',
         );
-        runtime.thread.composer.setText(content);
+        if (!runtime.thread.composer.getState().text) runtime.thread.composer.setText(content);
       }
     },
   });
@@ -135,7 +156,7 @@ export function PeopleConversation({
         bot,
       );
       runtime.thread.composer.setText(next.text);
-      setChosen(bot);
+      chosenBot.current = bot;
       setMenu(null);
       requestAnimationFrame(() => {
         element.focus();
@@ -147,8 +168,8 @@ export function PeopleConversation({
   const address = (bot: MentionBot) => {
     const text = runtime.thread.composer.getState().text,
       token = `@${bot.name}`;
-    if (!text.includes(token)) runtime.thread.composer.setText(`${token} ${text}`);
-    setChosen(bot);
+    if (!mentionedBotId(text, bot)) runtime.thread.composer.setText(`${token} ${text}`);
+    chosenBot.current = bot;
     requestAnimationFrame(() => {
       const element = input.current;
       if (!element) return;
@@ -174,7 +195,7 @@ export function PeopleConversation({
     };
     const keydown = (event: KeyboardEvent) => {
       const current = menuRef.current;
-      if (!current) return;
+      if (!current || event.isComposing) return;
       const matches = mentionMatches(askableRef.current, current.active.query);
       if (!matches.length) return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -202,13 +223,18 @@ export function PeopleConversation({
     const caret = (event: KeyboardEvent) => {
       if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) later();
     };
-    element.addEventListener('input', later);
+    const edited = () => {
+      const text = element.value;
+      if (!mentionedBotId(text, chosenBot.current)) chosenBot.current = null;
+      later();
+    };
+    element.addEventListener('input', edited);
     element.addEventListener('click', later);
     element.addEventListener('keyup', caret);
     element.addEventListener('keydown', keydown, true);
     return () => {
       cancelAnimationFrame(frame);
-      element.removeEventListener('input', later);
+      element.removeEventListener('input', edited);
       element.removeEventListener('click', later);
       element.removeEventListener('keyup', caret);
       element.removeEventListener('keydown', keydown, true);
@@ -237,7 +263,14 @@ export function PeopleConversation({
         <button className="button" onClick={onBack}>
           Back to people
         </button>
-        <button className="button" onClick={() => void query.refetch()}>
+        <button
+          className="button"
+          onClick={() =>
+            void query.refetch().then((result) => {
+              if (!result.error) action.reset();
+            })
+          }
+        >
           Try again
         </button>
       </div>
@@ -306,7 +339,7 @@ export function PeopleConversation({
             </button>
           )}
         </header>
-        <ThreadPrimitive.Viewport className="chat-log" autoScroll>
+        <ThreadPrimitive.Viewport ref={viewport} className="chat-log" autoScroll>
           <div className="transcript" role="log" aria-label="Conversation messages">
             {conversation.messages.length === 0 && (
               <div className="people-chat-empty">
@@ -369,9 +402,7 @@ export function PeopleConversation({
                   ? `Message ${conversation.title} · type @ to ask a bot`
                   : `Message ${conversation.title}…`
               }
-              onUploadFiles={() =>
-                setNotice('Files aren’t supported in people conversations yet.')
-              }
+              onUploadFiles={() => setNotice('Files aren’t supported in people conversations yet.')}
               reply={
                 menu &&
                 matches.length > 0 && (
@@ -423,8 +454,8 @@ export function PeopleConversation({
             <div className="people-add-bot-list">
               <p className="multiplayer-help">
                 Everyone here must already be able to use the bot. It can read this whole
-                conversation, including earlier messages, and its owner can read what it sees.
-                It answers when someone @mentions it.
+                conversation, including earlier messages, and its owner can read what it sees. It
+                answers when someone @mentions it.
               </p>
               {candidates.isPending ? (
                 <p role="status">
@@ -544,12 +575,17 @@ function ConversationMessage({
   onReply: (bot: MentionBot) => void;
 }) {
   if (message.kind === 'system')
-    return <p className="interaction-divider people-event">{message.content}</p>;
+    return (
+      <p data-chat-id={message.id} className="interaction-divider people-event">
+        {message.content}
+      </p>
+    );
   const mine = message.kind === 'person' && message.author?.id === viewerId;
   const name =
     message.kind === 'bot' ? (message.bot?.name ?? 'Bot') : mine ? 'You' : message.author?.label;
   return (
     <article
+      data-chat-id={message.id}
       className={`chat-message ${mine ? 'from-user' : 'from-bot'} ${message.kind === 'bot' ? 'people-bot-reply' : 'people-person'}`}
       aria-label={`${name ?? 'Someone'}${message.to ? ` to ${message.to.name}` : ''}`}
     >

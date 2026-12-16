@@ -87,12 +87,15 @@ function conversationMessage(value: unknown): PeopleConversationMessage {
     ...(to ? { to: { id: text(to.id), name: text(to.name) } } : {}),
   };
 }
-export function parsePeopleConversation(value: unknown): PeopleConversation {
+export function parsePeopleConversation(value: unknown, expectedId?: string): PeopleConversation {
   const v = object(value);
+  if (expectedId !== undefined && v.id !== expectedId)
+    throw new Error('Conversation identity changed.');
   return {
     ...summaryFields(v),
     bots: list(v.bots, conversationBot),
     messages: list(v.messages, conversationMessage),
+    ...(v.readTargetId === undefined ? {} : { readTargetId: text(v.readTargetId) }),
   };
 }
 export function parsePeopleConversationList(value: unknown): PeopleConversationList {
@@ -102,7 +105,11 @@ export function parsePeopleConversationCandidates(value: unknown): PeopleConvers
   return {
     bots: list(object(value).bots, (item) => {
       const v = object(item);
-      return { bot: parseMultiplayerBot(v.bot), eligible: bool(v.eligible), reason: text(v.reason) };
+      return {
+        bot: parseMultiplayerBot(v.bot),
+        eligible: bool(v.eligible),
+        reason: text(v.reason),
+      };
     }),
   };
 }

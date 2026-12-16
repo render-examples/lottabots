@@ -85,18 +85,46 @@ test('people conversation responses are validated before rendering', () => {
         author: person,
         to: { id: 'atlas', name: 'Atlas' },
       },
-      { id: 'm2', kind: 'bot', content: 'Hello', createdAt: 4, author: null, bot: { id: 'atlas', name: 'Atlas' } },
+      {
+        id: 'm2',
+        kind: 'bot',
+        content: 'Hello',
+        createdAt: 4,
+        author: null,
+        bot: { id: 'atlas', name: 'Atlas' },
+      },
     ],
   });
   assert.equal(conversation.bots[0].working, true);
+  assert.throws(() => parsePeopleConversation(conversation, 'another-dm'), /identity/);
+  assert.throws(() => parsePeopleConversation({ ...conversation, readTargetId: 12 }));
+  assert.equal(
+    parsePeopleConversation({ ...conversation, readTargetId: 'm1' }, 'c1').readTargetId,
+    'm1',
+  );
   assert.equal(conversation.typing, undefined, 'older servers send no typing field');
-  assert.deepEqual(parsePeopleConversation({ ...summary, bots: [], messages: [], typing: [person] }).typing, [person]);
-  assert.throws(() => parsePeopleConversation({ ...summary, bots: [], messages: [], typing: [{ id: 1 }] }));
-  assert.deepEqual(conversation.messages[0].to, { id: 'atlas', name: 'Atlas' });
-  assert.throws(() => parsePeopleConversation({ ...summary, bots: [], messages: [{ ...conversation.messages[0], kind: 'owner' }] }));
-  assert.throws(() => parsePeopleConversationList({ conversations: [{ ...summary, bots: [], unread: 'yes' }] }));
+  assert.deepEqual(
+    parsePeopleConversation({ ...summary, bots: [], messages: [], typing: [person] }).typing,
+    [person],
+  );
   assert.throws(() =>
-    parsePeopleConversationCandidates({ bots: [{ bot: { ...bot, ownerCanView: false }, eligible: true, reason: '' }] }),
+    parsePeopleConversation({ ...summary, bots: [], messages: [], typing: [{ id: 1 }] }),
+  );
+  assert.deepEqual(conversation.messages[0].to, { id: 'atlas', name: 'Atlas' });
+  assert.throws(() =>
+    parsePeopleConversation({
+      ...summary,
+      bots: [],
+      messages: [{ ...conversation.messages[0], kind: 'owner' }],
+    }),
+  );
+  assert.throws(() =>
+    parsePeopleConversationList({ conversations: [{ ...summary, bots: [], unread: 'yes' }] }),
+  );
+  assert.throws(() =>
+    parsePeopleConversationCandidates({
+      bots: [{ bot: { ...bot, ownerCanView: false }, eligible: true, reason: '' }],
+    }),
   );
 });
 
@@ -105,7 +133,11 @@ test('bot threads behind a people conversation are never listed as separate chat
   const thread = (id: string, extra: Record<string, unknown> = {}) =>
     ({ id, canApprove: false, status: 'open', ...extra }) as never;
   const state = {
-    threads: [thread('own'), thread('shared'), thread('approve', { canApprove: true, status: 'pending' })],
+    threads: [
+      thread('own'),
+      thread('shared'),
+      thread('approve', { canApprove: true, status: 'pending' }),
+    ],
   };
   const conversations = [{ bots: [{ threadId: 'shared' }, { threadId: 'approve' }, {}] }];
   assert.deepEqual(
@@ -117,6 +149,30 @@ test('bot threads behind a people conversation are never listed as separate chat
 
 test('typing labels name up to two people by first name', () => {
   assert.equal(typingLabel([{ label: 'Maya Lin' }]), 'Maya is typing…');
-  assert.equal(typingLabel([{ label: 'Maya Lin' }, { label: 'Jordan' }]), 'Maya and Jordan are typing…');
-  assert.equal(typingLabel([{ label: 'A' }, { label: 'B' }, { label: 'C' }]), 'Several people are typing…');
+  assert.equal(
+    typingLabel([{ label: 'Maya Lin' }, { label: 'Jordan' }]),
+    'Maya and Jordan are typing…',
+  );
+  assert.equal(
+    typingLabel([{ label: 'A' }, { label: 'B' }, { label: 'C' }]),
+    'Several people are typing…',
+  );
+});
+
+test('editing a selected mention into a different name or an email does not address the bot', () => {
+  for (const text of [
+    '@AtlasPro hi',
+    'contact me@Atlas.example',
+    '@Atlas_2',
+    '@Atlas-2',
+    '@Atlasé',
+  ]) {
+    assert.equal(mentionedBotId(text, atlas), undefined);
+    assert.equal(mentionMarkdown(text, atlas), text);
+  }
+  assert.equal(mentionedBotId('Hey @Bot Builder, please help', builder), builder.id);
+  assert.equal(
+    mentionMarkdown('me@Atlas.com @Atlas!', atlas),
+    'me@Atlas.com [@Atlas](#mention-atlas)!',
+  );
 });

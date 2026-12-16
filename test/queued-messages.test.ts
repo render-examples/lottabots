@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { testStore } from './helpers/model-database.ts';
+import { activeTask } from '../web/lib/conversation-activity.ts';
 import { TaskRuntime } from '../src/runtime/tasks.ts';
 import { RuntimeGuard } from '../src/runtime/guard.ts';
 import { orderQueuedPrompts, queuedTasks } from '../shared/contracts/task-queue.ts';
@@ -45,7 +46,11 @@ function bot(chats: Chat[], tasks: Task[], paused = false): Bot {
 
 void test('messages sent during a task wait in the queue instead of splitting the current reply', () => {
   const working = bot(
-    [chat('ask-a', 'user', 10, 'a'), chat('ask-b', 'user', 20, 'b'), chat('ask-c', 'user', 30, 'c')],
+    [
+      chat('ask-a', 'user', 10, 'a'),
+      chat('ask-b', 'user', 20, 'b'),
+      chat('ask-c', 'user', 30, 'c'),
+    ],
     [task('a', 'running', { startedAt: 11 }), task('b', 'queued'), task('c', 'queued')],
   );
   assert.deepEqual(
@@ -88,7 +93,9 @@ void test('unconfirmed sends queue only when work is ahead of them', () => {
     queuedMessages(working, [pending]).map((item) => [item.chat.id, item.taskId]),
     [['pending:1', undefined]],
   );
-  assert.ok(!conversationMessages(working, [pending]).some((message) => message.id === 'pending:1'));
+  assert.ok(
+    !conversationMessages(working, [pending]).some((message) => message.id === 'pending:1'),
+  );
   const idle = bot([], []);
   assert.deepEqual(queuedMessages(idle, [pending]), []);
   assert.deepEqual(
@@ -184,4 +191,17 @@ void test('send now stops current work and dispatches the chosen queued message 
   assert.deepEqual(paused, ['scout']);
   assert.equal((await store.task(third.id)).status, 'dispatching');
   await assert.rejects(runtime.sendNow(first.id), /no longer waiting/);
+});
+
+void test('the stop button targets the same prioritized prompt the transcript shows as starting', () => {
+  const waiting = bot(
+    [chat('ask-first', 'user', 10, 'first'), chat('ask-now', 'user', 20, 'now')],
+    [task('first', 'queued'), task('now', 'queued', { sendNowAt: 30 })],
+  );
+  assert.equal(conversationMessages(waiting)[0].taskId, 'now');
+  assert.equal(activeTask(waiting)?.id, 'now');
+  assert.deepEqual(
+    queuedMessages(waiting).map((item) => item.taskId),
+    ['first'],
+  );
 });

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inlineArtifactImages, markdownArtifact } from '../web/lib/markdown-artifacts.ts';
+import {
+  inlineArtifactImages,
+  markdownArtifact,
+  transcriptFiles,
+} from '../web/lib/markdown-artifacts.ts';
 import type { Artifact } from '../web/lib/api.ts';
 
 const image: Artifact = {
@@ -66,4 +70,25 @@ test('only rendered Markdown images suppress their matching image card', () => {
       .size,
     0,
   );
+});
+
+test('only image syntax with previewable files suppresses attachment cards', () => {
+  assert.deepEqual([...inlineArtifactImages('[diagram](diagram.png)', files)], []);
+  assert.deepEqual([...inlineArtifactImages('![image](diagram.png)', [])], []);
+  assert.deepEqual(
+    [...inlineArtifactImages('![diagram][ref]\n\n[ref]: diagram.png', files)],
+    [image.id],
+  );
+});
+
+test('indexed message files keep unrelated task images private and deduplicate attachments', () => {
+  const other = { ...image, id: 'bbbb', taskId: 'other' };
+  const upload = { ...image, id: 'cccc', taskId: null };
+  const { filesForMessage } = transcriptFiles([other, image, upload]);
+  assert.deepEqual(filesForMessage('task', [image.id, 'missing']), [image]);
+  assert.deepEqual(filesForMessage(undefined, []), []);
+  assert.deepEqual(filesForMessage(undefined, [upload.id, upload.id]), [upload]);
+  const ambiguous = filesForMessage('task', [other.id]);
+  assert.equal(markdownArtifact(image.name, ambiguous), undefined);
+  assert.equal(markdownArtifact('/api/artifacts/bbbb/file', ambiguous), other);
 });

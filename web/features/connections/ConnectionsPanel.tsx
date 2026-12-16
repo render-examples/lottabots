@@ -1,3 +1,4 @@
+import {consentUrl} from '../../lib/auth'
 import {SlackSettingsPanel,useSlackSettings} from '../../components/slack-settings'
 import {slackSignInFailure,type SlackSignInFailure} from '../../../shared/contracts/slack'
 import {connectionDisplayName, notionConnectionCopy} from './connection-copy'
@@ -75,9 +76,7 @@ export function ConnectionsPanel({ bots, onClose, onAuthRequired, setupTarget, e
       connect: async (id, input) => {
         const result = await mutate<{authorizationUrl?:string}>(`${path(id)}/connect`, input)
         if (result.authorizationUrl) {
-          const url = new URL(result.authorizationUrl)
-          if (url.protocol !== 'https:' || url.username || url.password) throw new ConnectionActionError('The server returned an invalid consent URL. Connection was not opened.')
-          window.location.assign(url.href)
+          window.location.assign(consentUrl(result.authorizationUrl))
         }
       },
       check: async id => { await mutate(`${path(id)}/check`, {}) },

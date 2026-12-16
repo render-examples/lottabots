@@ -16,14 +16,14 @@ const original = await readFile(
 const source = original.replace(/^import\s[\s\S]*?;\n/gm, '').replace(/^import ['"].*;\n/gm, '');
 const prelude = `
 import React,{useState,useEffect} from ${JSON.stringify(import.meta.resolve('react'))};
-import {accessLabel,threadStatusLabel,hideConversationThreads} from ${JSON.stringify(new URL('../web/features/multiplayer/presentation.ts', import.meta.url).href)};
+import {accessLabel,threadStatusLabel,hideConversationThreads,needsApproval} from ${JSON.stringify(new URL('../web/features/multiplayer/presentation.ts', import.meta.url).href)};
 let state;export const configure=value=>{state=value};
-const useMultiplayerState=()=>({data:state}),useMultiplayerDirectory=()=>({data:{bots:[]}}),useRefreshMultiplayer=()=>async()=>{};
-const usePrivateSession=()=>({scope:{}}),useRequestIdentity=()=>({}),useMutation=()=>({isPending:false});
+const useMultiplayerState=()=>({data:state,isPending:!state}),useMultiplayerDirectory=()=>({data:{bots:[]}}),useRefreshMultiplayer=()=>async()=>{};
+const usePrivateSession=()=>({scope:{identity:{user:{id:"me"}}}}),useRequestIdentity=()=>({}),useMutation=()=>({isPending:false});
 const Icon=()=>null,Avatar=()=>null,SharedBotBadge=()=>null,BotModelBadge=()=>null,ArrowLeft=()=>null,MoreHorizontal=()=>null,Search=()=>null,UsersRound=()=>null,SelectField=()=>null;
 const LoadingLabel=({children})=>children;
 const PeopleDirectory=()=>React.createElement('p',null,'Company people directory');
-const PeopleConversation=()=>null,PeopleConversationRows=()=>null;
+const PeopleConversation=({id,viewerId})=>React.createElement('p',null,'Direct '+id+' for '+viewerId),PeopleConversationRows=()=>null;
 const usePeopleConversations=()=>({data:{conversations:[]}}),useStartPeopleConversation=()=>({isPending:false});
 let conversationBack; export const backFromConversation=()=>conversationBack();
 const MultiplayerConversation=({onBotProfile,onBack})=>{conversationBack=onBack;return React.createElement('p',null,onBotProfile?'Profile navigation available':'Missing profile navigation')};
@@ -81,8 +81,8 @@ const state: MultiplayerState = {
   threads: [],
 };
 function markup(
-  current: MultiplayerState,
-  view: { kind: 'inbox' | 'directory' | 'people'; personId?: string } | { kind: 'bot' | 'thread'; id: string; compose?: 'request' },
+  current: MultiplayerState | undefined,
+  view: { kind: 'inbox' | 'directory' | 'people'; personId?: string } | { kind: 'bot' | 'thread' | 'conversation'; id: string; compose?: 'request' },
   onSelect: (view: {kind: string; id?: string}) => void = () => {},
   ownedBotIds: string[] = [],
 ) {
@@ -217,4 +217,11 @@ test('People is company gated and requesting help opens the existing reviewable 
   assert.match(html, /Send request/);
   assert.match(html, /recipient owner must approve/);
   assert.doesNotMatch(markup({...state,joinedBots:[{...bot,acceptsBotRequests:false}]}, {kind:'bot',id:bot.id,compose:'request'}), /Exact request to share/);
+});
+
+test('direct chats load independently of the collaboration sidebar and respect a lost company', () => {
+  const view = {kind:'conversation',id:'chat'} as const;
+  assert.match(markup(undefined,view),/Direct chat for me/);
+  assert.match(markup(state,view),/Direct chat for me/);
+  assert.doesNotMatch(markup({...state,company:null},view),/Direct chat/);
 });

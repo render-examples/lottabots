@@ -15,7 +15,7 @@ import { usePrivateSession } from '../../components/private-session';
 import { BotModelBadge } from '../../components/bot-model-badge';
 import { SharedBotBadge } from './SharedBotBadge';
 import { useMultiplayerDirectory, useMultiplayerState, useRefreshMultiplayer } from './queries';
-import { accessLabel, hideConversationThreads } from './presentation';
+import { accessLabel, hideConversationThreads, needsApproval } from './presentation';
 import { parseMultiplayerThread } from './validation';
 import { useRequestIdentity } from './use-request-identity';
 import { MultiplayerConversation } from './MultiplayerConversation';
@@ -47,7 +47,9 @@ export function MultiplayerHub({
     [search, setSearch] = useState(''),
     directory = useMultiplayerDirectory(
       view.kind === 'directory' ? search : '',
-      state.data?.enabled === true && !!state.data.company,
+      (view.kind === 'directory' || view.kind === 'bot') &&
+        state.data?.enabled === true &&
+        !!state.data.company,
       view.kind === 'bot' ? view.ownerId : undefined,
     ),
     { scope } = usePrivateSession(),
@@ -55,8 +57,7 @@ export function MultiplayerHub({
     peopleConversations = usePeopleConversations(
       state.data?.enabled === true && !!state.data.company,
     ),
-    startConversation = useStartPeopleConversation(),
-    firstMessageIdentity = useRequestIdentity();
+    startConversation = useStartPeopleConversation();
   const action = useMutation({
     mutationFn: ({ path, body }: { path: string; body: unknown }) =>
       scope.json<unknown>(path, body),
@@ -74,9 +75,13 @@ export function MultiplayerHub({
     }
   };
   // A bot thread that belongs to one of your people conversations opens as that
-  // conversation, so messages are never written where the others can't see them.
+  // conversation. Keep the underlying review open while the owner needs to act.
   const owningConversation =
-    view.kind === 'thread'
+    view.kind === 'thread' &&
+    state.data?.company &&
+    !state.error &&
+    !peopleConversations.error &&
+    !state.data.threads.some((thread) => thread.id === view.id && needsApproval(thread))
       ? peopleConversations.data?.conversations.find((conversation) =>
           conversation.bots.some((bot) => bot.threadId === view.id),
         )
@@ -100,6 +105,10 @@ export function MultiplayerHub({
           ...(directory.error ? [] : (directory.data?.bots ?? [])),
         ].find((item) => item.id === view.id)
       : undefined;
+  // Direct chat has its own membership-checked endpoint. A slow sidebar
+  // request must not block opening a conversation or interrupt a reply.
+  const directChat =
+    view.kind === 'conversation' && (state.isPending || !!state.error || !!current?.company);
   const back =
     view.kind === 'people' && view.personId
       ? { label: 'Back to people', go: () => onSelect({ kind: 'people' }) }
@@ -117,33 +126,31 @@ export function MultiplayerHub({
           Bot execution is paused while provider setup is completed. You can manage bots and files.
         </div>
       )}
-      {((view.kind !== 'thread' && view.kind !== 'conversation') ||
-        state.isPending ||
-        state.error ||
-        !current?.enabled) && (
-        <header className="bot-heading multiplayer-heading">
-          <button
-            className="icon-button"
-            onClick={back.go}
-            aria-label={back.label}
-            title={back.label}
-          >
-            <Icon name="back" />
-          </button>
-          <h1>
-            {view.kind === 'people'
-              ? 'People'
-              : view.kind === 'inbox'
-                ? 'Requests'
-                : view.kind === 'bot'
-                  ? bot?.access === 'owner'
-                    ? 'Conversations'
-                    : 'Bot details'
-                  : 'Company bots'}
-          </h1>
-          <span />
-        </header>
-      )}
+      {!directChat &&
+        (view.kind !== 'thread' || state.isPending || state.error || !current?.enabled) && (
+          <header className="bot-heading multiplayer-heading">
+            <button
+              className="icon-button"
+              onClick={back.go}
+              aria-label={back.label}
+              title={back.label}
+            >
+              <Icon name="back" />
+            </button>
+            <h1>
+              {view.kind === 'people'
+                ? 'People'
+                : view.kind === 'inbox'
+                  ? 'Requests'
+                  : view.kind === 'bot'
+                    ? bot?.access === 'owner'
+                      ? 'Conversations'
+                      : 'Bot details'
+                    : 'Company bots'}
+            </h1>
+            <span />
+          </header>
+        )}
       <div
         className={`multiplayer-content${view.kind === 'thread' || view.kind === 'conversation' ? ' multiplayer-chat-content' : ''}`}
       >
@@ -154,7 +161,16 @@ export function MultiplayerHub({
               : 'main-panel-body'
           }
         >
-          {state.isPending ? (
+          {directChat ? (
+            <PeopleConversation
+              key={view.id}
+              id={view.id}
+              viewerId={scope.identity.user.id}
+              executionEnabled={executionEnabled}
+              onBack={() => onSelect({ kind: 'people' })}
+              onBotProfile={(id) => onSelect({ kind: 'bot', id })}
+            />
+          ) : state.isPending ? (
             <p role="status">
               <LoadingLabel>Loading collaboration…</LoadingLabel>
             </p>
@@ -266,16 +282,10 @@ export function MultiplayerHub({
                       peopleConversations.error ? [] : peopleConversations.data?.conversations
                     }
                     onMessage={async (person, firstMessage) => {
-                      const conversation = await startConversation.mutateAsync([person.id]);
-                      if (firstMessage) {
-                        const body = { content: firstMessage };
-                        await scope.json<unknown>(
-                          `/api/multiplayer/conversations/${encodeURIComponent(conversation.id)}/messages`,
-                          { ...body, requestId: firstMessageIdentity.get(conversation.id, body) },
-                        );
-                        scope.assertActive();
-                        firstMessageIdentity.clear(conversation.id);
-                      }
+                      const conversation = await startConversation.mutateAsync({
+                        memberIds: [person.id],
+                        firstMessage,
+                      });
                       onSelect({ kind: 'conversation', id: conversation.id });
                     }}
                   />
@@ -285,16 +295,6 @@ export function MultiplayerHub({
                     </p>
                   )}
                 </>
-              )}
-              {view.kind === 'conversation' && current.company && (
-                <PeopleConversation
-                  key={view.id}
-                  id={view.id}
-                  viewerId={current.currentUser?.id}
-                  executionEnabled={executionEnabled}
-                  onBack={() => onSelect({ kind: 'people' })}
-                  onBotProfile={(id) => onSelect({ kind: 'bot', id })}
-                />
               )}
               {view.kind === 'inbox' && (
                 <div className="multiplayer-inbox">
@@ -350,15 +350,11 @@ export function MultiplayerHub({
                     </section>
                   )}
 
-                  {current.threads.some(
-                    (thread) => thread.canApprove && thread.status === 'pending',
-                  ) && (
+                  {current.threads.some(needsApproval) && (
                     <section className="multiplayer-inbox-section">
                       <h3>New conversation requests</h3>
                       <ThreadList
-                        threads={current.threads.filter(
-                          (thread) => thread.canApprove && thread.status === 'pending',
-                        )}
+                        threads={current.threads.filter(needsApproval)}
                         onSelect={(id) => onSelect({ kind: 'thread', id })}
                       />
                     </section>
@@ -380,9 +376,7 @@ export function MultiplayerHub({
                   {current.company &&
                     !peopleConversations.data?.conversations.some((item) => item.unread) &&
                     !current.invitations.some((invite) => invite.status === 'pending') &&
-                    !current.threads.some(
-                      (thread) => thread.canApprove && thread.status === 'pending',
-                    ) && (
+                    !current.threads.some(needsApproval) && (
                       <p className="multiplayer-help">
                         You’re all caught up. No invitations or requests need your response.
                       </p>

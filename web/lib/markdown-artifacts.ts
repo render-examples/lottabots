@@ -40,6 +40,9 @@ export function inlineArtifactImages(
   markdown: string,
   artifacts: readonly Artifact[],
 ): Set<string> {
+  // An image or image reference must start with ![. Most transcript rows
+  // have no images and should never run a second Markdown parser.
+  if (!markdown.includes('![') || !artifacts.some(isPreviewImage)) return new Set();
   const root = parser.parse(markdown);
   const definitions = new Map<string, string>();
   function visit(node: Root | RootContent, callback: (node: Root | RootContent) => void) {
@@ -62,4 +65,33 @@ export function inlineArtifactImages(
     if (artifact && isPreviewImage(artifact)) ids.add(artifact.id);
   });
   return ids;
+}
+
+export function groupByTask<T extends { taskId?: string | null }>(rows: readonly T[]) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    if (!row.taskId) continue;
+    const group = groups.get(row.taskId);
+    if (group) group.push(row);
+    else groups.set(row.taskId, [row]);
+  }
+  return groups;
+}
+
+/** Resolve images only from outputs of this task and this row's explicit attachments. */
+export function transcriptFiles(artifacts: readonly Artifact[]) {
+  const fileById = new Map(artifacts.map((file) => [file.id, file]));
+  const files = groupByTask(artifacts);
+  function filesForMessage(taskId: string | null | undefined, ids: readonly string[]) {
+    const taskFiles = taskId ? (files.get(taskId) ?? []) : [];
+    if (!ids.length) return taskFiles;
+    const extras = new Set(ids);
+    const result = [...taskFiles];
+    for (const id of extras) {
+      const file = fileById.get(id);
+      if (file && (!taskId || file.taskId !== taskId)) result.push(file);
+    }
+    return result;
+  }
+  return { fileById, filesForMessage };
 }

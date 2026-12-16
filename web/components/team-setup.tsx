@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy, ArrowRight } from 'lucide-react';
-import { api } from '../lib/api';
+import { authClient } from '../lib/auth';
 import { Avatar, Logo } from './ui';
 import './team.css';
 
@@ -47,6 +47,8 @@ async function waitForHub() {
   for (let n = 0; n < 30; n++) {
     const ready = await fetch('/healthz', {
       cache: 'no-store',
+      mode: 'same-origin',
+      redirect: 'error',
       signal: AbortSignal.timeout(1500),
     }).then(
       (r) => r.ok,
@@ -96,18 +98,21 @@ export function TeamSetup({
       if (step === 1) {
         const profile = { name: name.trim(), subject: await subject(key) };
         if (owner)
-          await api('/api/setup', {
+          await authClient.setup({
             ...profile,
             code: code.trim(),
             company: solo ? 'My team' : company.trim(),
           });
-        else await api('/api/auth/join', { ...profile, invite });
+        else {
+          if (!invite) throw Error('Open a valid invitation link.');
+          await authClient.join({ ...profile, invite });
+        }
         setCode('');
         setStep(2);
         if (!owner) return;
       }
       if (owner) await waitForHub();
-      await api('/login', { password: key });
+      await authClient.login('team-key', key);
       onSignedIn(owner && !solo ? 'team' : undefined);
     } catch (e) {
       setError(

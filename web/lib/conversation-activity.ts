@@ -1,7 +1,8 @@
+import { queuedTasks } from '../../shared/contracts/task-queue.ts'
 import { toolActivityLabel as toolLabel } from '../../shared/contracts/tool-activity.ts'
 import type {Bot,BotEvent,Task} from './api.ts'
 
-export const activeTask=(bot:Bot)=>bot.tasks.find(t=>t.status==='running')||bot.tasks.find(t=>t.status==='dispatching')||bot.tasks.find(t=>t.status==='queued')
+export const activeTask=(bot:Bot)=>bot.tasks.find(t=>t.status==='running')||bot.tasks.find(t=>t.status==='dispatching')||queuedTasks(bot.tasks)[0]
 export { toolActivityLabel as toolLabel } from '../../shared/contracts/tool-activity.ts'
 export type ConversationActivity={label:string;state:'queued'|'working'|'handoff'|'attention';moving:boolean;task?:Task;details:{id:string;label:string;finished:boolean}[]}
 function taskEvents(bot:Bot,task:Task){return bot.events.filter(e=>e.kind==='activity'&&e.taskId===task.id&&(e.phase==='tool'||e.phase==='thinking')&&(e.state==='started'||e.state==='finished'))}

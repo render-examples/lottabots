@@ -47,8 +47,7 @@ export function multiplayerInboxCount(
 ): number {
   return (
     (state?.invitations.filter((invitation) => invitation.status === 'pending').length ?? 0) +
-    (state?.threads.filter((thread) => thread.canApprove && thread.status === 'pending').length ??
-      0)
+    (state?.threads.filter(needsApproval).length ?? 0)
   );
 }
 
@@ -101,6 +100,10 @@ export function visibleSharedBots(
   );
 }
 
+export function needsApproval(thread: Pick<MultiplayerThreadSummary, 'canApprove' | 'status'>) {
+  return thread.canApprove && thread.status === 'pending';
+}
+
 /**
  * A bot thread behind a people conversation belongs to that conversation; it is
  * not a separate chat. Members never see it listed on its own, so nobody writes
@@ -118,9 +121,7 @@ export function hideConversationThreads<T extends { threads: MultiplayerThreadSu
   if (!hidden.size) return state;
   return {
     ...state,
-    threads: state.threads.filter(
-      (thread) => !hidden.has(thread.id) || (thread.canApprove && thread.status === 'pending'),
-    ),
+    threads: state.threads.filter((thread) => !hidden.has(thread.id) || needsApproval(thread)),
   };
 }
 
