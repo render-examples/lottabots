@@ -1,3 +1,4 @@
+import { spreadsheetFile } from './spreadsheet.ts';
 type XmlElement = {
   getElementsByTagName(name: string): Iterable<XmlElement>;
   getAttribute(name: string): string | null;
@@ -154,41 +155,9 @@ async function createOffice(input: CreateDocumentRequest) {
     );
     preview += paragraphs.join('\n\n');
   } else if (format === 'xlsx') {
-    if (!Array.isArray(input.sheets) || !input.sheets.length || input.sheets.length > 10)
-      throw new Error('Provide 1–10 sheets');
-    const { default: ExcelJS } = await import('exceljs');
-    const workbook = new ExcelJS.Workbook();
-    let cells = 0;
-    for (const value of input.sheets) {
-      const sheet = record(value);
-      const name = boundedText(sheet.name, 31);
-      if (!name || /[[\]:*?/\\]/.test(name) || workbook.getWorksheet(name))
-        throw new Error('Invalid or duplicate sheet name');
-      if (!Array.isArray(sheet.rows) || sheet.rows.length > 1000)
-        throw new Error('Sheet row limit exceeded');
-      const worksheet = workbook.addWorksheet(name);
-      preview += `## ${name}\n\n`;
-      for (const row of sheet.rows) {
-        if (!Array.isArray(row) || row.length > 50 || (cells += row.length) > 20000)
-          throw new Error('Sheet cell limit exceeded');
-        const values = row.map((value: unknown) => {
-          if (typeof value === 'string') return boundedText(value, 4000);
-          if (
-            value === null ||
-            typeof value === 'boolean' ||
-            (typeof value === 'number' && Number.isFinite(value))
-          )
-            return value;
-          throw new Error('Cells must be strings, numbers, booleans or null');
-        });
-        worksheet.addRow(values);
-        preview += values.map((v) => String(v ?? '').replace(/[|\n]/g, ' ')).join(' | ') + '\n';
-      }
-      worksheet.columns.forEach((column) => {
-        column.width = 24;
-      });
-    }
-    bytes = Buffer.from(await workbook.xlsx.writeBuffer());
+    const workbook = spreadsheetFile(input.sheets);
+    bytes = workbook.bytes;
+    preview += workbook.preview;
   } else if (format === 'pptx') {
     if (!Array.isArray(input.slides) || !input.slides.length || input.slides.length > 30)
       throw new Error('Provide 1–30 slides');
