@@ -125,6 +125,13 @@ export type ConversationMessageData = {
   /** Server-only: the exact prompt sent to the bot, frozen so retries stay idempotent. */
   botPrompt?: string;
   delivered?: boolean;
+  /** A retry may only address the exact same link and operation. */
+  delivery?: {
+    addedAt: number;
+    previousThreadId?: string;
+    targetThreadId?: string;
+    contextThrough: number;
+  };
 };
 export type ConversationMessageRow = {
   id: string;
@@ -217,6 +224,18 @@ export async function updateConversation(
     updatedAt === undefined ? [id, json] : [id, json, updatedAt],
   );
 }
+export async function conversationReadTime(
+  store: Queries,
+  conversationId: string,
+  messageId: string,
+): Promise<number | undefined> {
+  const [message] = await store.query<{ created_at: string }>(
+    `SELECT created_at FROM multiplayer_conversation_messages WHERE conversation_id=$1 AND id=$2 AND json->>'delivered' IS DISTINCT FROM 'false'`,
+    [conversationId, messageId],
+  );
+  return message ? Number(message.created_at) : undefined;
+}
+
 export async function findConversationMessage(
   store: Queries,
   conversationId: string,
@@ -242,12 +261,15 @@ export async function insertConversationMessage(
     [randomUUID(), conversation.workspace_id, conversation.id, authorId, requestId, now, json],
   );
 }
-export async function updateConversationMessage(
+export async function publishConversationMessage(
   store: Queries,
   id: string,
-  json: ConversationMessageData,
+  createdAt: number,
 ): Promise<void> {
-  await store.query('UPDATE multiplayer_conversation_messages SET json=$2 WHERE id=$1', [id, json]);
+  await store.query(
+    `UPDATE multiplayer_conversation_messages SET created_at=$2, json=jsonb_set(json,'{delivered}','true') WHERE id=$1`,
+    [id, createdAt],
+  );
 }
 export async function deleteConversationMessage(store: Queries, id: string): Promise<void> {
   await store.query('DELETE FROM multiplayer_conversation_messages WHERE id=$1', [id]);
@@ -258,7 +280,7 @@ export async function conversationMessages(
   limit = 500,
 ): Promise<ConversationMessageRow[]> {
   const rows = await store.query<ConversationMessageRow>(
-    'SELECT * FROM multiplayer_conversation_messages WHERE conversation_id=$1 ORDER BY created_at DESC, id DESC LIMIT $2',
+    `SELECT * FROM multiplayer_conversation_messages WHERE conversation_id=$1 AND json->>'delivered' IS DISTINCT FROM 'false' ORDER BY created_at DESC, id DESC LIMIT $2`,
     [conversationId, limit],
   );
   return rows.reverse();

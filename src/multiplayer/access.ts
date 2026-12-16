@@ -1,3 +1,10 @@
+import {
+  listedBot,
+  listedInvitation,
+  publicationAccess,
+  publicationProfile,
+  visibleBots,
+} from './listings.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { Authorization, BotRecord } from '../../shared/contracts/entities.ts';
 import type {
@@ -97,17 +104,13 @@ export class MultiplayerAccess {
           identity.company.id,
           {
             ...defaultPolicy(),
-            profile: { name: bot.name, avatar: bot.avatar, modelSelection: bot.modelSelection },
+            profile: publicationProfile(bot),
           },
         ],
       );
       let publication = await this.publication(scope, botId);
       if (publication.workspace_id !== scope.workspaceId) denied();
-      const profile = {
-        name: bot.name,
-        ...(bot.avatar ? { avatar: bot.avatar } : {}),
-        ...(bot.modelSelection !== undefined ? { modelSelection: bot.modelSelection } : {}),
-      };
+      const profile = publicationProfile(bot);
       if (publication.company_id !== identity.company.id) {
         // Company administrator reassignment already revokes every old grant and
         // thread. Republish only from that sealed state, with private defaults.
@@ -163,13 +166,11 @@ export class MultiplayerAccess {
     const identity = await this.identity(scope);
     if (identity.company.id !== p.company_id) denied();
     await this.owner(scope, p);
-    if (p.workspace_id === scope.workspaceId) return 'owner';
-    if (p.json.visibility === 'private') return 'none';
-    const grant = await this.grant(store, p.bot_id, scope.userId);
-    if (grant && !grant.active) return 'none';
-    if (grant?.active)
-      return grant.access === 'chat' && p.json.access === 'chat' ? 'chat' : 'request';
-    return p.json.visibility === 'company' ? p.json.access : 'none';
+    const grant =
+      p.workspace_id === scope.workspaceId || p.json.visibility === 'private'
+        ? undefined
+        : await this.grant(store, p.bot_id, scope.userId);
+    return publicationAccess(scope, p, grant);
   }
   /** Personal owners retain read-only history when their company access ends. */
   async ownerArchiveBot(scope: Authorization, p: Publication): Promise<MultiplayerBot> {
@@ -209,19 +210,13 @@ export class MultiplayerAccess {
     }
     const owner = await this.owner(scope, p);
     const grant = await this.grant(store, p.bot_id, scope.userId);
-    return {
-      id: p.bot_id,
-      ...p.json.profile,
-      owner: owner.user,
-      company: owner.company,
-      visibility: p.json.visibility,
-      access: await this.access(scope, p, store),
-      description: p.json.description,
-      policyRevision: p.revision,
-      joined: p.workspace_id === scope.workspaceId || !!grant?.active,
-      ownerCanView: true,
-      acceptsBotRequests: p.json.incoming,
-    };
+    return listedBot(
+      p,
+      owner.user,
+      owner.company,
+      await this.access(scope, p, store),
+      p.workspace_id === scope.workspaceId || !!grant?.active,
+    );
   }
   /** Resolve under the viewer's SELECT policy before entering the owner's write scope. */
   async withBot<T>(
@@ -294,7 +289,7 @@ export class MultiplayerAccess {
             botId,
             {
               ...parsed.policy,
-              profile: { name: bot.name, avatar: bot.avatar, modelSelection: bot.modelSelection },
+              profile: publicationProfile(bot),
             },
           ],
         );
@@ -314,22 +309,15 @@ export class MultiplayerAccess {
     query = '',
     ownerId?: string,
   ): Promise<{ bots: MultiplayerBot[] }> {
-    await this.identity(scope);
-    const owner =
-      ownerId === undefined
-        ? null
-        : await this.tenancy.companyMember(scope, identifierValue(ownerId));
-    if (ownerId !== undefined && !owner) return { bots: [] };
-    const rows = await this.store(scope).query<Publication>(
-      "SELECT * FROM multiplayer_publications WHERE visibility<>'private' AND ($2::text IS NULL OR workspace_id=$2) AND position(lower($1) in lower(json->'profile'->>'name' || ' ' || coalesce(json->>'description','')))>0 ORDER BY json->'profile'->>'name' LIMIT 100",
-      [query.slice(0, 100), owner?.scope.workspaceId ?? null],
-    );
-    const bots: MultiplayerBot[] = [];
-    for (const p of rows) {
-      const bot = await this.dto(scope, p);
-      if (bot.access !== 'none') bots.push(bot);
-    }
-    return { bots };
+    const store = this.store(scope);
+    return store.transaction(async () => {
+      const viewer = await this.identity(scope);
+      const bots = await visibleBots(store, viewer, {
+        query,
+        ownerId: ownerId === undefined ? undefined : identifierValue(ownerId),
+      });
+      return { bots: bots.filter((bot) => bot.access !== 'none') };
+    });
   }
   async inviteDto(
     scope: Authorization,
@@ -337,15 +325,10 @@ export class MultiplayerAccess {
     publication?: Publication,
     store = this.store(scope),
   ): Promise<MultiplayerInvitation> {
-    return {
-      id: row.id,
-      bot: await this.dto(scope, publication ?? (await this.publication(scope, row.bot_id)), store),
-      ...row.json,
-      status:
-        row.status === 'pending' && Number(row.expires_at) <= Date.now() ? 'expired' : row.status,
-      createdAt: Number(row.created_at),
-      expiresAt: Number(row.expires_at),
-    };
+    return listedInvitation(
+      row,
+      await this.dto(scope, publication ?? (await this.publication(scope, row.bot_id)), store),
+    );
   }
   async invite(
     scope: Authorization,

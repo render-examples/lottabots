@@ -23,6 +23,7 @@ import {
 import { record } from '../../shared/contracts/validation.ts';
 import {
   conversationMessages,
+  conversationReadTime,
   deleteConversationMessage,
   directKey,
   findConversation,
@@ -32,8 +33,8 @@ import {
   insertConversation,
   insertConversationMessage,
   listConversations,
+  publishConversationMessage,
   updateConversation,
-  updateConversationMessage,
   type ConversationBotLink,
   type ConversationMessageData,
   type ConversationRow,
@@ -44,6 +45,9 @@ import type { Publication } from './access.ts';
 import { boundedText, denied, identifiers, identifierValue, MultiplayerError } from './policy.ts';
 import type { MultiplayerService } from './service.ts';
 import { MemoryTypingStore, type TypingStore } from './typing.ts';
+
+import { botContextPrompt, projectConversationThread } from './conversation-thread.ts';
+export { botContextPrompt } from './conversation-thread.ts';
 
 type Threads = Pick<
   MultiplayerService,
@@ -60,11 +64,9 @@ type Threads = Pick<
   | 'message'
   | 'participant'
 >;
-const THREAD_MESSAGE_PREFIX = 'thread:';
 type PhotoLookup = {
   photoUrls(viewer: Authorization, userIds: readonly string[]): Promise<Map<string, string>>;
 };
-const TERMINAL: readonly MultiplayerThreadStatus[] = ['closed', 'declined', 'revoked', 'expired'];
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function uniqueViolation(error: unknown): boolean {
   return (
@@ -74,50 +76,10 @@ function uniqueViolation(error: unknown): boolean {
     (error as { code: unknown }).code === '23505'
   );
 }
-function working(thread: Pick<MultiplayerThread, 'tasks'>): boolean {
-  return thread.tasks.some((task) => ['queued', 'dispatching', 'running'].includes(task.status));
+/** Called under the conversation lock. A timestamp is also a read cursor. */
+function nextMessageTime(row: ConversationRow): number {
+  return Math.max(Date.now(), Number(row.updated_at) + 1);
 }
-
-const BOT_PROMPT_MAX = PEOPLE_MESSAGE_MAX_LENGTH;
-const CONTEXT_LINE_MAX = 1200;
-
-/**
- * What a bot receives when it is mentioned: everything said since it last
- * spoke, newest kept first when the thread prompt limit forces a cut, then
- * the question addressed to it.
- */
-export function botContextPrompt(
-  context: readonly Pick<PeopleConversationMessage, 'kind' | 'content' | 'author' | 'bot'>[],
-  askerName: string,
-  content: string,
-  max = BOT_PROMPT_MAX,
-): string {
-  const ask = `${askerName}: ${content}`;
-  if (!context.length) return ask.slice(0, max);
-  const head = 'Conversation since you last replied:\n';
-  const tail = `\n\nNow ${askerName} is asking you:\n${ask}`;
-  const omitted = '(earlier messages omitted)';
-  // Room for the omission marker is reserved so a cut is always visible to the bot.
-  let budget = max - head.length - tail.length - omitted.length - 1;
-  const lines: string[] = [];
-  for (const message of [...context].reverse()) {
-    const speaker =
-      message.kind === 'bot'
-        ? `${message.bot?.name ?? 'Bot'} (bot)`
-        : (message.author?.label ?? 'Someone');
-    const text = message.content.replace(/\s+/gu, ' ').trim();
-    const line = `${speaker}: ${text.length > CONTEXT_LINE_MAX ? `${text.slice(0, CONTEXT_LINE_MAX)}…` : text}`;
-    if (line.length + 1 > budget) {
-      lines.push(omitted);
-      break;
-    }
-    lines.push(line);
-    budget -= line.length + 1;
-  }
-  if (budget < 0) return ask.slice(0, max);
-  return `${head}${lines.reverse().join('\n')}${tail}`.slice(0, max);
-}
-
 /**
  * Conversations between company members. A bot that joins can read the whole
  * conversation: when someone @mentions it, it receives everything said since it
@@ -128,7 +90,7 @@ export class PeopleConversations {
   private readonly threads: Threads;
   private readonly photos: PhotoLookup | undefined;
   private readonly photoCache = new Map<string, { expiresAt: number; url: string | null }>();
-  private readonly asking = new Map<string, Promise<unknown>>();
+  private readonly botActions = new Map<string, Promise<unknown>>();
   private readonly typingStore: TypingStore;
   constructor(
     threads: Threads,
@@ -303,16 +265,8 @@ export class PeopleConversations {
       };
     });
     const bots: PeopleConversationBot[] = [];
-    // What this conversation already sent each bot, so its thread doesn't echo it back.
-    const sent = new Map<string, Set<string>>();
-    for (const message of saved)
-      if (message.json.botId && !message.json.event)
-        (
-          sent.get(message.json.botId) ??
-          sent.set(message.json.botId, new Set()).get(message.json.botId)
-        )?.add(message.json.botPrompt ?? message.json.content);
     for (const link of row.json.bots) {
-      const state = await this.botState(scope, link, sent.get(link.botId) ?? new Set());
+      const state = await this.botState(scope, link);
       if (!state) continue;
       bots.push(state.bot);
       messages.push(...state.messages);
@@ -326,6 +280,7 @@ export class PeopleConversations {
       members: summary.members.map(photo),
       lastAuthor: summary.lastAuthor && photo(summary.lastAuthor),
       ...(typing ? { typing: typing.map(photo) } : {}),
+      readTargetId: saved.at(-1)?.id,
       messages: messages.map((message) =>
         message.author ? { ...message, author: photo(message.author) } : message,
       ),
@@ -341,13 +296,17 @@ export class PeopleConversations {
       content = boundedText(input.content, 'Message', PEOPLE_MESSAGE_MAX_LENGTH),
       botId = input.botId === undefined ? undefined : identifierValue(input.botId, 'Bot ID');
     if (botId) {
-      const sent = await this.serialized(id, () => this.ask(scope, id, requestId, content, botId));
+      const key = identifierValue(id);
+      const sent = await this.serialized(key, () =>
+        this.ask(scope, key, requestId, content, botId),
+      );
       await this.typingStore.clear(sent.id, scope.userId);
       return sent;
     }
     const conversationId = await this.withConversation(scope, id, async (store, row, actor) => {
-      if (await this.duplicate(store, row.id, scope.userId, requestId, content)) return row.id;
-      const now = Date.now();
+      if (await this.previousMessage(store, row.id, scope.userId, requestId, content))
+        return row.id;
+      const now = nextMessageTime(row);
       await insertConversationMessage(
         store,
         row,
@@ -380,13 +339,21 @@ export class PeopleConversations {
     return { ok: true };
   }
 
-  async read(scope: Authorization, id: string): Promise<{ ok: true }> {
+  async read(scope: Authorization, id: string, value: unknown = {}): Promise<{ ok: true }> {
+    const input = record(value);
+    const target =
+      input.readThroughId === undefined ? undefined : identifierValue(input.readThroughId);
     await this.withConversation(scope, id, async (store, row) => {
-      const now = Date.now();
-      if ((row.json.reads?.[scope.userId] ?? 0) >= Number(row.updated_at)) return;
+      // Older clients explicitly mark the whole conversation read.
+      const through =
+        target === undefined
+          ? Number(row.updated_at)
+          : await conversationReadTime(store, row.id, target);
+      if (through === undefined) throw new MultiplayerError('Message is no longer available.', 409);
+      if ((row.json.reads?.[scope.userId] ?? 0) >= through) return;
       await updateConversation(store, row.id, {
         ...row.json,
-        reads: { ...row.json.reads, [scope.userId]: now },
+        reads: { ...row.json.reads, [scope.userId]: through },
       });
     });
     return { ok: true };
@@ -421,6 +388,15 @@ export class PeopleConversations {
   }
 
   async addBot(scope: Authorization, id: string, value: unknown): Promise<PeopleConversation> {
+    const key = identifierValue(id);
+    return this.serialized(key, () => this.addBotLocked(scope, key, value));
+  }
+
+  private async addBotLocked(
+    scope: Authorization,
+    id: string,
+    value: unknown,
+  ): Promise<PeopleConversation> {
     const botId = identifierValue(record(value).botId, 'Bot ID');
     const actor = await this.threads.identity(scope);
     const row = await this.visible(scope, id, actor);
@@ -439,7 +415,7 @@ export class PeopleConversations {
       // Members may have changed while eligibility was checked outside this lock.
       if (current.member_user_ids.join() !== row.member_user_ids.join())
         throw new MultiplayerError('People in this conversation changed. Try again.', 409);
-      const now = Date.now();
+      const now = nextMessageTime(current);
       const link: ConversationBotLink = {
         botId,
         name: bot.name,
@@ -459,10 +435,19 @@ export class PeopleConversations {
   }
 
   async removeBot(scope: Authorization, id: string, botId: string): Promise<PeopleConversation> {
+    const key = identifierValue(id);
+    return this.serialized(key, () => this.removeBotLocked(scope, key, botId));
+  }
+
+  private async removeBotLocked(
+    scope: Authorization,
+    id: string,
+    botId: string,
+  ): Promise<PeopleConversation> {
     await this.withConversation(scope, id, async (store, row, actor) => {
       const link = row.json.bots.find((item) => item.botId === botId);
       if (!link) return;
-      const now = Date.now();
+      const now = nextMessageTime(row);
       await this.event(store, row, actor, 'bot-removed', link, now);
       await updateConversation(
         store,
@@ -483,30 +468,56 @@ export class PeopleConversations {
   ): Promise<PeopleConversation> {
     // The bot reads everything said since it last spoke here, as the asker sees it.
     const before = await this.conversation(scope, id);
-    const known = before.bots.find((item) => item.bot.id === botId);
-    if (known?.status === 'pending')
-      throw new MultiplayerError(
-        `${known.bot.name} is waiting for its owner to approve the first request.`,
-        409,
-      );
+    const snapshot = await this.visible(scope, id, await this.threads.identity(scope));
+    const selected = snapshot.json.bots.find((item) => item.botId === botId);
+    if (!selected) throw new MultiplayerError('Add this bot to the conversation first.', 409);
+    const status = await this.requesterStatus(scope, selected);
     const planned = await this.withConversation(scope, id, async (store, row, actor) => {
       const link = row.json.bots.find((item) => item.botId === botId);
-      if (!link) throw new MultiplayerError('Add this bot to the conversation first.', 409);
-      const prior = await findConversationMessage(store, row.id, scope.userId, requestId);
+      if (!link || link.addedAt !== selected.addedAt || link.threadId !== selected.threadId)
+        denied();
+      const prior = await this.previousMessage(
+        store,
+        row.id,
+        scope.userId,
+        requestId,
+        content,
+        botId,
+      );
       if (prior) {
-        if (prior.json.digest !== hash({ content, botId }))
-          throw new MultiplayerError('Request ID already used.', 409);
-        return prior.json.delivered ? null : { row, link, message: prior };
+        if (prior.json.delivered) return null;
+        const delivery = prior.json.delivery;
+        if (
+          !delivery ||
+          delivery.addedAt !== link.addedAt ||
+          delivery.previousThreadId !== link.threadId
+        )
+          throw new MultiplayerError(
+            'The original bot conversation changed. Check it before sending again.',
+            409,
+          );
+        return { row, link, message: prior, delivery, replay: true };
       }
-      const now = Date.now();
+      if (status === 'pending')
+        throw new MultiplayerError(
+          `${link.name} is waiting for its owner to approve the first request.`,
+          409,
+        );
+      const delivery = {
+        addedAt: link.addedAt,
+        previousThreadId: link.threadId,
+        targetThreadId: status === 'open' ? link.threadId : undefined,
+        contextThrough: before.updatedAt,
+      };
+      const now = nextMessageTime(row);
       const botPrompt = botContextPrompt(
         before.messages.filter(
           (message) =>
             message.createdAt > (link.seenUntil ?? 0) &&
             message.kind !== 'system' &&
             message.bot?.id !== botId &&
-            // The bot already has messages that were sent in its own thread.
-            !(message.to?.id === botId && message.id.startsWith(THREAD_MESSAGE_PREFIX)),
+            // The bot already has its own direct and forwarded messages.
+            message.to?.id !== botId,
         ),
         actor.user.label,
         content,
@@ -518,48 +529,52 @@ export class PeopleConversations {
         botId,
         botName: link.name,
         botPrompt,
+        delivery,
         delivered: false,
       };
       await insertConversationMessage(store, row, scope.userId, requestId, json, now);
-      await updateConversation(store, row.id, this.touched(row, scope.userId, content, now), now);
       const message = await findConversationMessage(store, row.id, scope.userId, requestId);
       if (!message) denied();
-      return { row, link, message };
+      return { row, link, message, delivery, replay: false };
     });
     if (!planned) return this.conversation(scope, id);
-    const { row, link, message } = planned;
+    const { row, link, message, delivery } = planned;
     const prompt = message.json.botPrompt ?? content;
     // Idempotent per sender and message: a retried request reuses the same thread work.
     const threadRequestId = `pc-${hash({ id, userId: scope.userId, requestId }).slice(0, 40)}`;
-    let threadId = link.threadId,
+    let threadId = delivery.targetThreadId,
       requesterId = link.requesterId;
     try {
-      const status = await this.requesterStatus(scope, link);
-      if (threadId && status === 'pending')
-        throw new MultiplayerError(
-          `${link.name} is waiting for its owner to approve the first request.`,
-          409,
+      if (threadId) {
+        if (!planned.replay) await this.syncParticipants(scope, row, link);
+        await this.threads.message(
+          scope,
+          threadId,
+          { requestId: threadRequestId, prompt },
+          row.member_user_ids,
         );
-      if (threadId && requesterId && status === 'open') {
-        await this.syncParticipants(scope, row, link);
-        await this.threads.message(scope, threadId, { requestId: threadRequestId, prompt });
       } else {
-        const thread = await this.threads.createThread(scope, botId, {
-          requestId: threadRequestId,
-          prompt,
-          title:
-            `With ${peopleConversationTitle(row.json.members, scope.userId, row.json.title)}`.slice(
-              0,
-              PEOPLE_CONVERSATION_TITLE_MAX_LENGTH,
-            ),
-        });
+        const thread = await this.threads.createThread(
+          scope,
+          botId,
+          {
+            requestId: threadRequestId,
+            prompt,
+            title:
+              `With ${peopleConversationTitle(row.json.members, scope.userId, row.json.title)}`.slice(
+                0,
+                PEOPLE_CONVERSATION_TITLE_MAX_LENGTH,
+              ),
+          },
+          row.member_user_ids,
+        );
         threadId = thread.id;
         requesterId = scope.userId;
       }
     } catch (error) {
-      // A definite refusal never reached the bot; drop the message so the sender can retry.
-      // Anything uncertain stays saved and is resumed by retrying the same request.
-      if (error instanceof MultiplayerError)
+      // Never discard an earlier reservation on replay. A refusal now says
+      // nothing about whether the original request reached its thread.
+      if (!planned.replay && error instanceof MultiplayerError)
         await this.withConversation(scope, id, async (store) => {
           const current = await findConversationMessage(store, row.id, scope.userId, requestId);
           if (current && !current.json.delivered)
@@ -569,16 +584,23 @@ export class PeopleConversations {
     }
     const linked = await this.withConversation(scope, id, async (store, current) => {
       const saved = await findConversationMessage(store, current.id, scope.userId, requestId);
-      if (saved && !saved.json.delivered)
-        await updateConversationMessage(store, saved.id, { ...saved.json, delivered: true });
-      const createdAt = Number(saved?.created_at ?? Date.now());
+      if (!saved || saved.id !== message.id) denied();
+      // A late confirmation must appear after any already acknowledged human posts.
+      const createdAt = Math.max(Number(saved.created_at), Number(current.updated_at) + 1);
+      await publishConversationMessage(store, saved.id, createdAt);
       const bots = current.json.bots.map((item) =>
-        item.botId === botId
-          ? { ...item, threadId, requesterId, seenUntil: Math.max(item.seenUntil ?? 0, createdAt) }
+        item.botId === botId && item.addedAt === link.addedAt
+          ? {
+              ...item,
+              threadId,
+              requesterId,
+              seenUntil: Math.max(item.seenUntil ?? 0, delivery.contextThrough),
+            }
           : item,
       );
-      await updateConversation(store, current.id, { ...current.json, bots });
-      return bots.find((item) => item.botId === botId);
+      const summary = this.touched(current, scope.userId, content, createdAt);
+      await updateConversation(store, current.id, { ...summary, bots }, createdAt);
+      return bots.find((item) => item.botId === botId && item.addedAt === link.addedAt);
     });
     if (linked && threadId) await this.syncParticipants(scope, row, linked);
     return this.conversation(scope, id);
@@ -634,7 +656,6 @@ export class PeopleConversations {
   private async botState(
     scope: Authorization,
     link: ConversationBotLink,
-    sentFromConversation: ReadonlySet<string> = new Set(),
   ): Promise<{ bot: PeopleConversationBot; messages: PeopleConversationMessage[] } | undefined> {
     let p: Publication, bot: MultiplayerBot;
     try {
@@ -644,93 +665,14 @@ export class PeopleConversations {
       if (error instanceof MultiplayerError) return undefined;
       throw error;
     }
-    const access = bot.access;
-    const owner = access === 'owner' ? 'you' : bot.owner.label;
-    const base = { bot, ...(link.threadId ? { threadId: link.threadId } : {}) };
-    if (access === 'none')
-      return {
-        bot: {
-          ...base,
-          status: 'unavailable',
-          working: false,
-          canAsk: false,
-          note: `You can’t use ${bot.name}.`,
-        },
-        messages: [],
-      };
     let thread: MultiplayerThread | undefined;
-    if (link.threadId)
+    if (link.threadId && bot.access !== 'none')
       try {
-        thread = await this.threads.thread(scope, link.threadId);
+        thread = await this.threads.thread(scope, link.threadId, 'conversation');
       } catch (error) {
         if (!(error instanceof MultiplayerError)) throw error;
       }
-    if (!thread)
-      return {
-        bot: {
-          ...base,
-          status: link.threadId ? 'unavailable' : 'ready',
-          working: false,
-          canAsk: true,
-          note: access === 'request' ? `${owner} approves each new request to ${bot.name}.` : '',
-        },
-        messages: [],
-      };
-    const fresh = TERMINAL.includes(thread.status);
-    const botRef = { id: bot.id, name: bot.name, ...(bot.avatar ? { avatar: bot.avatar } : {}) };
-    const messages: PeopleConversationMessage[] = [];
-    for (const message of thread.messages) {
-      if (message.kind === 'bot')
-        messages.push({
-          id: `bot:${thread.id}:${message.id}`,
-          kind: 'bot',
-          content: message.content,
-          createdAt: message.createdAt,
-          author: null,
-          bot: botRef,
-        });
-      // Someone wrote to the bot from its own thread; show it here as theirs.
-      else if (
-        message.kind === 'user' &&
-        message.author &&
-        !sentFromConversation.has(message.content)
-      )
-        messages.push({
-          id: `${THREAD_MESSAGE_PREFIX}${thread.id}:${message.id}`,
-          kind: 'person',
-          content: message.content,
-          createdAt: message.createdAt,
-          author: message.author,
-          to: { id: bot.id, name: bot.name },
-        });
-    }
-    for (const task of thread.tasks)
-      if (task.error)
-        messages.push({
-          id: `task:${thread.id}:${task.id}`,
-          kind: 'system',
-          content: `${bot.name} couldn’t finish that request.`,
-          createdAt: task.finishedAt ?? task.createdAt,
-          author: null,
-          bot: { id: bot.id, name: bot.name },
-        });
-    return {
-      bot: {
-        ...base,
-        status: thread.status,
-        working: working(thread),
-        canAsk: fresh || thread.canSend,
-        note:
-          thread.status === 'pending'
-            ? `Waiting for ${owner} to approve.`
-            : fresh
-              ? `Asking ${bot.name} again starts a new thread.`
-              : !thread.canSend
-                ? `Only people with chat access can ask ${bot.name} here.`
-                : '',
-      },
-      messages,
-    };
+    return projectConversationThread(bot, link.threadId, thread);
   }
 
   private async eligibility(
@@ -776,7 +718,8 @@ export class PeopleConversations {
     for (const id of row.member_user_ids) {
       if (id === scope.userId) continue;
       const person = await this.tenancy.companyMember(scope, id);
-      if (person) people.push(person);
+      if (!person) throw new MultiplayerError('A conversation member is no longer available.', 409);
+      people.push(person);
     }
     return people;
   }
@@ -814,27 +757,28 @@ export class PeopleConversations {
       );
     const store = this.threads.store(owner.scope);
     return store.transaction(async () => {
-      await this.threads.identity(scope);
-      await this.threads.identity(owner.scope);
       const row = await findConversation(store, visible.id, true);
-      if (!row || !this.member(row, scope, actor)) denied();
-      return fn(store, row, actor);
+      const current = await this.threads.identity(scope);
+      const currentOwner = await this.threads.identity(owner.scope);
+      if (!row || !this.member(row, scope, current) || !this.member(row, owner.scope, currentOwner))
+        denied();
+      return fn(store, row, current);
     });
   }
 
-  private async duplicate(
+  private async previousMessage(
     store: Store,
     conversationId: string,
     userId: string,
     requestId: string,
     content: string,
     botId?: string,
-  ): Promise<boolean> {
+  ) {
     const prior = await findConversationMessage(store, conversationId, userId, requestId);
-    if (!prior) return false;
+    if (!prior) return undefined;
     if (prior.json.digest !== hash(botId ? { content, botId } : { content }))
       throw new MultiplayerError('Request ID already used.', 409);
-    return true;
+    return prior;
   }
 
   private async event(
@@ -902,15 +846,17 @@ export class PeopleConversations {
     };
   }
 
+  // Keep the link stable across the DM and bot-owner transactions. Ordinary
+  // human messages may still arrive while the thread accepts the request.
   private async serialized<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const previous = this.asking.get(key) ?? Promise.resolve();
+    const previous = this.botActions.get(key) ?? Promise.resolve();
     const next = previous.then(fn, fn);
     const tail = next.catch(() => undefined);
-    this.asking.set(key, tail);
+    this.botActions.set(key, tail);
     try {
       return await next;
     } finally {
-      if (this.asking.get(key) === tail) this.asking.delete(key);
+      if (this.botActions.get(key) === tail) this.botActions.delete(key);
     }
   }
 }

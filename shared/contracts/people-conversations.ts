@@ -52,6 +52,8 @@ export type PeopleConversationMessage = {
 export type PeopleConversation = Omit<PeopleConversationSummary, 'bots'> & {
   bots: PeopleConversationBot[];
   messages: PeopleConversationMessage[];
+  /** Newest persisted conversation row the client can acknowledge. */
+  readTargetId?: string;
 };
 export type PeopleConversationList = { conversations: PeopleConversationSummary[] };
 export type PeopleConversationCandidate = {

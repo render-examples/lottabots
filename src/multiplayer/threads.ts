@@ -13,6 +13,7 @@ import type {
   MultiplayerMessage,
   MultiplayerArtifact,
   MultiplayerThreadSummary,
+  MultiplayerBot,
   MultiplayerPerson,
 } from '../../shared/contracts/multiplayer.ts';
 import { record } from '../../shared/contracts/validation.ts';
@@ -63,11 +64,18 @@ export type ThreadRow = {
   json: ThreadData;
 };
 export type MessageRow = {
+  request_id: string;
   id: string;
   author_user_id: string;
   task_id: string | null;
   created_at: string;
-  json: { prompt: string; artifactIds: string[]; author: MultiplayerPerson; digest: string };
+  json: {
+    fromConversation?: boolean;
+    prompt: string;
+    artifactIds: string[];
+    author: MultiplayerPerson;
+    digest: string;
+  };
 };
 export const digest = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -126,56 +134,31 @@ export class MultiplayerThreads extends MultiplayerAccess {
     p: Publication,
     store = this.store(scope),
   ): Promise<MultiplayerThreadSummary> {
-    const owner = scope.workspaceId === row.workspace_id;
     const company = await this.tenancy.companyIdentity(scope);
-    const currentCompany = company?.company.id === p.company_id;
-    const available =
-      currentCompany &&
-      row.status === 'open' &&
-      Number(row.expires_at) > Date.now() &&
-      p.revision === row.json.policyRevision;
-    const requester = row.requester_user_id === scope.userId;
-    return {
-      id: row.id,
-      bot: await this.dto(scope, p, store),
-      title: row.json.title,
-      requester: row.json.requester,
-      participants: row.json.participants,
-      sourceBot: row.json.sourceBot,
-      status:
-        Number(row.expires_at) <= Date.now() && ['pending', 'open'].includes(row.status)
-          ? 'expired'
-          : row.status,
-      createdAt: Number(row.created_at),
-      updatedAt: Number(row.updated_at),
-      expiresAt: Number(row.expires_at),
-      lastMessage: row.json.lastMessage ?? row.json.prompt.slice(0, 180),
-      ownerCanView: true,
-      canApprove:
-        currentCompany && owner && row.status === 'pending' && Number(row.expires_at) > Date.now(),
-      canSend:
-        available &&
-        (owner ||
-          (!row.json.sourceBot &&
-            (await this.access(scope, p, store)) === 'chat' &&
-            (requester || row.participant_workspace_ids.includes(scope.workspaceId)))),
-      canCancel: currentCompany && (owner || requester) && ['pending', 'open'].includes(row.status),
-      canManageParticipants:
-        available && (owner || (requester && (await this.access(scope, p, store)) !== 'none')),
-      archived: row.json.archivedBy?.[scope.userId] !== undefined,
-    };
+    const bot = await this.dto(scope, p, store);
+    return threadSummary(scope, row, bot, company?.company.id === p.company_id);
   }
   async renderThread(
     scope: Authorization,
     store: Store,
     row: ThreadRow,
     p: Publication,
+    view: 'thread' | 'conversation',
   ): Promise<MultiplayerThread> {
     const saved = await store.query<MessageRow>(
       'SELECT * FROM multiplayer_messages WHERE thread_id=$1 ORDER BY created_at,id',
       [row.id],
     );
-    const messages: MultiplayerMessage[] = saved.map((m) => ({
+    // The conversation has its own user rows. Never echo the assembled
+    // context, even when a receipt is missing or the row has paged out.
+    // Older rows predate the flag and use the original generated request ID.
+    const prompts =
+      view === 'thread'
+        ? saved
+        : saved.filter(
+            (m) => !(m.json.fromConversation ?? /^pc-[0-9a-f]{40}$/u.test(m.request_id)),
+          );
+    const messages: MultiplayerMessage[] = prompts.map((m) => ({
       id: m.id,
       kind: 'user',
       content: m.json.prompt,
@@ -226,7 +209,13 @@ export class MultiplayerThreads extends MultiplayerAccess {
         status: t.status,
         createdAt: t.createdAt,
         finishedAt: t.finishedAt,
-        ...(t.status === 'failed' ? { error: 'This request could not be completed.' } : {}),
+        ...(t.status === 'failed'
+          ? { error: 'This request could not be completed.' }
+          : t.status === 'interrupted'
+            ? { error: 'This request was interrupted.' }
+            : t.status === 'cancelled'
+              ? { error: 'This request was cancelled.' }
+              : {}),
       })),
     };
   }
@@ -252,12 +241,18 @@ export class MultiplayerThreads extends MultiplayerAccess {
       return read(store, fresh, await this.publication(scope, fresh.bot_id));
     });
   }
-  async thread(scope: Authorization, id: string): Promise<MultiplayerThread> {
+  async thread(
+    scope: Authorization,
+    id: string,
+    view: 'thread' | 'conversation' = 'thread',
+  ): Promise<MultiplayerThread> {
     const owned = await this.ownerThread(scope, id, (store, row, p) =>
-      this.renderThread(scope, store, row, p),
+      this.renderThread(scope, store, row, p, view),
     );
     if (owned) return owned;
-    return this.withThread(scope, id, (store, row, p) => this.renderThread(scope, store, row, p));
+    return this.withThread(scope, id, (store, row, p) =>
+      this.renderThread(scope, store, row, p, view),
+    );
   }
   /** Archiving only changes the caller's own view; every viewer who can read the thread may do it. */
   async setArchived(
@@ -331,18 +326,36 @@ export class MultiplayerThreads extends MultiplayerAccess {
     )
       denied();
   }
+  /** Called with the bot lock held. The member list comes from the locked
+   * conversation, never from a browser request body. */
+  private async checkConversationAccess(
+    store: Store,
+    p: Publication,
+    scope: Authorization,
+    members: readonly string[],
+  ) {
+    if (p.json.visibility === 'private' || !members.includes(scope.userId)) denied();
+    for (const id of members) {
+      const member = await this.tenancy.companyMember(scope, id);
+      if (!member || (await this.access(member.scope, p, store)) === 'none')
+        throw new MultiplayerError('Someone in the conversation can’t use this bot anymore.', 409);
+    }
+  }
+
   async createThread(
     scope: Authorization,
     botId: string,
     value: unknown,
+    members?: readonly string[],
   ): Promise<MultiplayerThread> {
-    return this.createReviewedThread(scope, botId, value);
+    return this.createReviewedThread(scope, botId, value, undefined, members);
   }
   async createReviewedThread(
     scope: Authorization,
     botId: string,
     value: unknown,
     origin?: { sourceTaskId: string; sourceDraftId: string },
+    members?: readonly string[],
   ): Promise<MultiplayerThread> {
     const input = record(value),
       requestId = identifierValue(input.requestId, 'Request ID'),
@@ -381,6 +394,7 @@ export class MultiplayerThreads extends MultiplayerAccess {
             throw new MultiplayerError('Request ID already used with different content.', 409);
           return previous.id;
         }
+        if (members) await this.checkConversationAccess(store, current, scope, members);
         const [{ count }] = await store.query<{ count: string }>(
           "SELECT count(*) FROM multiplayer_threads WHERE bot_id=$1 AND status IN ('pending','open')",
           [botId],
@@ -462,7 +476,16 @@ export class MultiplayerThreads extends MultiplayerAccess {
             requestId: `mp:${id}:initial`,
             authorization: owner.scope,
           });
-        await this.saveMessage(store, id, actor.user, requestId, prompt, shared, task?.id);
+        await this.saveMessage(
+          store,
+          id,
+          actor.user,
+          requestId,
+          prompt,
+          shared,
+          task?.id,
+          !!members,
+        );
         return id;
       },
       true,
@@ -478,6 +501,7 @@ export class MultiplayerThreads extends MultiplayerAccess {
     prompt: string,
     artifactIds: string[],
     taskId?: string,
+    fromConversation = false,
   ): Promise<void> {
     await store.query(
       'INSERT INTO multiplayer_messages(id,workspace_id,thread_id,author_user_id,request_id,task_id,created_at,json) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
@@ -489,11 +513,16 @@ export class MultiplayerThreads extends MultiplayerAccess {
         requestId,
         taskId ?? null,
         Date.now(),
-        { prompt, artifactIds, author, digest: digest({ prompt, artifactIds }) },
+        { prompt, artifactIds, author, fromConversation, digest: digest({ prompt, artifactIds }) },
       ],
     );
   }
-  async message(scope: Authorization, id: string, value: unknown): Promise<MultiplayerThread> {
+  async message(
+    scope: Authorization,
+    id: string,
+    value: unknown,
+    members?: readonly string[],
+  ): Promise<MultiplayerThread> {
     const input = record(value),
       requestId = identifierValue(input.requestId),
       prompt = boundedText(input.prompt, 'Message', 8000),
@@ -513,6 +542,7 @@ export class MultiplayerThreads extends MultiplayerAccess {
           throw new MultiplayerError('Request ID already used.', 409);
         return;
       }
+      if (members) await this.checkConversationAccess(store, p, scope, members);
       if (!(await this.summary(scope, row, p, store)).canSend)
         throw new MultiplayerError('This conversation is not open.', 409);
       for (const artifactId of artifactIds)
@@ -522,7 +552,16 @@ export class MultiplayerThreads extends MultiplayerAccess {
         requestId: `mp:${digest({ id, userId: scope.userId, requestId })}`,
         authorization: owner.scope,
       });
-      await this.saveMessage(store, id, actor.user, requestId, prompt, artifactIds, task.id);
+      await this.saveMessage(
+        store,
+        id,
+        actor.user,
+        requestId,
+        prompt,
+        artifactIds,
+        task.id,
+        !!members,
+      );
       await store.query('UPDATE multiplayer_threads SET updated_at=$2 WHERE id=$1', [
         id,
         Date.now(),
@@ -827,4 +866,47 @@ export class MultiplayerThreads extends MultiplayerAccess {
       }
     }
   }
+}
+
+export function threadSummary(
+  scope: Authorization,
+  row: ThreadRow,
+  bot: MultiplayerBot,
+  currentCompany: boolean,
+): MultiplayerThreadSummary {
+  const owner = scope.workspaceId === row.workspace_id;
+  const available =
+    currentCompany &&
+    row.status === 'open' &&
+    Number(row.expires_at) > Date.now() &&
+    bot.policyRevision === row.json.policyRevision;
+  const requester = row.requester_user_id === scope.userId;
+  return {
+    id: row.id,
+    bot,
+    title: row.json.title,
+    requester: row.json.requester,
+    participants: row.json.participants,
+    sourceBot: row.json.sourceBot,
+    status:
+      Number(row.expires_at) <= Date.now() && ['pending', 'open'].includes(row.status)
+        ? 'expired'
+        : row.status,
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+    expiresAt: Number(row.expires_at),
+    lastMessage: row.json.lastMessage ?? row.json.prompt.slice(0, 180),
+    ownerCanView: true,
+    canApprove:
+      currentCompany && owner && row.status === 'pending' && Number(row.expires_at) > Date.now(),
+    canSend:
+      available &&
+      (owner ||
+        (!row.json.sourceBot &&
+          bot.access === 'chat' &&
+          (requester || row.participant_workspace_ids.includes(scope.workspaceId)))),
+    canCancel: currentCompany && (owner || requester) && ['pending', 'open'].includes(row.status),
+    canManageParticipants: available && (owner || (requester && bot.access !== 'none')),
+    archived: row.json.archivedBy?.[scope.userId] !== undefined,
+  };
 }

@@ -48,6 +48,8 @@ test('conversation routes validate methods, identifiers and hide internal errors
   assert.equal((await call('/api/multiplayer/conversations/c1')).status, 200);
   assert.equal((await post('/api/multiplayer/conversations/c1/messages', { content: 'x' })).status, 200);
   assert.equal((await post('/api/multiplayer/conversations/c1/read', {})).status, 200);
+  assert.equal((await post('/api/multiplayer/conversations/c1/read', { readThroughId: 'm1' })).status, 200);
+  assert.deepEqual(calls.at(-1), ['read', 'c1', { readThroughId: 'm1' }]);
   assert.equal((await post('/api/multiplayer/conversations/c1/typing', { active: true })).status, 200);
   assert.deepEqual(calls.at(-1), ['typing', 'c1', { active: true }]);
   assert.equal((await call('/api/multiplayer/conversations/c1/typing')).status, 405);

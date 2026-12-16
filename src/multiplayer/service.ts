@@ -3,8 +3,11 @@ import type {
   MultiplayerPerson,
   MultiplayerState,
   MultiplayerThread,
+  MultiplayerThreadSummary,
 } from '../../shared/contracts/multiplayer.ts';
-import { MultiplayerThreads, type ThreadRow } from './threads.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { listedInvitation, publicationProfile, visibleBots } from './listings.ts';
+import { threadSummary, MultiplayerThreads, type ThreadRow } from './threads.ts';
 import { type Publication, type InviteRow } from './access.ts';
 import { denied, MultiplayerError } from './policy.ts';
 import {
@@ -30,47 +33,86 @@ export class MultiplayerService extends MultiplayerThreads {
     super(tenancy, workspace);
     this.peopleDirectory = peopleDirectory;
   }
+  private async syncOwned(scope: Authorization) {
+    const store = this.store(scope);
+    const snapshot = await store.transaction(async () => {
+      const viewer = await this.tenancy.companyIdentity(scope);
+      if (!viewer) return null;
+      const owned = (await store.bots()).filter((bot) => !bot.multiplayerExecution);
+      const publications = await store.query<Publication & { mirrored: boolean | null }>(
+        `SELECT p.*, (o.company_id=p.company_id AND o.revision=p.revision
+          AND o.outgoing=p.json->>'outgoing' AND to_jsonb(o.allowed_bot_ids)=p.json->'allowedBotIds') AS mirrored
+         FROM multiplayer_publications p LEFT JOIN multiplayer_outgoing o
+           ON o.bot_id=p.bot_id AND o.workspace_id=p.workspace_id
+         WHERE p.workspace_id=$1`,
+        [scope.workspaceId],
+      );
+      const byId = new Map(publications.map((p) => [p.bot_id, p]));
+      const stale = owned.filter((bot) => {
+        const p = byId.get(bot.id);
+        return (
+          !p?.mirrored ||
+          p.company_id !== viewer.company.id ||
+          !isDeepStrictEqual(p.json.profile, publicationProfile(bot))
+        );
+      });
+      return { ids: owned.map((bot) => bot.id), stale: stale.map((bot) => bot.id) };
+    });
+    if (!snapshot) return null;
+    // Keep each repair under its existing exclusive lock, outside the read transaction.
+    for (const id of snapshot.stale) await this.ensureOwned(scope, id);
+    return snapshot.ids;
+  }
   async state(scope: Authorization): Promise<MultiplayerState> {
-    const identity = await this.tenancy.companyIdentity(scope);
-    if (!identity) return this.archiveState(scope);
-    const store = this.store(scope),
-      ownedBots = [];
-    for (const bot of await store.bots())
-      if (!bot.multiplayerExecution)
-        ownedBots.push(await this.dto(scope, await this.ensureOwned(scope, bot.id)));
-    const publications = await store.query<Publication>(
-      'SELECT p.* FROM multiplayer_publications p JOIN multiplayer_members m ON m.bot_id=p.bot_id WHERE m.user_id=$1 AND m.active AND p.workspace_id<>$2',
-      [scope.userId, scope.workspaceId],
-    );
-    const joinedBots = [];
-    for (const p of publications) {
-      const bot = await this.dto(scope, p);
-      if (bot.access !== 'none') joinedBots.push(bot);
-    }
-    const invitations = [];
-    for (const row of await store.query<InviteRow>(
-      "SELECT * FROM multiplayer_invitations WHERE user_id=$1 AND status='pending' AND expires_at>$2 ORDER BY created_at DESC LIMIT 100",
-      [scope.userId, Date.now()],
-    )) {
-      try {
-        invitations.push(await this.inviteDto(scope, row));
-      } catch (error) {
-        if (!(error instanceof MultiplayerError)) throw error;
-      }
-    }
-    const threads = [];
-    for (const row of await store.query<ThreadRow>(
-      'SELECT * FROM multiplayer_threads ORDER BY updated_at DESC LIMIT 200',
-    )) {
-      try {
-        threads.push(await this.summary(scope, row, await this.publication(scope, row.bot_id)));
-      } catch (error) {
-        if (!(error instanceof MultiplayerError)) throw error;
-      }
-    }
-    for (const row of await store.query<{ id: string }>(
-      "SELECT id FROM multiplayer_receipts WHERE json->>'kind'='draft' AND json->>'status' IN ('draft','sending') AND json->>'sentThreadId' IS NULL ORDER BY (json->>'createdAt')::bigint DESC LIMIT 100",
-    )) {
+    const ids = await this.syncOwned(scope);
+    if (!ids) return this.archiveState(scope);
+    const store = this.store(scope);
+    const { identity, ownedBots, joinedBots, invitations, threads, drafts } =
+      await store.transaction(async () => {
+        const identity = await this.identity(scope);
+        const invites = await store.query<InviteRow>(
+          "SELECT * FROM multiplayer_invitations WHERE user_id=$1 AND status='pending' AND expires_at>$2 ORDER BY created_at DESC LIMIT 100",
+          [scope.userId, Date.now()],
+        );
+        const rows = await store.query<ThreadRow>(
+          'SELECT * FROM multiplayer_threads ORDER BY updated_at DESC LIMIT 200',
+        );
+        const listings = await visibleBots(store, identity, {
+          botIds: [...ids, ...invites.map((r) => r.bot_id), ...rows.map((r) => r.bot_id)],
+        });
+        const bots = new Map(listings.map((bot) => [bot.id, bot]));
+        const ownedBots = ids.flatMap((id) => {
+          const bot = bots.get(id);
+          return bot?.access === 'owner' ? [bot] : [];
+        });
+        const joinedBots = listings.filter(
+          (bot) => bot.joined && bot.access !== 'owner' && bot.access !== 'none',
+        );
+        const invitations = invites.flatMap((row) => {
+          const bot = bots.get(row.bot_id);
+          return bot ? [listedInvitation(row, bot)] : [];
+        });
+        const threads: MultiplayerThreadSummary[] = [];
+        for (const row of rows) {
+          const bot = bots.get(row.bot_id);
+          if (bot) threads.push(threadSummary(scope, row, bot, true));
+          else if (row.workspace_id === scope.workspaceId) {
+            // An owner can retain read-only history from a former company.
+            try {
+              threads.push(
+                await this.summary(scope, row, await this.publication(scope, row.bot_id), store),
+              );
+            } catch (error) {
+              if (!(error instanceof MultiplayerError)) throw error;
+            }
+          }
+        }
+        const drafts = await store.query<{ id: string }>(
+          "SELECT id FROM multiplayer_receipts WHERE json->>'kind'='draft' AND json->>'status' IN ('draft','sending') AND json->>'sentThreadId' IS NULL ORDER BY (json->>'createdAt')::bigint DESC LIMIT 100",
+        );
+        return { identity, ownedBots, joinedBots, invitations, threads, drafts };
+      });
+    for (const row of drafts) {
       try {
         // Sending can finish after the inbox query. Resolve the current receipt so
         // a confirmed request cannot reappear as an actionable draft.
@@ -132,7 +174,11 @@ export class MultiplayerService extends MultiplayerThreads {
         : (await this.tenancy.companyPeople(scope, query)).map((person) => person.user),
     };
   }
-  override async thread(scope: Authorization, id: string): Promise<MultiplayerThread> {
+  override async thread(
+    scope: Authorization,
+    id: string,
+    view: 'thread' | 'conversation' = 'thread',
+  ): Promise<MultiplayerThread> {
     if (id.startsWith('draft-')) {
       const [row] = await this.store(scope).query<{ json: Draft }>(
         "SELECT json FROM multiplayer_receipts WHERE id=$1 AND json->>'kind'='draft'",
@@ -142,7 +188,7 @@ export class MultiplayerService extends MultiplayerThreads {
       if (row.json.sentThreadId) return super.thread(scope, row.json.sentThreadId);
       return draftThread(this, scope, row.json);
     }
-    return super.thread(scope, id);
+    return super.thread(scope, id, view);
   }
   override async artifact(
     scope: Authorization,

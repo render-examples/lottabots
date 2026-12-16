@@ -162,7 +162,10 @@ test('direct conversations are shared by two coworkers and hidden from everyone 
         f.conversations.message(stranger, first.id, { requestId: 'x', content: 'let me in' }),
         /not available/,
       );
-      await assert.rejects(f.conversations.addBot(stranger, first.id, { botId: f.atlas.id }), /not available/);
+      await assert.rejects(
+        f.conversations.addBot(stranger, first.id, { botId: f.atlas.id }),
+        /not available/,
+      );
     }
     assert.equal((await f.conversations.list(f.c)).conversations.length, 0);
     assert.doesNotMatch(
@@ -186,6 +189,39 @@ test('direct conversations are shared by two coworkers and hidden from everyone 
     assert.equal(group.kind, 'group');
     assert.equal(group.title, 'Launch');
     assert.notEqual(group.id, first.id);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a late read acknowledges only the message visible to the recipient', async (t) => {
+  const f = await fixture(t);
+  try {
+    const dm = await f.conversations.create(f.a, { requestId: 'dm', memberIds: [f.b.userId] });
+    const send = (content: string) =>
+      f.conversations.message(f.a, dm.id, { requestId: content, content });
+    const first = (await send('first')).messages[0];
+    const second = (await send('second')).messages[1];
+    await f.conversations.read(f.b, dm.id, { readThroughId: first.id });
+    assert.equal((await f.conversations.conversation(f.b, dm.id)).unread, true);
+    const other = await f.conversations.create(f.a, {
+      requestId: 'other',
+      memberIds: [f.c.userId],
+    });
+    const outside = await f.conversations.message(f.a, other.id, {
+      requestId: 'outside',
+      content: 'other conversation',
+    });
+    await assert.rejects(
+      f.conversations.read(f.b, dm.id, { readThroughId: outside.messages[0].id }),
+      /no longer available/,
+    );
+    const current = await f.conversations.conversation(f.b, dm.id);
+    assert.equal(current.readTargetId, second.id);
+    assert.equal(current.unread, true);
+    await f.conversations.read(f.b, dm.id, { readThroughId: second.id });
+    await f.conversations.read(f.b, dm.id, { readThroughId: first.id });
+    assert.equal((await f.conversations.conversation(f.b, dm.id)).unread, false);
   } finally {
     await f.close();
   }
@@ -231,7 +267,10 @@ test('bots join only with existing access and read the conversation when mention
     assert.equal(verdict(f.hidden.id)?.eligible, false);
     assert.match(verdict(f.hidden.id)?.reason ?? '', /private/);
     await assert.rejects(f.conversations.addBot(f.a, dm.id, { botId: f.hidden.id }), /private/);
-    await assert.rejects(f.conversations.addBot(f.b, dm.id, { botId: f.hidden.id }), /not available/);
+    await assert.rejects(
+      f.conversations.addBot(f.b, dm.id, { botId: f.hidden.id }),
+      /not available/,
+    );
 
     // Invited-only bots stay out until every member has been invited.
     await f.publish(f.hidden.id, { visibility: 'invited' });
@@ -290,6 +329,14 @@ test('bots join only with existing access and read the conversation when mention
       assert.equal(reply?.bot?.id, f.atlas.id);
     }
 
+    await f.A.saveTask({ ...task, status: 'interrupted', finishedAt: Date.now() });
+    assert.match(
+      (await f.conversations.conversation(f.b, dm.id)).messages.find(
+        (message) => message.id === `task:${threadId}:${task.id}`,
+      )?.content ?? '',
+      /interrupted/i,
+    );
+
     // A second ask from the other person reuses the same thread.
     await f.conversations.message(f.a, dm.id, {
       requestId: 'ask-2',
@@ -346,6 +393,16 @@ test('request-only bots wait for owner approval before anyone can ask again', as
     assert.equal(asked.bots[0].status, 'pending');
     assert.equal(asked.bots[0].canAsk, false);
     assert.equal((await f.thread(asked.bots[0].threadId ?? '')).status, 'pending');
+    const replay = await f.conversations.message(f.b, dm.id, {
+      requestId: 'ask',
+      content: 'Can Atlas help?',
+      botId: f.atlas.id,
+    });
+    assert.equal(replay.bots[0].threadId, asked.bots[0].threadId);
+    assert.equal(
+      replay.messages.filter((message) => message.content === 'Can Atlas help?').length,
+      1,
+    );
     await assert.rejects(
       f.conversations.message(f.c, dm.id, {
         requestId: 'again',
@@ -355,6 +412,8 @@ test('request-only bots wait for owner approval before anyone can ask again', as
       /waiting for its owner/,
     );
     const after = await f.conversations.conversation(f.c, dm.id);
+    assert.equal(after.lastMessage, 'Can Atlas help?', 'a refused ask does not leak into previews');
+    assert.equal(after.updatedAt, asked.updatedAt);
     assert.equal(
       after.messages.filter((message) => message.content === 'Atlas?').length,
       0,
@@ -378,7 +437,10 @@ test('conversation people carry current photos from the people directory', async
     const dm = await conversations.create(f.a, { requestId: 'photo-dm', memberIds: [f.b.userId] });
     await conversations.message(f.b, dm.id, { requestId: 'hello', content: 'hi from bob' });
     const view = await conversations.conversation(f.a, dm.id);
-    assert.equal(view.members.find((member) => member.id === f.b.userId)?.photoUrl, `/photo/${f.b.userId}`);
+    assert.equal(
+      view.members.find((member) => member.id === f.b.userId)?.photoUrl,
+      `/photo/${f.b.userId}`,
+    );
     assert.equal(view.members.find((member) => member.id === f.a.userId)?.photoUrl, undefined);
     assert.equal(view.messages.at(-1)?.author?.photoUrl, `/photo/${f.b.userId}`);
     const list = await conversations.list(f.a);
@@ -428,6 +490,139 @@ test('members see each other typing until they send, stop, or the signal lapses'
         f.conversations.typing(stranger, group.id, { active: true }),
         /not available/,
       );
+  } finally {
+    await f.close();
+  }
+});
+
+test('a bot loses access to new group context when a member loses bot access', async (t) => {
+  const f = await fixture(t);
+  try {
+    const dm = await f.conversations.create(f.b, { requestId: 'dm', memberIds: [f.c.userId] });
+    await f.conversations.addBot(f.b, dm.id, { botId: f.atlas.id });
+    await f.multiplayer.revoke(f.a, f.atlas.id, f.c.userId);
+    await f.conversations.message(f.c, dm.id, { requestId: 'aside', content: 'Keep in DM' });
+    await assert.rejects(
+      f.conversations.message(f.b, dm.id, {
+        requestId: 'blocked',
+        content: 'Summarize for Atlas',
+        botId: f.atlas.id,
+      }),
+      /can’t use/,
+    );
+    const view = await f.conversations.conversation(f.b, dm.id);
+    assert.equal(view.lastMessage, 'Keep in DM');
+    assert.equal(view.bots[0].threadId, undefined);
+    assert.equal(
+      view.messages.some((m) => m.content === 'Summarize for Atlas'),
+      false,
+    );
+    assert.equal((await f.A.query('SELECT id FROM multiplayer_threads')).length, 0);
+  } finally {
+    await f.close();
+  }
+});
+
+test('lost follow-up acknowledgements never echo the composed prompt or retarget a closed thread', async (t) => {
+  const f = await fixture(t);
+  try {
+    const dm = await f.conversations.create(f.b, { requestId: 'dm', memberIds: [f.a.userId] });
+    await f.conversations.addBot(f.b, dm.id, { botId: f.atlas.id });
+    const first = await f.conversations.message(f.b, dm.id, {
+      requestId: 'first',
+      content: 'Hello',
+      botId: f.atlas.id,
+    });
+    const threadId = first.bots[0].threadId;
+    assert.ok(threadId);
+    await f.conversations.message(f.a, dm.id, {
+      requestId: 'aside',
+      content: 'Context for follow-up',
+    });
+    const send = () =>
+      f.conversations.message(f.b, dm.id, {
+        requestId: 'second',
+        content: 'What changed?',
+        botId: f.atlas.id,
+      });
+    const original = f.multiplayer.message.bind(f.multiplayer);
+    f.multiplayer.message = async (...args) => {
+      await original(...args);
+      throw new Error('Acknowledgement lost');
+    };
+    await assert.rejects(send(), /Acknowledgement lost/);
+    f.multiplayer.message = original;
+    const pending = await f.conversations.conversation(f.a, dm.id);
+    assert.doesNotMatch(JSON.stringify(pending), /Conversation since you last replied/);
+    await f.multiplayer.cancel(f.b, threadId, { requestId: 'cancel' });
+    const confirmed = await send();
+    assert.equal(confirmed.bots[0].threadId, threadId);
+    assert.equal(confirmed.messages.filter((m) => m.content === 'What changed?').length, 1);
+    assert.equal((await f.A.query('SELECT id FROM multiplayer_threads')).length, 1);
+  } finally {
+    await f.close();
+  }
+});
+
+test('a late bot message is unread even if another member read a newer human message during delivery', async (t) => {
+  const f = await fixture(t);
+  try {
+    const dm = await f.conversations.create(f.b, { requestId: 'dm', memberIds: [f.a.userId] });
+    await f.conversations.addBot(f.b, dm.id, { botId: f.atlas.id });
+    const original = f.multiplayer.createThread.bind(f.multiplayer);
+    f.multiplayer.createThread = async (...args) => {
+      const intervening = await f.conversations.message(f.a, dm.id, {
+        requestId: 'human',
+        content: 'One more detail',
+      });
+      await f.conversations.read(f.a, dm.id, { readThroughId: intervening.readTargetId });
+      return original(...args);
+    };
+    await f.conversations.message(f.b, dm.id, {
+      requestId: 'ask',
+      content: 'Help',
+      botId: f.atlas.id,
+    });
+    const view = await f.conversations.conversation(f.a, dm.id);
+    assert.equal(view.unread, true);
+    assert.equal(view.lastMessage, 'Help');
+    assert.equal(view.messages.at(-1)?.content, 'Help');
+  } finally {
+    await f.close();
+  }
+});
+
+test('removing and adding the same bot cannot revive an earlier unconfirmed ask', async (t) => {
+  const f = await fixture(t);
+  try {
+    const dm = await f.conversations.create(f.b, { requestId: 'dm', memberIds: [f.a.userId] });
+    await f.conversations.addBot(f.b, dm.id, { botId: f.atlas.id });
+    const original = f.multiplayer.createThread.bind(f.multiplayer);
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    f.multiplayer.createThread = async (...args) => {
+      started.resolve();
+      await release.promise;
+      await original(...args);
+      throw new Error('Acknowledgement lost');
+    };
+    const ask = () =>
+      f.conversations.message(f.b, dm.id, { requestId: 'ask', content: 'Help', botId: f.atlas.id });
+    const pending = assert.rejects(ask(), /Acknowledgement lost/);
+    await started.promise;
+    const removal = f.conversations.removeBot(f.b, dm.id, f.atlas.id);
+    release.resolve();
+    await pending;
+    assert.equal((await removal).bots.length, 0);
+    f.multiplayer.createThread = original;
+    await f.conversations.addBot(f.b, dm.id, { botId: f.atlas.id });
+    const reopened = new PeopleConversations(f.multiplayer);
+    await assert.rejects(
+      reopened.message(f.b, dm.id, { requestId: 'ask', content: 'Help', botId: f.atlas.id }),
+      /original bot conversation changed/,
+    );
+    assert.equal((await reopened.conversation(f.b, dm.id)).bots[0].threadId, undefined);
+    assert.equal((await f.A.query('SELECT id FROM multiplayer_threads')).length, 1);
   } finally {
     await f.close();
   }

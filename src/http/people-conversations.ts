@@ -52,7 +52,7 @@ export async function handlePeopleConversations(
       if (req.method !== 'POST') return method(res, action[2] === 'bots' ? 'GET, POST' : 'POST');
       const data = await input(req);
       if (action[2] === 'messages') return json(res, 200, await service.message(scope, id, data));
-      if (action[2] === 'read') return json(res, 200, await service.read(scope, id));
+      if (action[2] === 'read') return json(res, 200, await service.read(scope, id, data));
       if (action[2] === 'typing') return json(res, 200, await service.typing(scope, id, data));
       return json(res, 200, await service.addBot(scope, id, data));
     }
