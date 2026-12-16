@@ -36,9 +36,9 @@ The Blueprint generates separate service credentials. Only the private service r
 ![Setup asks for a one-time code, a team name and an owner name.](media/install.png)
 
 1. Open **render-bots-team → Environment** in the Dashboard. Copy the generated `SETUP_CODE`. Treat it as an administrator credential.
-2. Visit the HTTPS URL for **render-bots-app**. Enter the code, team name and your name.
-3. Save your personal sign-in key in a password manager. Select **Create team** to initialize Postgres, install schema 20, create the limited database roles and register your account as the owner.
-4. **Team setup** opens automatically. Create a link for a teammate or select **Open Bot Hub** to explore on your own. You can return to **Team setup** from the Hub sidebar.
+2. Visit the HTTPS URL for **render-bots-app**. Enter the code and your name. Enter a team name or choose **Skip team setup** to start on your own.
+3. Save your personal sign-in key in a password manager. Select **Create team** or **Create account** to initialize Postgres, install schema 20, create the limited database roles and register your account as the owner.
+4. If you skipped team setup, you’ll go straight to your personal Bot Hub. Open **Team setup** from the sidebar whenever you’re ready. Use **Edit team name** to change the default name, **My team**. Otherwise, **Team setup** opens automatically and you can invite people or select **Skip for now**.
 
 Loading the site does not initialize anything. The setup code only works on a fresh installation. If setup is interrupted, try signing in with the saved key. Have an administrator inspect any partially created roles and schema before further action. Never reset an existing database to reopen setup.
 
@@ -54,7 +54,9 @@ Each recipient opens their link, enters their name, saves a new personal key and
 
 ## 4. Connect your model provider
 
-In the deployed Bot Hub, open **Team setup → Bot tasks** and copy the web app address. In the Render Dashboard, open **render-bots-tasks → Environment**. Add `RELAY_URL` with that HTTPS address as the value, without a path or trailing slash. This tells the Workflow where to send task updates. A local preview address only works on your own computer. Add credentials for the selected provider on the Workflow. The wizard never asks for provider keys.
+In **Team setup → Bot tasks**, check which provider you selected. In the Render Dashboard, open **render-bots-tasks → Environment** and add that provider’s credentials. Keep credentials on the Workflow.
+
+The web service signs its HTTPS address for each run. The Workflow verifies that address before sending updates. New Blueprint installations need no `RELAY_URL`. Existing Workflow overrides (`RELAY_URL` or `PUBLIC_URL`) still take precedence. Keep them during upgrades until both services are updated and previous runs have finished. The [manual setup](../MANUAL.md) still requires a callback address.
 
 | `MODEL_PROVIDER` | Workflow credentials | Model override | Requirements |
 | --- | --- | --- | --- |

@@ -150,6 +150,12 @@ export async function administer(settings: Installation, raw: unknown) {
       owner.version !== scope.authorizationVersion
     )
       return { owner: false };
+    if (input.action === 'rename') {
+      await client.query("UPDATE tenant_companies SET name=$1 WHERE id='team'", [
+        label(input.name),
+      ]);
+      return { owner: true };
+    }
     if (input.action === 'list') {
       const links = await client.query(
         'SELECT id,label,expires_at AS "expiresAt" FROM team_links WHERE expires_at>clock_timestamp() AND owner_version=$1 ORDER BY expires_at DESC',

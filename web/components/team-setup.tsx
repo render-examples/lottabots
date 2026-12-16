@@ -78,8 +78,11 @@ export function TeamSetup({
     [step, setStep] = useState(0);
   const [error, setError] = useState(''),
     [pending, setPending] = useState(false);
+  const [solo, setSolo] = useState(false);
   const steps = owner
-    ? ['Name your team', 'Save your key', 'Invite teammates']
+    ? solo
+      ? ['Your account', 'Save your key', 'Open your Hub']
+      : ['Name your team', 'Save your key', 'Invite teammates']
     : ['Your profile', 'Save your key', 'Open your hub'];
   async function submit() {
     if (pending) return;
@@ -93,7 +96,11 @@ export function TeamSetup({
       if (step === 1) {
         const profile = { name: name.trim(), subject: await subject(key) };
         if (owner)
-          await api('/api/setup', { ...profile, code: code.trim(), company: company.trim() });
+          await api('/api/setup', {
+            ...profile,
+            code: code.trim(),
+            company: solo ? 'My team' : company.trim(),
+          });
         else await api('/api/auth/join', { ...profile, invite });
         setCode('');
         setStep(2);
@@ -101,7 +108,7 @@ export function TeamSetup({
       }
       if (owner) await waitForHub();
       await api('/login', { password: key });
-      onSignedIn(owner ? 'team' : undefined);
+      onSignedIn(owner && !solo ? 'team' : undefined);
     } catch (e) {
       setError(
         e instanceof Error
@@ -124,10 +131,12 @@ export function TeamSetup({
             <Avatar name="Miso" botId="welcome-miso" />
             <Avatar name="Nova" botId="welcome-nova" />
           </div>
-          <h1>{owner ? 'Set up your team' : 'Join your team'}</h1>
+          <h1>{owner ? (solo ? 'Set up your account' : 'Set up your team') : 'Join your team'}</h1>
           <p>
             {owner
-              ? 'You’ll be the team owner. Create your account, then invite people to their own private Bot Hubs.'
+              ? solo
+                ? 'Start with your own Bot Hub. You can name your team and invite people later from Team setup.'
+                : 'Create your account and invite teammates. You can also skip team setup and start on your own.'
               : 'You’ll get your own bots, files and conversations. Your teammates can share bots with you.'}
           </p>
           <ol className="team-progress">
@@ -169,16 +178,18 @@ export function TeamSetup({
                         : 'In the Render Dashboard, open render-bots-team → Environment and copy SETUP_CODE.'}
                     </small>
                   </label>
-                  <label className="field">
-                    Team name
-                    <input
-                      required
-                      maxLength={100}
-                      value={company}
-                      autoComplete="organization"
-                      onChange={(e) => setCompany(e.target.value)}
-                    />
-                  </label>
+                  {!solo && (
+                    <label className="field">
+                      Team name
+                      <input
+                        required
+                        maxLength={100}
+                        value={company}
+                        autoComplete="organization"
+                        onChange={(e) => setCompany(e.target.value)}
+                      />
+                    </label>
+                  )}
                 </>
               )}
               <label className="field">
@@ -216,9 +227,11 @@ export function TeamSetup({
               </label>
               <p>
                 {owner
-                  ? 'You’ll own ' +
-                    company.trim() +
-                    '. Next, you can invite teammates or go straight to your Hub.'
+                  ? solo
+                    ? 'You’ll go straight to your Bot Hub. Team setup will be available in the sidebar.'
+                    : 'You’ll own ' +
+                      company.trim() +
+                      '. Next, you can invite teammates or go straight to your Hub.'
                   : 'Accepting this invitation creates a private Hub for ' + name + '.'}
               </p>
             </>
@@ -226,9 +239,13 @@ export function TeamSetup({
           {step === 2 && (
             <p role="status">
               {owner
-                ? pending
-                  ? 'Your team is ready. Opening team setup…'
-                  : 'Your team was created. Open team setup to invite people, or sign in with your saved key.'
+                ? solo
+                  ? pending
+                    ? 'Opening your Bot Hub…'
+                    : 'Your account is ready. Open your Hub or sign in with your saved key.'
+                  : pending
+                    ? 'Your team is ready. Opening team setup…'
+                    : 'Your team was created. Open team setup to invite people, or sign in with your saved key.'
                 : 'Your account is ready. Use the key you saved to sign in on other devices.'}
             </p>
           )}
@@ -241,7 +258,7 @@ export function TeamSetup({
             className="button primary"
             disabled={
               pending ||
-              (step === 0 && (!name.trim() || (owner && !company.trim()))) ||
+              (step === 0 && (!name.trim() || (owner && !solo && !company.trim()))) ||
               (step === 1 && !saved)
             }
           >
@@ -253,13 +270,20 @@ export function TeamSetup({
                 ? 'Continue'
                 : step === 1
                   ? owner
-                    ? 'Create team'
+                    ? solo
+                      ? 'Create account'
+                      : 'Create team'
                     : 'Accept invitation'
-                  : owner
+                  : owner && !solo
                     ? 'Open team setup'
                     : 'Open Bot Hub'}
             <ArrowRight size={16} />
           </button>
+          {owner && step === 0 && (
+            <button type="button" className="button" onClick={() => setSolo(!solo)}>
+              {solo ? 'Set up a team instead' : 'Skip team setup'}
+            </button>
+          )}
           {step === 1 && (
             <button
               type="button"

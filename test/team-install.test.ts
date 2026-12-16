@@ -152,12 +152,17 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
     team: 'Team',
     members: [{ name: 'Lee', owner: true }],
     links: [],
-    relayUrl: origin,
+    local: false,
     provider: 'gemini',
     enabled: false,
   });
   assert.equal((await request(path, create)).status, 401);
   assert.equal((await request(path, create, { cookie: me.headers.cookie })).status, 403);
+  const rename = { action: 'rename', name: 'New team' };
+  assert.equal((await request(path, rename, { cookie: me.headers.cookie })).status, 403);
+  assert.equal((await request(path, { ...rename, name: '   ' }, me.headers)).status, 400);
+  assert.equal((await request(path, rename, me.headers)).status, 200);
+  assert.equal((await details(me.headers)).team, rename.name);
   const invite = async () => {
     const response = await request(path, create, me.headers);
     assert.equal(response.status, 201);
@@ -180,6 +185,11 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   assert.deepEqual(responses.map((r) => r.status).sort(), [200, 400]);
   const other = await login(keys[responses.findIndex((r) => r.status === 200)]);
   assert.notEqual(other.workspace, me.workspace);
+  assert.equal(
+    (await request(path, { ...rename, name: 'Unauthorized', scope: me }, other.headers)).status,
+    403,
+  );
+  assert.equal((await details(me.headers)).team, rename.name);
   assert.deepEqual(await details(other.headers), { owner: false, links: [] });
   assert.deepEqual((await details(me.headers)).members, [
     { name: 'Lee', owner: true },

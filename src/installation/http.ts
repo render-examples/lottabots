@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Authorization } from '../tenancy/capability.ts';
+import { hostedOrigin } from '../tenancy/workflow-callback.ts';
 import { tenantContext } from '../tenancy/capability.ts';
 import { verifiedClientAddress } from '../identity/client-address.ts';
 import { record } from '../../shared/contracts/validation.ts';
@@ -93,20 +94,12 @@ export async function invitations(
         !Array.isArray(result.members)
       )
         return json(res, 503, { error: 'Update the private team service to load team setup.' });
-      // This is the configured public origin, never an incoming Host header.
-      const url = new URL(origin);
-      const relayUrl =
-        url.protocol === 'https:' &&
-        url.origin === origin &&
-        !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-          ? url.origin
-          : null;
       return json(res, 200, {
         owner: true,
         team: result.team,
         links: result.links,
         members: result.members,
-        relayUrl,
+        local: !hostedOrigin(origin),
         provider: isModelProvider(setup.provider) ? setup.provider : null,
         enabled: setup.enabled,
       });
@@ -114,6 +107,10 @@ export async function invitations(
     if (req.method !== 'POST' || !req.headers['x-render-bots-session'])
       return json(res, 403, { error: 'Current session required' });
     const input = record(await data(req, 1024));
+    if (input.action === 'rename') {
+      const result = await service({ action: 'rename', scope, name: input.name });
+      if (result.owner === true) return json(res, 200, { ok: true });
+    }
     if (input.action === 'create') {
       const token = randomBytes(32).toString('base64url');
       const result = await service({
@@ -132,7 +129,7 @@ export async function invitations(
     return json(res, 403, { error: 'Only the installation owner can manage invitations.' });
   } catch {
     return json(res, 400, {
-      error: 'Unable to update invitations. Check the team service and pending links.',
+      error: 'Unable to update the team. Check your input and the team service.',
     });
   }
 }

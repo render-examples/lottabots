@@ -13,7 +13,7 @@ export type TeamInfo =
       team: string;
       members: { name: string; owner: boolean }[];
       provider: ModelProvider | null;
-      relayUrl: string | null;
+      local: boolean;
       enabled: boolean;
     };
 const path = '/api/team/invitations';
@@ -27,10 +27,74 @@ export function useInvitations() {
     retry: false,
   });
 }
+export function TeamName({ team }: { team: string }) {
+  const request = usePrivateApi(),
+    list = useInvitations();
+  const [name, setName] = useState(team),
+    [editing, setEditing] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  async function save() {
+    if (busy || !name.trim() || name.trim() === team) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request(path, { action: 'rename', name: name.trim() });
+      await list.refetch({ throwOnError: true });
+      setEditing(false);
+    } catch {
+      setError('Couldn’t confirm the team name. Refresh the team to check it.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!editing)
+    return (
+      <button
+        className="underline"
+        onClick={() => {
+          setName(team);
+          setError('');
+          setEditing(true);
+        }}
+      >
+        Edit team name
+      </button>
+    );
+  return (
+    <form
+      className="owner-rename"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <label className="field">
+        Team name
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          required
+          maxLength={100}
+          disabled={busy}
+        />
+      </label>
+      {name.trim() && name.trim() !== team && (
+        <button className="button primary" disabled={busy}>
+          Save
+        </button>
+      )}
+      <button className="button" type="button" disabled={busy} onClick={() => setEditing(false)}>
+        Cancel
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}
 export function TeamInvitations() {
   const request = usePrivateApi(),
     list = useInvitations();
-  const local = list.data?.owner && !list.data.relayUrl;
+  const local = list.data?.owner && list.data.local;
   const [label, setLabel] = useState(''),
     [issued, setIssued] = useState<{ url: string; id: string }>();
   const [busy, setBusy] = useState(false),

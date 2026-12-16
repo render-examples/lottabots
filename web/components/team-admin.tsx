@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Users, RefreshCw, Check, Settings2 } from 'lucide-react';
+import { ArrowRight, Users, RefreshCw, Settings2 } from 'lucide-react';
 import { MODEL_PROVIDERS, type ModelProvider } from '../../shared/contracts/model-settings';
 import { Avatar, Logo } from './ui';
 import { PROVIDER_LABELS } from './provider-logo';
-import { TeamInvitations, type TeamInfo, type useInvitations } from './team-invitations';
-import { CopyValue } from './team-setup';
+import { TeamName, TeamInvitations, type TeamInfo, type useInvitations } from './team-invitations';
 import './team-admin.css';
 
 const credentials: Record<ModelProvider, string> = {
@@ -19,14 +18,14 @@ const credentials: Record<ModelProvider, string> = {
 type Owner = Extract<TeamInfo, { owner: true }>;
 
 function TaskSetup({ info }: { info: Owner }) {
-  if (!info.relayUrl && info.enabled)
+  if (info.local && info.enabled)
     return (
       <section className="owner-card">
         <h2>Bot tasks are enabled</h2>
         <p>Use the deployed app to check your Render Workflow settings.</p>
       </section>
     );
-  if (!info.relayUrl)
+  if (info.local)
     return (
       <section className="owner-card">
         <h2>Bot tasks are off in this local preview</h2>
@@ -50,21 +49,14 @@ function TaskSetup({ info }: { info: Owner }) {
       </p>
       <ol className="owner-steps">
         <li>
-          <h3>Tell the Workflow where to send updates</h3>
-          <p>
-            Open the{' '}
-            <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
-              Render Dashboard
-            </a>{' '}
-            and select <strong>render-bots-tasks → Environment</strong>. Add a variable named{' '}
-            <code>RELAY_URL</code>. Paste the web app address below as its value.
-          </p>
-          <CopyValue label="RELAY_URL value" value={info.relayUrl} />
-        </li>
-        <li>
           <h3>Connect {info.provider ? PROVIDER_LABELS[info.provider] : 'your model provider'}</h3>
           <p>
-            In the same Workflow environment, add your provider credentials.{' '}
+            In the{' '}
+            <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
+              Render Dashboard
+            </a>
+            , open <strong>render-bots-tasks → Environment</strong> and add your provider
+            credentials. The app supplies its address automatically.{' '}
             {info.provider && credentials[info.provider]}
           </p>
           <details>
@@ -139,12 +131,7 @@ export function TeamAdmin({
             <h1 ref={title} tabIndex={-1}>
               {info?.owner ? info.team : 'Team setup'}
             </h1>
-            {info?.owner && (
-              <p>
-                <Check size={16} aria-hidden="true" /> You’re the team owner. You can return here
-                from the Bot Hub sidebar.
-              </p>
-            )}
+            {info?.owner && <TeamName team={info.team} />}
           </div>
           <div className="login-companions" aria-hidden="true">
             <Avatar name="Pip" botId="welcome-pip" />
@@ -202,6 +189,12 @@ export function TeamAdmin({
               </section>
             </div>
             {tasks && <TaskSetup info={info} />}
+            <p className="owner-later">
+              You can return to Team setup from the Bot Hub sidebar.{' '}
+              <button className="underline" onClick={onClose}>
+                Skip for now
+              </button>
+            </p>
           </>
         )}
       </main>

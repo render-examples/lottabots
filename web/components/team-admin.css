@@ -29,15 +29,22 @@
   margin: 8px 0;
   outline: none;
 }
-.owner-heading p:last-child {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.owner-later,
+.owner-heading button.underline {
   color: var(--text-secondary);
 }
-.owner-heading p svg {
-  color: var(--success);
-  flex-shrink: 0;
+.owner-later button {
+  color: var(--text);
+}
+.owner-rename {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.owner-rename .field {
+  flex: 1;
+  min-width: 150px;
 }
 .owner-heading .login-companions {
   flex: none;
@@ -114,9 +121,6 @@
 .owner-card h3,
 .owner-card h4 {
   font-weight: 550;
-}
-.owner-card .team-copy {
-  margin-top: 10px;
 }
 .owner-member {
   margin-top: 14px;
