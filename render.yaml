@@ -1,4 +1,4 @@
-# Choose a model provider at creation. Add its credentials on the Workflow before enabling tasks.
+# Choose a model provider at creation. The owner can save Workflow credentials and release it from Team setup.
 previews:
   generation: off
 projects:

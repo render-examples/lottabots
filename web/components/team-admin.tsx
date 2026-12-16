@@ -1,3 +1,4 @@
+import { WorkflowSetup } from './workflow-setup';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePrivateApi } from './private-session';
@@ -10,7 +11,7 @@ import './team-admin.css';
 
 const credentials: Record<ModelProvider, string> = {
   openai:
-    'Use workload identity. Set OPENAI_IDENTITY_PROVIDER_ID, OPENAI_SERVICE_ACCOUNT_ID and OPENAI_IDENTITY_TOKEN_FILE to match your service account and managed token file.',
+    'Use workload identity. Set OPENAI_IDENTITY_PROVIDER_ID and OPENAI_SERVICE_ACCOUNT_ID. Render supplies the token file.',
   anthropic:
     'Set MODEL_AUTH_MODE to api-key and add ANTHROPIC_API_KEY, or configure workload identity.',
   gemini: 'Add GEMINI_API_KEY and configure a qualified model in the shared tool catalog.',
@@ -62,7 +63,10 @@ function TaskSetup({ info }: { info: Owner }) {
             >
               {busy ? 'Turning off…' : 'Turn off bot tasks'}
             </button>
-            <p>Finish outstanding tasks and stop active sandboxes first.</p>
+            <p>
+              To update credentials or release again, finish outstanding tasks, stop active
+              sandboxes and turn tasks off.
+            </p>
             {error && (
               <p className="error" role="alert">
                 {error}
@@ -86,69 +90,90 @@ function TaskSetup({ info }: { info: Owner }) {
         </p>
       </section>
     );
+  const manual = (
+    <ol className="owner-steps">
+      <li>
+        <h3>Connect {info.provider ? PROVIDER_LABELS[info.provider] : 'your model provider'}</h3>
+        <p>
+          In the{' '}
+          <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
+            Render Dashboard
+          </a>
+          , open <strong>render-bots-tasks → Environment</strong> and add your provider credentials.
+          The app supplies its address automatically. {info.provider && credentials[info.provider]}
+        </p>
+        <details>
+          <summary>Other supported providers</summary>
+          {MODEL_PROVIDERS.filter((id) => id !== info.provider).map((id) => (
+            <p key={id}>
+              <strong>{PROVIDER_LABELS[id]}</strong> · {credentials[id]}
+            </p>
+          ))}
+        </details>
+      </li>
+      <li>
+        <h3>Release and check the Workflow</h3>
+        <p>
+          Save your changes and release the Workflow. Verify your provider before enabling tasks.
+          The optional <code>verify-model-tools</code> check makes a billable model request.
+        </p>
+      </li>
+    </ol>
+  );
+  const activation = info.canManageTasks ? (
+    <div className="owner-action">
+      <label className="team-confirm">
+        <input
+          type="checkbox"
+          checked={confirmed}
+          disabled={busy}
+          onChange={(e) => setConfirmed(e.target.checked)}
+        />
+        <span>
+          I’ve verified the Workflow and provider. I understand that anyone on this team can incur
+          model, Workflow and sandbox charges.
+        </span>
+      </label>
+      <button
+        type="button"
+        className="button primary"
+        disabled={!confirmed || busy}
+        onClick={() => void change(true)}
+      >
+        {busy ? 'Enabling…' : 'Enable bot tasks'}
+      </button>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  ) : (
+    <p>This deployment manages task access through its environment settings.</p>
+  );
   return (
     <section className="owner-card">
       <h2 aria-live="polite">Bot tasks are off</h2>
-      <p>You can invite teammates and manage bots while tasks are off.</p>
-      <ol className="owner-steps">
-        <li>
-          <h3>Connect {info.provider ? PROVIDER_LABELS[info.provider] : 'your model provider'}</h3>
-          <p>
-            In the{' '}
-            <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
-              Render Dashboard
-            </a>
-            , open <strong>render-bots-tasks → Environment</strong> and add your provider
-            credentials. The app supplies its address automatically.{' '}
-            {info.provider && credentials[info.provider]}
-          </p>
-          <details>
-            <summary>Other supported providers</summary>
-            {MODEL_PROVIDERS.filter((id) => id !== info.provider).map((id) => (
-              <p key={id}>
-                <strong>{PROVIDER_LABELS[id]}</strong> · {credentials[id]}
-              </p>
-            ))}
-          </details>
-        </li>
-        <li>
-          <h3>Release and check the Workflow</h3>
-          <p>
-            Save your changes and release the Workflow. Verify your provider before enabling tasks.
-            The optional <code>verify-model-tools</code> check makes a billable model request.
-          </p>
-        </li>
-      </ol>
-      {info.canManageTasks ? (
-        <div className="owner-action">
-          <label className="team-confirm">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              disabled={busy}
-              onChange={(e) => setConfirmed(e.target.checked)}
-            />
-            <span>
-              I’ve verified the Workflow and provider. I understand that anyone on this team can
-              incur model, Workflow and sandbox charges.
-            </span>
-          </label>
-          <button
-            type="button"
-            className="button primary"
-            disabled={!confirmed || busy}
-            onClick={() => void change(true)}
-          >
-            {busy ? 'Enabling…' : 'Enable bot tasks'}
-          </button>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
-        </div>
+      <p>
+        The Workflow runs your bots on Render. After you release it, you decide when your team can
+        start running tasks.
+      </p>
+      {info.canManageTasks && info.provider ? (
+        <WorkflowSetup
+          provider={info.provider}
+          manual={manual}
+          onRelease={() => {
+            setConfirmed(false);
+            setError('');
+          }}
+        >
+          {activation}
+        </WorkflowSetup>
       ) : (
-        <p>This deployment manages task access through its environment settings.</p>
+        <>
+          {manual}
+          {activation}
+        </>
       )}
     </section>
   );

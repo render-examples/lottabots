@@ -24,7 +24,7 @@ Create a private copy of this repository. In the Render Dashboard, create a Blue
 
 | Service | Input at creation | Purpose |
 | --- | --- | --- |
-| Web | `RENDER_API_KEY` | Read and start Workflow runs, inspect sandboxes and perform cleanup |
+| Web | `RENDER_API_KEY` | Read and start Workflow runs, inspect sandboxes and perform cleanup. In-app setup also needs permission to list Workflows, read and edit Workflow environment variables, and create and read Workflow versions. |
 | Workflow | `RENDER_WORKSPACE_ID` | Workspace that owns the installation and its sandboxes |
 | Workflow | `RENDER_API_KEY` | Separate workspace-scoped key for sandbox lifecycle, group and credential inspection, file transfers and execution |
 | Workflow | `MODEL_PROVIDER` | Enter `openai`, `anthropic`, `gemini` or `openrouter`. Check the requirements below before choosing. |
@@ -54,18 +54,28 @@ Each recipient opens their link, enters their name, saves a new personal key and
 
 ## 4. Connect your model provider
 
-In **Team setup → Bot tasks**, check which provider you selected. In the Render Dashboard, open **render-bots-tasks → Environment** and add that provider’s credentials. Keep credentials on the Workflow.
+As the installation owner, open **Team setup → Bot tasks** in your deployed app. You can skip this step and invite teammates while tasks are off.
+
+1. Choose how to authenticate with the provider selected in the Blueprint. For workload identity, [configure trust with the provider](https://render.com/docs/oidc) first. Render supplies the identity token file automatically.
+2. Enter the requested IDs or API key. Select **Save and release Workflow**. To keep the current settings instead, choose **Use existing Workflow credentials** and select **Release Workflow**.
+3. Wait for **Workflow ready**. The app releases `render-bots-tasks` at the commit running on the web service. You can close the page and return to it while Render builds and registers tasks. This does not start a bot or turn on team access.
+
+![The owner sets up OpenAI workload identity and releases the Workflow.](media/release-workflow.png)
+
+The web service forwards the submitted values to Render over HTTPS. It does not save them to the app database or return stored credentials to the browser. The app updates individual Workflow variables. If a save fails, some values may already have changed. Check **render-bots-tasks → Environment** in the Render Dashboard. If a release is uncertain or the web service restarted, check the Workflow’s release history before requesting another release. Progress tracking lasts for the current web process.
+
+For manual setup, choose **Prefer the Render Dashboard?** and follow the instructions there. This also works for a restricted web API key. The automatic release path requires the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off. To change credentials later, first turn off tasks, then select **Update credentials or release again** if shown.
 
 The web service signs its HTTPS address for each run. The Workflow verifies that address before sending updates. New Blueprint installations need no `RELAY_URL`. Existing Workflow overrides (`RELAY_URL` or `PUBLIC_URL`) still take precedence. Keep them during upgrades until both services are updated and previous runs have finished. The [manual setup](../MANUAL.md) still requires a callback address.
 
 | `MODEL_PROVIDER` | Workflow credentials | Model override | Requirements |
 | --- | --- | --- | --- |
-| `openai` | `OPENAI_IDENTITY_PROVIDER_ID`, `OPENAI_SERVICE_ACCOUNT_ID`, `OPENAI_IDENTITY_TOKEN_FILE` | `OPENAI_MODEL` | Workload identity only. Configure trust and a platform-managed token file. |
+| `openai` | `OPENAI_IDENTITY_PROVIDER_ID`, `OPENAI_SERVICE_ACCOUNT_ID` | `OPENAI_MODEL` | Workload identity only. Set up trust for the Workflow service account. |
 | `anthropic` | `ANTHROPIC_API_KEY` and `MODEL_AUTH_MODE=api-key`, or workload identity | `ANTHROPIC_MODEL` | For workload identity use the federation settings below. |
 | `gemini` | `GEMINI_API_KEY` | `GEMINI_MODEL` | Requires a qualified model in the shared tool catalog. |
 | `openrouter` | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` | Requires a qualified model and upstream route. Use an explicit `publisher/model` ID. |
 
-For Anthropic workload identity, set `MODEL_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_IDENTITY_TOKEN_FILE`. Keep federation settings separate from API-key mode. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
+For Anthropic workload identity, use `MODEL_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The app sets the auth mode for you. Remove federation settings in the Dashboard before switching to an API key. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
 
 The web service inherits the default provider from the Workflow. If overriding a [default model ID](../shared/contracts/model-settings.ts), set the same model ID on both services. Check availability with your provider. Members can choose from eligible models in **Settings → AI defaults**.
 
@@ -77,7 +87,7 @@ Build the catalog with `npm run models:catalog -- manifest.json catalog.json` us
 
 ## 5. Enable tasks
 
-Release the Workflow explicitly. Confirm that tasks register and that the Workflow can inspect sandbox group credentials. The optional `verify-model-tools` diagnostic makes a billable model request. Inspect the result before enabling work.
+A ready release confirms task registration. Verify your provider and the Workflow’s access to sandbox group credentials separately. For an optional provider check, run `verify-model-tools` with no arguments on `render-bots-tasks` in the Render Dashboard and look for `ok: true`. This makes a billable model request.
 
 In **Team setup → Bot tasks**, confirm that you verified the Workflow and accept usage charges. Select **Enable bot tasks**. This changes access for everyone on the team immediately and saves your choice in Postgres. No Blueprint edit or redeploy is needed. The app checks that the default model is eligible. It does not test provider credentials or start a run.
 

@@ -198,3 +198,37 @@
     flex-basis: 100%;
   }
 }
+.workflow-setup form {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+.workflow-setup form p {
+  margin: 0;
+}
+.workflow-setup .field,
+.workflow-setup form > div {
+  min-width: 0;
+}
+.workflow-setup input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+}
+.workflow-setup form > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.workflow-setup summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.workflow-setup details,
+.workflow-setup > button {
+  margin-top: 16px;
+}
