@@ -38,7 +38,7 @@ The Blueprint generates separate service credentials. Only the private service r
 1. Open **render-bots-team → Environment** in the Dashboard. Copy the generated `SETUP_CODE`. Treat it as an administrator credential.
 2. Visit the HTTPS URL for **render-bots-app**. Enter the code, team name and your name.
 3. Save your personal sign-in key in a password manager. Select **Create team** to initialize Postgres, install schema 20, create the limited database roles and register your account as the owner.
-4. Copy the displayed `RELAY_URL` for the Workflow and select **Open Bot Hub**. You can invite people before enabling tasks.
+4. **Team setup** opens automatically. Create a link for a teammate or select **Open Bot Hub** to explore on your own. You can return to **Team setup** from the Hub sidebar.
 
 Loading the site does not initialize anything. The setup code only works on a fresh installation. If setup is interrupted, try signing in with the saved key. Have an administrator inspect any partially created roles and schema before further action. Never reset an existing database to reopen setup.
 
@@ -48,13 +48,13 @@ The Blueprint checks `/setup-health` during both stages. The response includes `
 
 ![Team invitations with a labeled pending link and a Revoke button.](media/invite.png)
 
-In **Settings → Team invitations**, give the link a label and select **Create link**. Copy it immediately and send it privately. The label helps you identify a pending link. Anyone who receives it can redeem it once within seven days. The owner can revoke unused links from the same screen.
+In **Team setup → Teammates**, give the link a label and select **Create link**. Copy it immediately and send it privately. The label helps you identify a pending link. Anyone who receives it can redeem it once within seven days. The owner can revoke unused links from the same screen.
 
 Each recipient opens their link, enters their name, saves a new personal key and selects **Accept invitation**. Opening a link alone does not consume it. A signed-in recipient can use another browser profile. The database stores digests of keys and pending links. Your teammates don't need Render Dashboard access or your provider credentials.
 
 ## 4. Connect your model provider
 
-On **render-bots-tasks**, set `RELAY_URL` to the web service's actual HTTPS origin with no path or trailing slash. Add credentials for the selected provider on the Workflow. The wizard never asks for provider keys.
+In the deployed Bot Hub, open **Team setup → Bot tasks** and copy the web app address. In the Render Dashboard, open **render-bots-tasks → Environment**. Add `RELAY_URL` with that HTTPS address as the value, without a path or trailing slash. This tells the Workflow where to send task updates. A local preview address only works on your own computer. Add credentials for the selected provider on the Workflow. The wizard never asks for provider keys.
 
 | `MODEL_PROVIDER` | Workflow credentials | Model override | Requirements |
 | --- | --- | --- | --- |

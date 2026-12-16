@@ -45,7 +45,7 @@ Open **Configure model and tools → Tools &amp; access**. If the editor needs t
 <details>
 <summary><strong>3. Bring in a teammate</strong> · Invite a coworker and share the bot</summary>
 
-The installation owner creates a link in **Settings → Team invitations**. Send it privately. Anyone with the link can use it once within seven days. The recipient chooses a display name and saves their own sign-in key.
+The owner can create an invitation link in **Team setup** as soon as the team is ready, or reopen **Team setup** from the Hub sidebar. Send the link privately. Anyone with the link can use it once within seven days. The recipient chooses a display name and saves their own sign-in key.
 
 ![Team invitations showing a pending invitation and the option to revoke it.](docs/media/invite.png)
 
@@ -66,7 +66,7 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 
 1. **[Create a private copy](https://github.com/render-examples/render-bots/generate)** and connect its [Blueprint](render.yaml) in the Render Dashboard. Have your workspace ID, separate Render API keys for the web service and Workflow, and a provider choice ready.
 2. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment, open the web app and follow the wizard. Save your personal sign-in key in a password manager.
-3. **Connect your provider.** Add credentials and the callback URL to the Workflow, release it and verify the configuration before enabling tasks. You can invite teammates while execution is off.
+3. **Connect your provider.** Open **Team setup → Bot tasks** for the app address and provider instructions. Release and verify the Workflow before enabling tasks. You can invite teammates while execution is off.
 
 **[Follow the installation guide →](docs/install.md)**
 
