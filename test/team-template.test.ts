@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { parse } from 'yaml';
+import { record } from '../shared/contracts/validation.ts';
+import { hostedConfig, frontendEnvironment } from '../src/hosted/config.ts';
+import { setupServer } from '../src/hosted/setup.ts';
+import { listen } from '../src/hosted.ts';
+import { issueTeamKey, teamIdentity } from '../src/identity/team-key.ts';
+import { testTenancy } from './helpers/model-database.ts';
+import { provisionIdentity, revokeMembership } from '../src/tenancy/admin.ts';
+import { createApp } from '../src/server.ts';
+
+const origin = 'https://hub.example';
+const env = {
+  MULTI_USER: 'true',
+  TEAM_KEYS: 'true',
+  EXECUTION_ENABLED: 'false',
+  APP_URL: origin,
+  BRIDGE_SECRET: 'b'.repeat(48),
+  DATABASE_URL: 'postgresql://db.example/bots',
+};
+
+test('setup offers no owner claim, API access or runtime readiness', async (t) => {
+  const server = setupServer();
+  const base = 'http://127.0.0.1:' + (await listen(server, 0));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  assert.equal((await fetch(base + '/setup-health')).status, 200);
+  assert.equal((await fetch(base + '/healthz')).status, 503);
+  assert.equal((await fetch(base + '/api/state')).status, 404);
+  assert.equal((await fetch(base + '/login', { method: 'POST' })).status, 405);
+  assert.match(await (await fetch(base)).text(), /administrator/);
+});
+test('template enforces separate setup, private team login and disabled execution', async () => {
+  const yaml = await readFile(new URL('../render.yaml', import.meta.url), 'utf8');
+  const config = record(parse(yaml));
+  assert.ok(Array.isArray(config.projects));
+  const envs = record(config.projects[0]).environments;
+  assert.ok(Array.isArray(envs));
+  const services = record(envs[0]).services;
+  assert.ok(Array.isArray(services));
+  const web = services.map(record).find((x) => x.type === 'web');
+  assert.ok(web);
+  assert.equal(web.healthCheckPath, '/setup-health');
+  assert.equal(web.numInstances, 1);
+  assert.ok(web.disk);
+  assert.ok(Array.isArray(web.envVars));
+  const vars = new Map(web.envVars.map(record).map((x) => [x.key, x.value]));
+  for (const name of ['BOTS_SETUP', 'MULTI_USER', 'TEAM_KEYS', 'DURABLE_RESULT_STORAGE_ENABLED'])
+    assert.equal(vars.get(name), 'true');
+  for (const name of [
+    'EXECUTION_ENABLED',
+    'AGENT_CONFIGURED',
+    'AGENT_PREWARM_ENABLED',
+    'ROUTINES_ENABLED',
+  ])
+    assert.equal(vars.get(name), 'false');
+  assert.doesNotMatch(
+    yaml,
+    /tea-[a-z0-9]{20}|onrender\.com|APP_PASSWORD|fromDatabase|TENANCY_ADMIN|RENDER_OKTA/,
+  );
+  for (const service of services.map(record)) assert.equal(service.autoDeployTrigger, 'off');
+  const team = hostedConfig(env).app;
+  assert.ok('teamKeys' in team && team.teamKeys);
+  for (const patch of [
+    { OIDC_CLIENT_ID: 'one' },
+    { MULTI_USER: 'false' },
+    { APP_PASSWORD: 'shared' },
+    { TEAM_KEYS: 'wrong' },
+  ])
+    assert.throws(() => hostedConfig({ ...env, ...patch }));
+  const oidc = {
+    ...env,
+    TEAM_KEYS: 'false',
+    OIDC_ISSUER: 'https://example.test',
+    OIDC_CLIENT_ID: 'client',
+    OIDC_CLIENT_SECRET: 'fixture',
+  };
+  const client = hostedConfig(oidc);
+  assert.ok('oidc' in client.app);
+  assert.equal(client.app.oidc.clientSecret, 'fixture');
+  assert.doesNotMatch(JSON.stringify(frontendEnvironment(client, 1101, oidc)), /fixture/);
+});
+test('individual login rejects unissued and revoked keys and cancels existing access', async (t) => {
+  let stop = async () => {};
+  t.after(() => stop());
+  const f = await testTenancy(t);
+  const key = issueTeamKey();
+  const scope = await provisionIdentity(f.adminUrl, {
+    schema: f.schema,
+    displayName: 'Lee',
+    ...teamIdentity(key),
+  });
+  const app = await createApp(
+    hostedConfig(env).app,
+    {
+      dispatch: async () => {
+        throw new Error('Disabled');
+      },
+      terminate: async () => {},
+    },
+    f.tenancy,
+  );
+  stop = () => app.close();
+  await app.lab.reconcile();
+  app.activate();
+  const base = 'http://127.0.0.1:' + (await listen(app.server, 0));
+  const login = (password: string, originHeader = origin) =>
+    fetch(base + '/login', {
+      method: 'POST',
+      headers: { Origin: originHeader, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password }),
+    });
+  assert.equal((await login(key, 'https://foreign.example')).status, 403);
+  assert.equal((await login(issueTeamKey())).status, 401);
+  const response = await login(key);
+  assert.equal(response.status, 200);
+  const cookie = response.headers.get('set-cookie');
+  assert.ok(cookie);
+  assert.match(cookie, /HttpOnly; SameSite=Lax; Path=\/; Secure/);
+  assert.ok(!cookie.includes(key));
+  const session = () =>
+    fetch(base + '/api/auth/session', { headers: { cookie: cookie.split(';')[0] } });
+  assert.equal(record(await (await session()).json()).workspaceId, scope.workspaceId);
+  await revokeMembership(f.adminUrl, { schema: f.schema, ...scope });
+  assert.equal((await session()).status, 401);
+  assert.equal((await login(key)).status, 401);
+});

@@ -1,0 +1,64 @@
+import {clearBrowserNotifications} from '../lib/notifications'
+import {LoadingLabel} from './loading'
+import {createContext,useContext,useEffect,useRef,useState} from 'react'
+import type {ReactNode} from 'react'
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query'
+import {api,ApiError} from '../lib/api'
+import {createSessionScope,parseSession,sessionKey} from '../lib/session-scope'
+import type {SessionScope} from '../lib/session-scope'
+import {SignIn} from './sign-in'
+
+type Lease={scope:SessionScope;client:QueryClient;generation:number}
+type PrivateContext={scope:SessionScope;logout:()=>void;invalidate:()=>void}
+const Context=createContext<PrivateContext|null>(null)
+export function usePrivateSession(){const value=useContext(Context);if(!value)throw new Error('Private Bot Hub requires a session');return value}
+export const usePrivateApi=()=>usePrivateSession().scope.json
+const signalKey='render-bots-auth-change'
+// Only an invalidation nonce is shared. Never store identity, drafts, or private results.
+function announce(){try{localStorage.setItem(signalKey,crypto.randomUUID())}catch{/* Focus checks still detect changes when storage is disabled. */}}
+
+export function PrivateSession({children}:{children:ReactNode}){
+ const [lease,setLease]=useState<Lease|null>(null),[phase,setPhase]=useState<'loading'|'guest'|'ready'|'error'|'logout'>('loading'),[error,setError]=useState('')
+ const current=useRef<Lease|null>(null),sequence=useRef(0),generation=useRef(0),probe=useRef<AbortController|null>(null),mounted=useRef(false),loggingOut=useRef(false)
+ const clear=()=>{const old=current.current;current.current=null;if(old){void clearBrowserNotifications();old.scope.dispose();void old.client.cancelQueries();old.client.clear()}setLease(null)}
+ const invalidate=()=>{++sequence.current;probe.current?.abort();clear();setPhase('guest')}
+ const verify=async()=>{
+  if(loggingOut.current||!mounted.current)return
+  const attempt=++sequence.current;probe.current?.abort();const controller=new AbortController();probe.current=controller
+  try{
+   const response=await fetch('/api/auth/session',{credentials:'same-origin',cache:'no-store',signal:controller.signal})
+   if(response.status===401)throw new ApiError('Sign in again',401)
+   if(response.status===403){const data=await response.json();throw new ApiError(data.code==='operator_denied'?'Your Render account does not have a Bot Hub yet. Ask the app owner to provision access.':'Bot Hub access is unavailable.',403)}
+   if(!response.ok)throw new Error('Could not verify your sign-in. Please try again.')
+   const identity=parseSession(await response.json())
+   if(attempt!==sequence.current||!mounted.current)return
+   if(current.current?.scope.key!==sessionKey(identity)){
+    clear()
+    const next:Lease={scope:createSessionScope(identity,()=>{if(current.current===next)invalidate()}),client:new QueryClient({defaultOptions:{queries:{retry:false},mutations:{retry:false}}}),generation:++generation.current}
+    current.current=next;setLease(next)
+   }
+   setError('');setPhase('ready')
+  }catch(e){
+   if(attempt!==sequence.current||!mounted.current||controller.signal.aborted)return
+   if(e instanceof ApiError&&e.status===401){void clearBrowserNotifications();clear();setPhase('guest')}
+   else if(e instanceof ApiError&&e.status===403){void clearBrowserNotifications();clear();setError(e.message);setPhase('error')}
+   else if(!current.current){setError((e as Error).message);setPhase('error')}
+  }
+ }
+ const logout=async()=>{
+  loggingOut.current=true;++sequence.current;probe.current?.abort();clear();setPhase('logout');setError('');announce()
+  try{const result=await api<{redirectUrl?:string}>('/api/auth/logout',{});if(mounted.current){loggingOut.current=false;setPhase('guest');announce();if(result.redirectUrl==='/oauth2/sign_out?rd=%2F')window.location.assign(result.redirectUrl)}}
+  catch{if(mounted.current){setError('Sign-out could not be confirmed. Your local Bot Hub data has been cleared.');setPhase('error')}}
+ }
+ useEffect(()=>{
+  mounted.current=true;void verify()
+  const focus=()=>{if(document.visibilityState==='visible')void verify()}
+  const storage=(event:StorageEvent)=>{if(event.key===signalKey){invalidate();void verify()}}
+  window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);window.addEventListener('storage',storage)
+  const timer=window.setInterval(focus,10000)
+  return()=>{mounted.current=false;++sequence.current;probe.current?.abort();const old=current.current;current.current=null;old?.scope.dispose();void old?.client.cancelQueries();old?.client.clear();window.clearInterval(timer);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);window.removeEventListener('storage',storage)}
+ },[])
+ if(lease&&phase==='ready')return <QueryClientProvider key={lease.generation} client={lease.client}><Context.Provider value={{scope:lease.scope,logout:()=>void logout(),invalidate}}>{children}</Context.Provider></QueryClientProvider>
+ if(phase==='guest')return <SignIn onSignedIn={()=>{announce();setPhase('loading');void verify()}}/>
+ return <main className="p-8 flex flex-col gap-4"><h1 role={phase==='error'?undefined:'status'}>{phase==='error'?'Bot Hub unavailable':<LoadingLabel>{phase==='logout'?'Signing out…':'Opening your Bot Hub…'}</LoadingLabel>}</h1>{error&&<><p role="alert">{error}</p><button className="button w-fit" onClick={()=>{if(loggingOut.current)void logout();else void verify()}}>{loggingOut.current?'Try signing out again':'Reconnect'}</button></>}</main>
+}

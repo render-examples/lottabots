@@ -1,0 +1,44 @@
+import { isRecord } from './validation.ts';
+import { normalizeModelSelection, type ModelSelection } from './model-settings.ts';
+import { parseExecutionProfile, type ExecutionProfile } from './execution-profile.ts';
+export type QualifiedModel = ModelSelection & {
+  label: string;
+  profile: ExecutionProfile;
+  qualifiedAt: string;
+};
+export type ModelCatalog = { mode: 'legacy' | 'shared-v1'; models: QualifiedModel[] };
+export function parseModelCatalog(value: unknown): ModelCatalog {
+  if (
+    !isRecord(value) ||
+    !['legacy', 'shared-v1'].includes(String(value.mode)) ||
+    !Array.isArray(value.models) ||
+    value.models.length > 100
+  )
+    throw new Error('Invalid model catalogue');
+  const models = value.models.map((item: unknown): QualifiedModel => {
+    if (
+      !isRecord(item) ||
+      typeof item.label !== 'string' ||
+      !item.label ||
+      item.label.length > 120 ||
+      typeof item.qualifiedAt !== 'string' ||
+      !Number.isFinite(Date.parse(item.qualifiedAt))
+    )
+      throw new Error('Invalid qualified model');
+    const selection = normalizeModelSelection({
+        provider: item.provider,
+        model: item.model,
+        intensity: item.intensity,
+      }),
+      profile = parseExecutionProfile(item.profile);
+    if ((selection.provider === 'openrouter') !== !!profile.upstream)
+      throw new Error('OpenRouter requires a qualified upstream route');
+    return { ...selection, label: item.label, profile, qualifiedAt: item.qualifiedAt };
+  });
+  if (
+    new Set(models.map((m) => `${m.provider}:${m.model}:${m.intensity ?? 'default'}`)).size !==
+    models.length
+  )
+    throw new Error('Duplicate model catalogue selection');
+  return { mode: value.mode === 'shared-v1' ? 'shared-v1' : 'legacy', models };
+}

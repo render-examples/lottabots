@@ -1,0 +1,108 @@
+# Private team installation. See README for the explicit database setup and activation steps.
+previews:
+  generation: off
+projects:
+  - name: render-bots
+    environments:
+      - name: production
+        services:
+          - type: web
+            name: render-bots-app
+            runtime: node
+            region: oregon
+            plan: 1c-2g
+            numInstances: 1
+            autoDeployTrigger: off
+            buildCommand: npm ci --include=dev && npm run build
+            startCommand: node src/hosted.ts
+            healthCheckPath: /setup-health
+            disk:
+              name: deployment-lock
+              mountPath: /var/data/render-bots-deploy
+              sizeGB: 1
+            envVars:
+              - key: NODE_VERSION
+                value: '24'
+              - key: NODE_ENV
+                value: production
+              - key: MULTI_USER
+                value: 'true'
+              - key: TEAM_KEYS
+                value: 'true'
+              - key: DATABASE_SCHEMA
+                value: bots_private
+              - key: BOTS_SETUP
+                value: 'true'
+              - key: RENDER_API_KEY
+                sync: false
+              - key: RENDER_WORKSPACE_ID
+                fromService:
+                  type: workflow
+                  name: render-bots-tasks
+                  envVarKey: RENDER_WORKSPACE_ID
+              - key: WORKFLOW_SLUG
+                fromService:
+                  type: workflow
+                  name: render-bots-tasks
+                  property: slug
+              - key: BRIDGE_SECRET
+                fromService:
+                  type: workflow
+                  name: render-bots-tasks
+                  envVarKey: BRIDGE_SECRET
+              - key: MODEL_PROVIDER
+                fromService:
+                  type: workflow
+                  name: render-bots-tasks
+                  envVarKey: MODEL_PROVIDER
+              - key: EXECUTION_ENABLED
+                value: 'false'
+              - key: AGENT_CONFIGURED
+                value: 'false'
+              - key: AGENT_PREWARM_ENABLED
+                value: 'false'
+              - key: ROUTINES_ENABLED
+                value: 'false'
+              - key: DURABLE_RESULT_STORAGE_ENABLED
+                value: 'true'
+              - key: HOSTED_OVERLAP_ENABLED
+                value: 'false'
+          - type: workflow
+            name: render-bots-tasks
+            runtime: node
+            region: oregon
+            autoDeployTrigger: off
+            buildCommand: npm ci --include=dev && npm run check:agent-contracts && npm run build:agent
+            startCommand: node src/workflows.ts
+            envVars:
+              - key: NODE_VERSION
+                value: '24'
+              - key: NODE_ENV
+                value: production
+              - key: SANDBOX_AGENT_BUNDLE
+                value: dist/sandbox-agent.mjs
+              - key: RESULT_DATABASE_SCHEMA
+                value: bots_private
+              - key: AGENT_RUNTIME
+                value: sandbox
+              - key: RENDER_WORKSPACE_ID
+                sync: false
+              - key: RENDER_API_KEY
+                sync: false
+              - key: BRIDGE_SECRET
+                generateValue: true
+              - key: MODEL_PROVIDER
+                value: anthropic
+              - key: MODEL_AUTH_MODE
+                value: api-key
+              - key: ANTHROPIC_API_KEY
+                sync: false
+        databases:
+          - name: render-bots-db
+            region: oregon
+            plan: 0.5c-1g
+            postgresMajorVersion: '18'
+            databaseName: render_bots
+            user: render_bots
+            diskSizeGB: 15
+            ipAllowList: []
