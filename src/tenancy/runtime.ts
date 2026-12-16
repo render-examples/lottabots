@@ -13,7 +13,8 @@ import { publicArtifactRoutes } from '../http/artifact-shares.ts';
 import { readTriggerCapability, verifyTriggerCapability } from '../triggers/capability.ts';
 import { renderFailureRoute } from '../triggers/render-failure.ts';
 import { receiveEvent } from '../triggers/service.ts';
-import { workflowScope } from './workflow-callback.ts';
+import { teamTaskControl } from '../installation/task-control.ts';
+import { hostedOrigin, workflowScope } from './workflow-callback.ts';
 import { invitations } from '../installation/http.ts';
 import { createTeamIdentity } from '../identity/team-key.ts';
 import { MultiplayerService } from '../multiplayer/service.ts';
@@ -78,6 +79,20 @@ export async function createTenantApp(
     throw new Error('Private workspaces require individual sign-in and a migrated tenant store');
   const apps = new Map<string, ScopedApp>(),
     opening = new Map<string, Promise<ScopedApp>>();
+  const appOrigin = config.appUrl || config.publicUrl;
+  const control =
+    config.ownerControlsTasks &&
+    config.hosted &&
+    config.teamService &&
+    config.teamKeys &&
+    hostedOrigin(appOrigin)
+      ? await teamTaskControl(config.teamService, () => apps.values(), {
+          provider: config.modelProvider,
+          model: config.model,
+        })
+      : undefined;
+  const execution = () => control?.enabled ?? config.executionEnabled;
+  const configured = () => control?.enabled ?? config.agentConfigured;
   let accepting = !config.managedReadiness,
     closing = false,
     closePromise: Promise<void> | undefined;
@@ -162,6 +177,12 @@ export async function createTenantApp(
       const app = await createWorkspaceApp(
         {
           ...config,
+          get executionEnabled() {
+            return execution();
+          },
+          get agentConfigured() {
+            return configured();
+          },
           multiUser: false,
           oidc: undefined,
           renderOkta: undefined,
@@ -191,6 +212,7 @@ export async function createTenantApp(
           assertMembership,
           dispatch: async (name: string, ...args: unknown[]) => {
             await assertMembership();
+            if (control && !control.canDispatch) throw Error('Team task dispatch is paused');
             const context =
               config.hosted && config.teamService
                 ? workflowScope(scope, config.bridgeSecret, appOrigin, name, args[0])
@@ -223,9 +245,8 @@ export async function createTenantApp(
     tenancy,
     multiplayer,
     config.slack,
-    () => isReady() && config.executionEnabled !== false,
+    () => isReady() && execution() !== false,
   );
-  const appOrigin = config.appUrl || config.publicUrl;
   const slackSignIn = new SlackSignIn(slack.repository, config.slack, appOrigin);
   const server = createServer((req, res) => {
     void (async () => {
@@ -256,7 +277,7 @@ export async function createTenantApp(
         )
           return;
         const deliver = async (delivery: RenderFailureDelivery, token: string) => {
-          if (config.executionEnabled === false) throw new Error('Execution disabled');
+          if (execution() === false) throw new Error('Execution disabled');
           const capability = readTriggerCapability(token);
           if (!capability.scope) throw new Error('Workspace scope required');
           const scope = capability.scope;
@@ -363,12 +384,20 @@ export async function createTenantApp(
               )
           )
             return json(res, 401, { error: 'Your sign-in changed' });
+          if (path === '/api/team/tasks') {
+            if (!control)
+              return json(res, 403, {
+                error: 'Task controls are unavailable on this installation.',
+              });
+            return await control.update(req, res, session);
+          }
           if (path === '/api/team/invitations') {
             if (!team || !config.teamService)
               return json(res, 404, { error: 'Invitations disabled' });
             return invitations(req, res, config.teamService, session, appOrigin, {
               provider: config.modelProvider,
-              enabled: config.executionEnabled !== false && config.agentConfigured,
+              enabled: execution() !== false && configured(),
+              canManageTasks: !!control,
             });
           }
           if (await slackSettingsRoute(req, res, path, slack, session, slackSignIn, appOrigin))

@@ -31,6 +31,7 @@ export type RuntimeConfig = {
   managedReadiness?: boolean;
   secureCookies?: boolean;
   executionEnabled?: boolean;
+  ownerControlsTasks?: boolean;
   agentPrewarmEnabled?: boolean;
   routinesEnabled?: boolean;
   durableResultStorage?: boolean;

@@ -8,6 +8,7 @@ import { record } from '../shared/contracts/validation.ts';
 import { teamClient } from '../src/installation/client.ts';
 import { installerServer } from '../src/installation/private.ts';
 import { issueTeamKey, teamIdentity } from '../src/identity/team-key.ts';
+import { DEFAULT_MODELS } from '../shared/contracts/model-settings.ts';
 import { hostedConfig } from '../src/hosted/config.ts';
 import { listen, startHosted } from '../src/hosted.ts';
 import { serverPort } from '../src/hosted/process.ts';
@@ -74,16 +75,21 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
     DATABASE_URL: db.href,
     DATABASE_SCHEMA: schema,
     APP_URL: origin,
-    EXECUTION_ENABLED: 'false',
-    MODEL_PROVIDER: 'gemini',
+    EXECUTION_ENABLED: 'owner',
+    RENDER_API_KEY: 'test',
+    RENDER_WORKSPACE_ID: 'workspace',
+    WORKFLOW_SLUG: 'bots',
+    MODEL_PROVIDER: 'openai',
   });
   config.app.port = 0;
+  const dispatches: string[] = [];
   const start = () =>
     startHosted(config, {
       host: '127.0.0.1',
       renderDeps: {
-        dispatch: async () => {
-          throw Error('disabled');
+        dispatch: async (name) => {
+          dispatches.push(name);
+          return 'trn-test';
         },
         terminate: async () => {},
       },
@@ -94,7 +100,7 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   await interrupted.close();
   await assert.rejects(interrupted.ready);
   app = await start();
-  const base = 'http://127.0.0.1:' + serverPort(app.server);
+  let base = 'http://127.0.0.1:' + serverPort(app.server);
   const request = (path: string, body?: unknown, headers: Record<string, string> = {}) =>
     fetch(base + path, {
       method: body ? 'POST' : 'GET',
@@ -104,7 +110,7 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   for (let n = 0; n < 100 && !app.isReady(); n++) await wait(20);
   assert.equal((await request('/setup-health')).status, 200);
   assert.equal((await request('/healthz')).status, 503);
-  assert.equal(record(await (await request('/api/auth/config')).json()).provider, 'gemini');
+  assert.equal(record(await (await request('/api/auth/config')).json()).provider, 'openai');
   const key = issueTeamKey(),
     owner = {
       name: 'Lee',
@@ -153,8 +159,9 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
     members: [{ name: 'Lee', owner: true }],
     links: [],
     local: false,
-    provider: 'gemini',
+    provider: 'openai',
     enabled: false,
+    canManageTasks: true,
   });
   assert.equal((await request(path, create)).status, 401);
   assert.equal((await request(path, create, { cookie: me.headers.cookie })).status, 403);
@@ -183,7 +190,8 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   const keys = [issueTeamKey(), issueTeamKey()];
   const responses = await Promise.all(keys.map((k) => join(link.invite, k)));
   assert.deepEqual(responses.map((r) => r.status).sort(), [200, 400]);
-  const other = await login(keys[responses.findIndex((r) => r.status === 200)]);
+  const otherKey = keys[responses.findIndex((r) => r.status === 200)];
+  const other = await login(otherKey);
   assert.notEqual(other.workspace, me.workspace);
   assert.equal(
     (await request(path, { ...rename, name: 'Unauthorized', scope: me }, other.headers)).status,
@@ -203,12 +211,68 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   const expired = await invite();
   await admin.query('UPDATE ' + schema + '.team_links SET expires_at=now()');
   assert.equal((await join(expired.invite)).status, 400);
+  const control = '/api/team/tasks',
+    enable = { enabled: true, confirmed: true },
+    disable = { enabled: false };
+  const checkState = async (headers: Record<string, string>, enabled: boolean) => {
+    const state = record(await (await request('/api/state', undefined, headers)).json());
+    assert.equal(state.executionEnabled, enabled);
+    assert.equal(state.agentConfigured, enabled);
+    assert.ok(Array.isArray(state.bots));
+    const id = record(state.bots[0]).id;
+    assert.equal(typeof id, 'string');
+    return '/api/bots/' + String(id) + '/tasks';
+  };
+  await checkState(me.headers, false);
+  const tasks = await checkState(other.headers, false);
+  const submit = () =>
+    request(
+      tasks,
+      { prompt: 'Test the team execution gate', requestId: 'team-task' },
+      other.headers,
+    );
+  assert.equal((await submit()).status, 400);
+  assert.equal((await request(control, enable, { cookie: me.headers.cookie })).status, 403);
+  assert.equal(
+    (await request(control, enable, { ...me.headers, origin: 'https://other.example' })).status,
+    403,
+  );
+  assert.equal((await request(control, { enabled: true }, me.headers)).status, 400);
+  assert.equal(
+    (await request(control, { enabled: 'true', confirmed: true }, me.headers)).status,
+    400,
+  );
+  assert.equal((await request(control, { ...enable, scope: me }, other.headers)).status, 403);
+  await checkState(other.headers, false);
+  assert.equal((await request(control, enable, me.headers)).status, 200);
+  await checkState(me.headers, true);
+  await checkState(other.headers, true);
+  assert.equal((await details(me.headers)).enabled, true);
+  assert.equal((await request(control, disable, other.headers)).status, 403);
+  assert.deepEqual(dispatches, []);
+  const accepted = await submit();
+  assert.equal(accepted.status, 202);
+  const taskId = record(await accepted.json()).id;
+  assert.equal(typeof taskId, 'string');
+  for (let n = 0; n < 100 && !dispatches.length; n++) await wait(50);
+  assert.deepEqual(dispatches, ['run-bot']);
+  assert.equal((await request(control, disable, me.headers)).status, 409);
+  await checkState(other.headers, true);
+  assert.equal(
+    (await request('/api/tasks/' + String(taskId) + '/cancel', {}, other.headers)).status,
+    200,
+  );
+  assert.equal((await request(control, disable, me.headers)).status, 200);
+  await checkState(other.headers, false);
+  assert.equal((await submit()).status, 400);
+  assert.equal((await request(control, enable, me.headers)).status, 200);
   const stale = await invite();
   await admin.query(
     'UPDATE ' + schema + '.tenant_company_memberships SET active=false WHERE user_id=$1',
     [me.id],
   );
   assert.deepEqual(await details(me.headers), { owner: false, links: [] });
+  assert.equal((await request(control, disable, me.headers)).status, 403);
   assert.equal((await join(stale.invite)).status, 400);
   assert.equal((await request(path, create, me.headers)).status, 403);
   await admin.query(
@@ -220,10 +284,27 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   await app.close();
   app = await start();
   await app.ready;
+  base = 'http://127.0.0.1:' + serverPort(app.server);
+  const again = await login(key);
+  await checkState(again.headers, true);
+  assert.equal((await request(control, disable, again.headers)).status, 200);
+  await checkState(again.headers, false);
   assert.equal(
     record(
       await (await fetch('http://127.0.0.1:' + serverPort(app.server) + '/api/auth/config')).json(),
     ).mode,
     'team-key',
   );
+  await app.close();
+  config.app.modelProvider = 'gemini';
+  config.app.model = DEFAULT_MODELS.gemini;
+  app = await start();
+  await app.ready;
+  base = 'http://127.0.0.1:' + serverPort(app.server);
+  const unqualified = await login(key);
+  await checkState(unqualified.headers, false);
+  const blocked = await request(control, enable, unqualified.headers);
+  assert.equal(blocked.status, 409);
+  assert.match(await blocked.text(), /shared tool catalog/);
+  await checkState(unqualified.headers, false);
 });

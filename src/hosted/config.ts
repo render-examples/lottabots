@@ -63,15 +63,27 @@ export function hostedConfig(env = process.env) {
     throw new Error('Hosted cookies must be secure');
   const bridgeSecret = required(env, 'BRIDGE_SECRET');
   if (bridgeSecret.length < 32) throw new Error('BRIDGE_SECRET requires at least 32 characters');
-  if (env.EXECUTION_ENABLED && !['true', 'false'].includes(env.EXECUTION_ENABLED))
-    throw new Error('EXECUTION_ENABLED must be true or false');
+  const ownerControlsTasks = env.EXECUTION_ENABLED === 'owner';
+  if (
+    env.EXECUTION_ENABLED &&
+    !ownerControlsTasks &&
+    !['true', 'false'].includes(env.EXECUTION_ENABLED)
+  )
+    throw new Error('EXECUTION_ENABLED must be true, false or owner');
+  if (ownerControlsTasks) {
+    if (env.TEAM_KEYS !== 'true' || !env.TEAM_SERVICE || env.MULTI_USER !== 'true')
+      throw Error('Owner task controls require the private team service');
+    required(env, 'RENDER_API_KEY');
+    required(env, 'RENDER_WORKSPACE_ID');
+  }
   if (
     env.DURABLE_RESULT_STORAGE_ENABLED &&
     !['true', 'false'].includes(env.DURABLE_RESULT_STORAGE_ENABLED)
   )
     throw new Error('DURABLE_RESULT_STORAGE_ENABLED must be true or false');
-  const executionEnabled = env.EXECUTION_ENABLED !== 'false';
-  const workflowSlug = executionEnabled ? required(env, 'WORKFLOW_SLUG') : env.WORKFLOW_SLUG;
+  const executionEnabled = !ownerControlsTasks && env.EXECUTION_ENABLED !== 'false';
+  const workflowSlug =
+    executionEnabled || ownerControlsTasks ? required(env, 'WORKFLOW_SLUG') : env.WORKFLOW_SLUG;
   if (env.MULTI_USER && !['true', 'false'].includes(env.MULTI_USER))
     throw new Error('MULTI_USER must be true or false');
   const multiUser = env.MULTI_USER === 'true';
@@ -130,6 +142,7 @@ export function hostedConfig(env = process.env) {
       multiUser,
       managedReadiness: true,
       executionEnabled,
+      ownerControlsTasks,
       agentPrewarmEnabled: env.AGENT_PREWARM_ENABLED === 'true',
       durableResultStorage: env.DURABLE_RESULT_STORAGE_ENABLED === 'true',
       routinesEnabled: routinesEnabled(env),

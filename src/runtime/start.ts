@@ -7,6 +7,8 @@ import { createApp } from '../server.ts';
 import { Store } from '../store.ts';
 import { artifactObjectsFromEnv } from '../storage/artifact-objects.ts';
 export async function startRuntime() {
+  if (process.env.EXECUTION_ENABLED === 'owner')
+    throw Error('Owner task controls require the hosted entrypoint');
   if (process.env.RENDER_OKTA_CLIENT_ID)
     throw new Error(
       'Render Okta requires the hosted entrypoint behind the Render authentication proxy. Use npm run start:hosted.',

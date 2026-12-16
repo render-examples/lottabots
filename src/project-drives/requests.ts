@@ -21,6 +21,9 @@ type Ticket = {
 /** Per-tenant, single-claim Workflow requests. Only the opaque ID goes into Workflow history. */
 export class DriveRequests {
   private readonly tickets = new Map<string, Ticket>();
+  get busy() {
+    return this.tickets.size > 0;
+  }
   run(
     dispatch: RuntimeDeps['dispatch'],
     sandboxId: string,

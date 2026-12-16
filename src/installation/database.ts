@@ -74,7 +74,8 @@ async function install(settings: Installation, input: Record<string, unknown>) {
     await provisionResultWriter(client, { schema, role: writer });
     await provisionRecoveryPayloadWriter(client, { schema, role: writer });
     await client.query(`CREATE TABLE team_owner (
-  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), user_id text NOT NULL REFERENCES tenant_users(id)
+  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), user_id text NOT NULL REFERENCES tenant_users(id),
+ tasks_enabled boolean NOT NULL DEFAULT false
  );
  CREATE TABLE team_links (
  id uuid PRIMARY KEY, digest text UNIQUE NOT NULL, label text NOT NULL, owner_version bigint NOT NULL,
@@ -106,6 +107,16 @@ export async function administer(settings: Installation, raw: unknown) {
   const input = record(raw);
   if (input.action === 'install') return install(settings, input);
   const { url, schema } = settings;
+  if (input.action === 'read-tasks') {
+    return maintenance(url, schema, async (client) => {
+      // Older private installations have no task setting until the owner opts in.
+      const current = await client.query<{ enabled: boolean | null }>(
+        "SELECT (to_jsonb(o)->>'tasks_enabled')::boolean AS enabled FROM team_owner o WHERE singleton FOR SHARE",
+      );
+      if (current.rowCount !== 1) throw Error('Incomplete installation');
+      return { enabled: current.rows[0].enabled === true };
+    });
+  }
   if (input.action === 'status') {
     const client = await adminConnection(url, schema);
     try {
@@ -122,8 +133,14 @@ export async function administer(settings: Installation, raw: unknown) {
   return maintenance(url, schema, async (client) => {
     // Serialize changes with owner offboarding, including company-only revocation.
     const owner = (
-      await client.query<{ user_id: string; workspace_id: string; version: number; team: string }>(`
- SELECT o.user_id,m.workspace_id,c.name AS team,m.authorization_version::integer AS version FROM team_owner o
+      await client.query<{
+        user_id: string;
+        workspace_id: string;
+        version: number;
+        team: string;
+        has_setting: boolean;
+      }>(`
+ SELECT o.user_id,m.workspace_id,c.name AS team,to_jsonb(o) ? 'tasks_enabled' AS has_setting,m.authorization_version::integer AS version FROM team_owner o
  JOIN tenant_users u ON u.id=o.user_id
  JOIN tenant_memberships m ON m.user_id=u.id
  JOIN tenant_workspaces w ON w.id=m.workspace_id AND w.owner_user_id=u.id
@@ -150,6 +167,17 @@ export async function administer(settings: Installation, raw: unknown) {
       owner.version !== scope.authorizationVersion
     )
       return { owner: false };
+    if (input.action === 'authorize-tasks') return { owner: true };
+    if (input.action === 'set-tasks') {
+      if (typeof input.enabled !== 'boolean') throw Error('Invalid task setting');
+      // Only an explicit owner action may upgrade the private installer's table.
+      if (!owner.has_setting)
+        await client.query(
+          'ALTER TABLE team_owner ADD COLUMN IF NOT EXISTS tasks_enabled boolean NOT NULL DEFAULT false',
+        );
+      await client.query('UPDATE team_owner SET tasks_enabled=$1 WHERE singleton', [input.enabled]);
+      return { owner: true, enabled: input.enabled };
+    }
     if (input.action === 'rename') {
       await client.query("UPDATE tenant_companies SET name=$1 WHERE id='team'", [
         label(input.name),

@@ -50,13 +50,6 @@ export async function createApp(
   deps: RuntimeDeps,
   store: Store | TenancyStore,
 ): Promise<RuntimeHandle | WorkspaceApp> {
-  if (config.executionEnabled === false)
-    deps = {
-      ...deps,
-      dispatch: async () => {
-        throw new Error('Bot execution is disabled until provider setup is complete');
-      },
-    };
   if (config.multiUser) {
     if (!(store instanceof TenancyStore))
       throw new Error('Private workspaces require a tenant store');
@@ -64,6 +57,16 @@ export async function createApp(
     return createTenantApp(config, deps, store, createApp);
   }
   if (!(store instanceof Store)) throw new Error('Workspace runtime requires a workspace store');
+  // Read the current setting, including for workspaces opened before activation.
+  const dispatch = deps.dispatch;
+  deps = {
+    ...deps,
+    dispatch: async (name, ...args) => {
+      if (config.executionEnabled === false)
+        throw new Error('Bot execution is disabled until provider setup is complete');
+      return dispatch(name, ...args);
+    },
+  };
   const requireMembership = async () => {
     if (!deps.assertMembership) throw new Error('Workspace membership check is unavailable');
     return deps.assertMembership();

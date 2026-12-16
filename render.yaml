@@ -98,10 +98,9 @@ projects:
                   type: workflow
                   name: render-bots-tasks
                   envVarKey: MODEL_PROVIDER
+              # Starts off. Only the installation owner can enable tasks in Team setup.
               - key: EXECUTION_ENABLED
-                value: 'false'
-              - key: AGENT_CONFIGURED
-                value: 'false'
+                value: 'owner'
               - key: AGENT_PREWARM_ENABLED
                 value: 'false'
               - key: ROUTINES_ENABLED

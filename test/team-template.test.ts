@@ -51,12 +51,34 @@ test('template enforces separate setup, private team login and disabled executio
   const vars = new Map(web.envVars.map(record).map((x) => [x.key, x.value]));
   for (const name of ['MULTI_USER', 'TEAM_KEYS', 'DURABLE_RESULT_STORAGE_ENABLED'])
     assert.equal(vars.get(name), 'true');
-  for (const name of [
-    'EXECUTION_ENABLED',
-    'AGENT_CONFIGURED',
-    'AGENT_PREWARM_ENABLED',
-    'ROUTINES_ENABLED',
+  assert.equal(vars.get('EXECUTION_ENABLED'), 'owner');
+  assert.equal(vars.has('AGENT_CONFIGURED'), false);
+  const controlled = {
+    ...env,
+    EXECUTION_ENABLED: 'owner',
+    TEAM_SERVICE: 'team:10000',
+    TEAM_SECRET: 's'.repeat(48),
+    WORKFLOW_SLUG: 'bots',
+    RENDER_WORKSPACE_ID: 'workspace',
+    RENDER_API_KEY: 'test',
+  };
+  const managed = hostedConfig(controlled).app;
+  assert.equal(managed.ownerControlsTasks, true);
+  assert.equal(managed.executionEnabled, false);
+  assert.equal(managed.agentConfigured, false);
+  for (const key of [
+    'WORKFLOW_SLUG',
+    'RENDER_API_KEY',
+    'RENDER_WORKSPACE_ID',
+    'TEAM_SERVICE',
+    'TEAM_SECRET',
   ])
+    assert.throws(() => hostedConfig({ ...controlled, [key]: '' }));
+  assert.equal(
+    hostedConfig({ ...controlled, EXECUTION_ENABLED: 'false' }).app.ownerControlsTasks,
+    false,
+  );
+  for (const name of ['AGENT_PREWARM_ENABLED', 'ROUTINES_ENABLED'])
     assert.equal(vars.get(name), 'false');
   assert.doesNotMatch(
     yaml,

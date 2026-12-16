@@ -81,7 +81,7 @@ export async function invitations(
   service: TeamClient,
   session: Authorization,
   origin: string,
-  setup: { provider?: string; enabled: boolean },
+  setup: { provider?: string; enabled: boolean; canManageTasks: boolean },
 ) {
   const scope = tenantContext(session);
   try {
@@ -102,6 +102,7 @@ export async function invitations(
         local: !hostedOrigin(origin),
         provider: isModelProvider(setup.provider) ? setup.provider : null,
         enabled: setup.enabled,
+        canManageTasks: setup.canManageTasks,
       });
     }
     if (req.method !== 'POST' || !req.headers['x-render-bots-session'])
