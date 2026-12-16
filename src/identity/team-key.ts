@@ -1,3 +1,5 @@
+import { linkDigest } from '../installation/http.ts';
+import type { TeamClient } from '../installation/client.ts';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Authorization } from '../../shared/contracts/entities.ts';
@@ -22,6 +24,7 @@ export function createTeamIdentity(
   tenancy: TenancyStore,
   options: {
     secureCookies?: boolean;
+    service?: TeamClient;
     gatewayClientSecret?: string;
     onEnd: (id: string) => Promise<void>;
   },
@@ -62,7 +65,11 @@ export function createTeamIdentity(
     },
     async handle(req: IncomingMessage, res: ServerResponse, path: string) {
       if (path === '/api/auth/config' && req.method === 'GET')
-        return json(res, 200, { mode: 'team-key', configured: true });
+        return json(res, 200, {
+          mode: 'team-key',
+          configured: true,
+          invitations: !!options.service,
+        });
       if (path === '/api/auth/logout' && req.method === 'POST') {
         remove(token(req));
         res.setHeader('Set-Cookie', cookie(''));
@@ -70,7 +77,8 @@ export function createTeamIdentity(
       }
       if (path === '/api/auth/login' || path === '/api/auth/callback')
         return json(res, 404, { error: 'SSO disabled' });
-      if (path !== '/login' || req.method !== 'POST') return false;
+      const joining = path === '/api/auth/join' && options.service;
+      if ((!joining && path !== '/login') || req.method !== 'POST') return false;
       sweep();
       const address = verifiedClientAddress(req, options.gatewayClientSecret);
       const prior = attempts.get(address);
@@ -80,6 +88,26 @@ export function createTeamIdentity(
         count: (prior?.count ?? 0) + 1,
         until: prior?.until ?? Date.now() + 60000,
       });
+      if (joining) {
+        if (sessions.has(token(req)))
+          return json(res, 409, { error: 'Sign out before accepting an invitation.' });
+        try {
+          const { invite, name, subject } = record(await data(req, 2048));
+          const result = await joining({
+            action: 'accept',
+            digest: linkDigest(invite),
+            name,
+            subject,
+          });
+          if (result.ok !== true) throw Error('Invalid invite');
+          return json(res, 200, { ok: true });
+        } catch {
+          return json(res, 400, {
+            error:
+              'Could not accept this link. It may have expired or already been used. Try signing in with your saved key or ask the owner for a new link.',
+          });
+        }
+      }
       let scope: Authorization;
       try {
         scope = await tenancy.resolveIdentity(teamIdentity(record(await data(req, 1024)).password));

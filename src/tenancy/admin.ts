@@ -30,7 +30,7 @@ const identityInput = ({ issuer, subject, displayName = 'User' }: IdentityInput)
     throw new Error('Invalid display name');
   return { issuer, subject, displayName };
 };
-async function maintenance<T>(
+export async function maintenance<T>(
   url: string,
   schema: string,
   fn: (client: Client) => Promise<T>,
@@ -49,7 +49,7 @@ async function maintenance<T>(
     await client.end();
   }
 }
-async function provision(client: Client, input: IdentityInput, { seed = true } = {}) {
+export async function provision(client: Client, input: IdentityInput, { seed = true } = {}) {
   const { issuer, subject, displayName } = identityInput(input);
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
     `identity:${issuer}:${subject}`,

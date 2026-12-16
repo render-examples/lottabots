@@ -13,6 +13,7 @@ import { publicArtifactRoutes } from '../http/artifact-shares.ts';
 import { readTriggerCapability, verifyTriggerCapability } from '../triggers/capability.ts';
 import { renderFailureRoute } from '../triggers/render-failure.ts';
 import { receiveEvent } from '../triggers/service.ts';
+import { invitations } from '../installation/http.ts';
 import { createTeamIdentity } from '../identity/team-key.ts';
 import { MultiplayerService } from '../multiplayer/service.ts';
 import { handleMultiplayer } from '../http/multiplayer.ts';
@@ -109,6 +110,7 @@ export async function createTenantApp(
         secureCookies: config.secureCookies,
         gatewayClientSecret: config.gatewayClientSecret,
         onEnd: endSession,
+        service: config.teamService,
       })
     : null;
   const identity = team || proxyIdentity || oidcIdentity!;
@@ -163,6 +165,7 @@ export async function createTenantApp(
           oidc: undefined,
           renderOkta: undefined,
           teamKeys: undefined,
+          teamService: undefined,
           password: undefined,
           tenantScope: scope,
           renderFailureWebhook: undefined,
@@ -352,6 +355,11 @@ export async function createTenantApp(
               )
           )
             return json(res, 401, { error: 'Your sign-in changed' });
+          if (path === '/api/team/invitations') {
+            if (!team || !config.teamService)
+              return json(res, 404, { error: 'Invitations disabled' });
+            return invitations(req, res, config.teamService, session, appOrigin);
+          }
           if (await slackSettingsRoute(req, res, path, slack, session, slackSignIn, appOrigin))
             return;
           if (await peoplePhotoRoute(req, res, path, session, peoplePhotos)) return;

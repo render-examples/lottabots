@@ -112,6 +112,15 @@ function transient(error: unknown): boolean {
       ].includes(code))
   );
 }
+export function privateWriterConfig(env = process.env): pg.ClientConfig {
+  const host = env.RESULT_PRIVATE_HOST,
+    password = env.WRITER_PASSWORD;
+  // Only generated, single-label Render private DNS names qualify. External URLs
+  // continue to require explicit verify-full and certificate verification.
+  if (!host || !/^dpg-[a-z0-9-]+$/.test(host) || !password || password.length < 32)
+    throw new ResultStorageError(false, 'database_url_missing');
+  return { host, port: 5432, user: 'bots_writer', database: 'render_bots', password };
+}
 export async function sendResultDatabase(
   reservation: ResultReservation,
   payload: string | undefined,
@@ -120,8 +129,8 @@ export async function sendResultDatabase(
 ): Promise<string | null> {
   const value = parseResultReservation(reservation);
   const databaseUrl = options.databaseUrl ?? process.env.RESULT_DATABASE_URL;
-  if (!databaseUrl) throw new ResultStorageError(false, 'database_url_missing');
-  const database = resultDatabaseConfig(databaseUrl);
+  const database =
+    databaseUrl === undefined ? privateWriterConfig() : resultDatabaseConfig(databaseUrl);
   if (channel === 'recovery' && value.version !== 1)
     throw new ResultStorageError(false, 'unsupported_version');
   const external = channel === 'result' && value.version === 2;

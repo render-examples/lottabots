@@ -27,6 +27,7 @@ export type RuntimeConfig = {
   hosted?: boolean;
   multiUser?: boolean;
   teamKeys?: boolean;
+  teamService?: import('./installation/client.ts').TeamClient;
   managedReadiness?: boolean;
   secureCookies?: boolean;
   executionEnabled?: boolean;

@@ -1,0 +1,168 @@
+import { randomUUID } from 'node:crypto';
+import type { Client } from 'pg';
+import { adminConnection, inSchema, migrateTenancy } from '../tenancy/schema.ts';
+import { maintenance, provision, createTenantRuntimeRole } from '../tenancy/admin.ts';
+import { provisionResultWriter } from '../results/schema.ts';
+import { provisionRecoveryPayloadWriter } from '../results/journal-schema.ts';
+import { tenantContext } from '../tenancy/capability.ts';
+import { record } from '../../shared/contracts/validation.ts';
+import { equal } from '../session.ts';
+
+export type Installation = {
+  url: string;
+  schema: string;
+  runtime: string;
+  writer: string;
+  runtimePassword: string;
+  writerPassword: string;
+  code: string;
+};
+function label(value: unknown) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 100 || /[\p{Cc}]/u.test(value))
+    throw Error('Invalid name');
+  return value.trim();
+}
+function hash(value: unknown) {
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) throw Error('Invalid digest');
+  return value;
+}
+async function member(client: Client, displayName: string, subject: string) {
+  const scope = await provision(client, {
+    issuer: 'https://team-key.invalid',
+    subject,
+    displayName,
+  });
+  await client.query(
+    "INSERT INTO tenant_company_memberships(user_id,workspace_id,company_id) VALUES ($1,$2,'team')",
+    [scope.userId, scope.workspaceId],
+  );
+  return scope;
+}
+async function fresh(client: Client, settings: Installation) {
+  const { schema, runtime, writer } = settings;
+  return !(
+    await client.query(
+      'SELECT 1 FROM pg_namespace WHERE nspname=$1 UNION ALL SELECT 1 FROM pg_roles WHERE rolname IN ($2,$3)',
+      [schema, runtime, writer],
+    )
+  ).rowCount;
+}
+// DDL is permitted only for an explicitly confirmed, completely new installation.
+// A partial initialization stays closed for administrator inspection.
+async function install(settings: Installation, input: Record<string, unknown>) {
+  if (!equal(input.code, settings.code) || settings.code.length < 32)
+    throw Error('Invalid setup code');
+  const company = label(input.company),
+    name = label(input.name),
+    subject = hash(input.subject);
+  const { url, schema, runtime, writer } = settings;
+  const client = await adminConnection(url, schema);
+  try {
+    const lock = await client.query<{ ok: boolean }>(
+      "SELECT pg_try_advisory_lock(hashtextextended(current_database()||'.team-install',0)) AS ok",
+    );
+    if (!lock.rows[0].ok || !(await fresh(client, settings)))
+      throw Error('Installation unavailable');
+    await createTenantRuntimeRole(url, {
+      runtimeRole: runtime,
+      password: settings.runtimePassword,
+    });
+    await createTenantRuntimeRole(url, { runtimeRole: writer, password: settings.writerPassword });
+    await migrateTenancy(url, { schema, runtimeRole: runtime });
+    await client.query('BEGIN');
+    await inSchema(client, schema);
+    await provisionResultWriter(client, { schema, role: writer });
+    await provisionRecoveryPayloadWriter(client, { schema, role: writer });
+    await client.query(`CREATE TABLE team_owner (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), user_id text NOT NULL REFERENCES tenant_users(id)
+ );
+ CREATE TABLE team_links (
+ id uuid PRIMARY KEY, digest text UNIQUE NOT NULL, label text NOT NULL, owner_version bigint NOT NULL,
+ expires_at timestamptz NOT NULL DEFAULT (clock_timestamp()+interval '7 days')
+ );
+ REVOKE ALL ON team_links,team_owner FROM PUBLIC;`);
+    await client.query("INSERT INTO tenant_companies(id,name) VALUES ('team',$1)", [company]);
+    const owner = await member(client, name, subject);
+    await client.query('INSERT INTO team_owner(user_id) VALUES($1)', [owner.userId]);
+    await client.query('COMMIT');
+    return { ok: true };
+  } finally {
+    await client.end();
+  }
+}
+
+export async function administer(settings: Installation, raw: unknown) {
+  const input = record(raw);
+  if (input.action === 'install') return install(settings, input);
+  const { url, schema } = settings;
+  if (input.action === 'status') {
+    const client = await adminConnection(url, schema);
+    try {
+      if (await fresh(client, settings)) return { installed: false };
+      return await maintenance(url, schema, async (c) => {
+        if ((await c.query('SELECT 1 FROM team_owner')).rowCount !== 1)
+          throw Error('Incomplete installation');
+        return { installed: true };
+      });
+    } finally {
+      await client.end();
+    }
+  }
+  return maintenance(url, schema, async (client) => {
+    // Serialize changes with owner offboarding, including company-only revocation.
+    const owner = (
+      await client.query<{ user_id: string; workspace_id: string; version: number }>(`
+ SELECT o.user_id,m.workspace_id,m.authorization_version::integer AS version FROM team_owner o
+ JOIN tenant_users u ON u.id=o.user_id
+ JOIN tenant_memberships m ON m.user_id=u.id
+ JOIN tenant_workspaces w ON w.id=m.workspace_id AND w.owner_user_id=u.id
+ JOIN tenant_company_memberships cm ON cm.user_id=u.id AND cm.workspace_id=w.id
+ JOIN tenant_companies c ON c.id=cm.company_id
+ WHERE c.id='team' AND c.active AND cm.active AND u.active AND w.active AND m.active
+ FOR UPDATE OF o FOR SHARE OF u,m,w,cm,c`)
+    ).rows[0];
+    if (input.action === 'accept') {
+      if (!owner) throw Error('No active owner');
+      const consumed = await client.query(
+        'DELETE FROM team_links WHERE digest=$1 AND owner_version=$2 AND expires_at>clock_timestamp()',
+        [hash(input.digest), owner.version],
+      );
+      if (consumed.rowCount !== 1) throw Error('Invalid invitation');
+      await member(client, label(input.name), hash(input.subject));
+      return { ok: true };
+    }
+    const scope = tenantContext(input.scope);
+    if (
+      !owner ||
+      owner.user_id !== scope.userId ||
+      owner.workspace_id !== scope.workspaceId ||
+      owner.version !== scope.authorizationVersion
+    )
+      return { owner: false };
+    if (input.action === 'list') {
+      const links = await client.query(
+        'SELECT id,label,expires_at AS "expiresAt" FROM team_links WHERE expires_at>clock_timestamp() AND owner_version=$1 ORDER BY expires_at DESC',
+        [owner.version],
+      );
+      return { owner: true, links: links.rows };
+    }
+    if (input.action === 'create') {
+      await client.query(
+        'DELETE FROM team_links WHERE expires_at<=clock_timestamp() OR owner_version<>$1',
+        [owner.version],
+      );
+      const id = randomUUID();
+      const created = await client.query(
+        'INSERT INTO team_links(id,digest,label,owner_version) SELECT $1,$2,$3,$4 WHERE (SELECT count(*) FROM team_links)<100',
+        [id, hash(input.digest), label(input.label), owner.version],
+      );
+      if (!created.rowCount) throw Error('Link limit reached');
+      return { owner: true, id };
+    }
+    if (input.action === 'revoke' && typeof input.id === 'string') {
+      await client.query('DELETE FROM team_links WHERE id=$1', [input.id]);
+      return { owner: true };
+    }
+    throw Error('Unknown action');
+  });
+}

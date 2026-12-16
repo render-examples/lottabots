@@ -49,7 +49,7 @@ test('template enforces separate setup, private team login and disabled executio
   assert.ok(web.disk);
   assert.ok(Array.isArray(web.envVars));
   const vars = new Map(web.envVars.map(record).map((x) => [x.key, x.value]));
-  for (const name of ['BOTS_SETUP', 'MULTI_USER', 'TEAM_KEYS', 'DURABLE_RESULT_STORAGE_ENABLED'])
+  for (const name of ['MULTI_USER', 'TEAM_KEYS', 'DURABLE_RESULT_STORAGE_ENABLED'])
     assert.equal(vars.get(name), 'true');
   for (const name of [
     'EXECUTION_ENABLED',
@@ -60,9 +60,19 @@ test('template enforces separate setup, private team login and disabled executio
     assert.equal(vars.get(name), 'false');
   assert.doesNotMatch(
     yaml,
-    /tea-[a-z0-9]{20}|onrender\.com|APP_PASSWORD|fromDatabase|TENANCY_ADMIN|RENDER_OKTA/,
+    /tea-[a-z0-9]{20}|onrender\.com|APP_PASSWORD|ANTHROPIC_API_KEY|RENDER_OKTA/,
   );
-  for (const service of services.map(record)) assert.equal(service.autoDeployTrigger, 'off');
+  for (const service of services.map(record)) {
+    assert.equal(service.autoDeployTrigger, 'off');
+    const config = JSON.stringify(service.envVars);
+    if (service.type !== 'pserv')
+      assert.doesNotMatch(config, /SETUP_CODE|TENANCY_ADMIN|connectionString/);
+    if (service.type === 'web') assert.doesNotMatch(config, /WRITER_PASSWORD/);
+    if (service.type === 'workflow') assert.doesNotMatch(config, /TEAM_SECRET|RUNTIME_PASSWORD/);
+  }
+  assert.ok(vars.has('TEAM_SERVICE'));
+  assert.ok(vars.has('MODEL_PROVIDER'));
+  assert.match(yaml, /key: MODEL_PROVIDER\s+sync: false/);
   const team = hostedConfig(env).app;
   assert.ok('teamKeys' in team && team.teamKeys);
   for (const patch of [

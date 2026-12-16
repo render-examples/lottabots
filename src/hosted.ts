@@ -1,3 +1,4 @@
+import { firstRun } from './installation/http.ts';
 import { listen, serverPort, launchFrontend, frontendReady } from './hosted/process.ts';
 export { listen, launchFrontend, frontendReady } from './hosted/process.ts';
 import type { TenancyStore } from './tenancy/store.ts';
@@ -86,11 +87,12 @@ export async function startHosted(config: HostedConfig, options: HostedOptions) 
     closePromise: Promise<void> | undefined,
     monitor: NodeJS.Timeout | undefined,
     dependencyFailure: Error | undefined;
+  let setup: ReturnType<typeof firstRun> | undefined;
   const healthy = () =>
     ready &&
     !closing &&
     !dependencyFailure &&
-    !!app?.isReady() &&
+    (!!setup || !!app?.isReady()) &&
     !store?.failure &&
     !store?.closed;
   const fatal = (error: Error) => {
@@ -102,7 +104,8 @@ export async function startHosted(config: HostedConfig, options: HostedOptions) 
   const gatewayClientSecret = randomBytes(32).toString('hex');
   const gateway = createGateway({
     ready: healthy,
-    runtimePort: () => serverPort(app!.server),
+    runtimePort: () => serverPort(setup ?? app!.server),
+    installing: () => !!setup,
     frontendPort: () => frontend!.port,
     clientSecret: gatewayClientSecret,
     trustedProxyHops: config.trustedProxyHops,
@@ -110,6 +113,38 @@ export async function startHosted(config: HostedConfig, options: HostedOptions) 
   await listen(gateway, config.app.port, host);
   gateway.on('error', fatal);
   const boot = (async () => {
+    const service = config.app.teamService;
+    if (service) {
+      const status = await service({ action: 'status' });
+      if (status.installed !== true) {
+        if (status.installed !== false || config.app.executionEnabled || !config.app.multiUser)
+          throw Error('Fresh setup requires disabled execution');
+        const installed = Promise.withResolvers<void>();
+        setup = firstRun(
+          service,
+          config.app.appUrl,
+          config.app.modelProvider,
+          gatewayClientSecret,
+          installed.resolve,
+        );
+        const apiPort = await listen(setup, 0);
+        frontend = startFrontend(config, apiPort, fatal);
+        await frontendReady(frontend.port, abort.signal);
+        abort.signal.throwIfAborted();
+        ready = true;
+        const stop = () => installed.resolve();
+        abort.signal.addEventListener('abort', stop, { once: true });
+        await installed.promise;
+        abort.signal.removeEventListener('abort', stop);
+        ready = false;
+        setup.closeAllConnections();
+        setup.close();
+        setup = undefined;
+        abort.signal.throwIfAborted();
+        await frontend.close();
+        frontend = undefined;
+      }
+    }
     store = await acquireStore(openStore, { signal: abort.signal, waitMs: config.lockWaitMs });
     abort.signal.throwIfAborted();
     app = await createApplication({ ...config.app, gatewayClientSecret }, renderDeps, store);
@@ -141,6 +176,8 @@ export async function startHosted(config: HostedConfig, options: HostedOptions) 
       abort.abort();
       clearInterval(monitor);
       closePromise = (async () => {
+        setup?.close();
+        setup?.closeAllConnections();
         gateway.closeAllConnections();
         const stopped = new Promise<void>((resolve) => gateway.close(() => resolve()));
         await boot.catch(() => {});

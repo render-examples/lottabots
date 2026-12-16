@@ -1,4 +1,4 @@
-# Private team installation. See README for the explicit database setup and activation steps.
+# Choose a model provider at creation. Add its credentials on the Workflow before enabling tasks.
 previews:
   generation: off
 projects:
@@ -6,6 +6,32 @@ projects:
     environments:
       - name: production
         services:
+          - type: pserv
+            name: render-bots-team
+            runtime: node
+            region: oregon
+            plan: starter
+            numInstances: 1
+            autoDeployTrigger: off
+            buildCommand: npm ci --include=dev
+            startCommand: node src/installation/private.ts
+            envVars:
+              - key: NODE_VERSION
+                value: '24'
+              - key: PORT
+                value: '10000'
+              - key: TENANCY_ADMIN_DATABASE_URL
+                fromDatabase:
+                  name: render-bots-db
+                  property: connectionString
+              - key: SETUP_CODE
+                generateValue: true
+              - key: TEAM_SECRET
+                generateValue: true
+              - key: RUNTIME_PASSWORD
+                generateValue: true
+              - key: WRITER_PASSWORD
+                generateValue: true
           - type: web
             name: render-bots-app
             runtime: node
@@ -31,8 +57,25 @@ projects:
                 value: 'true'
               - key: DATABASE_SCHEMA
                 value: bots_private
-              - key: BOTS_SETUP
-                value: 'true'
+              - key: TEAM_SERVICE
+                fromService:
+                  type: pserv
+                  name: render-bots-team
+                  property: hostport
+              - key: TEAM_SECRET
+                fromService:
+                  type: pserv
+                  name: render-bots-team
+                  envVarKey: TEAM_SECRET
+              - key: RUNTIME_PASSWORD
+                fromService:
+                  type: pserv
+                  name: render-bots-team
+                  envVarKey: RUNTIME_PASSWORD
+              - key: TEAM_DATABASE_HOST
+                fromDatabase:
+                  name: render-bots-db
+                  property: host
               - key: RENDER_API_KEY
                 sync: false
               - key: RENDER_WORKSPACE_ID
@@ -91,12 +134,18 @@ projects:
                 sync: false
               - key: BRIDGE_SECRET
                 generateValue: true
+              # openai, anthropic, gemini or openrouter. See the provider table in README.
               - key: MODEL_PROVIDER
-                value: anthropic
-              - key: MODEL_AUTH_MODE
-                value: api-key
-              - key: ANTHROPIC_API_KEY
                 sync: false
+              - key: WRITER_PASSWORD
+                fromService:
+                  type: pserv
+                  name: render-bots-team
+                  envVarKey: WRITER_PASSWORD
+              - key: RESULT_PRIVATE_HOST
+                fromDatabase:
+                  name: render-bots-db
+                  property: host
         databases:
           - name: render-bots-db
             region: oregon

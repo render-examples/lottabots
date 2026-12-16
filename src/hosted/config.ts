@@ -1,3 +1,4 @@
+import { teamClient } from '../installation/client.ts';
 import { slackConfig } from '../slack/config.ts';
 import { deploymentModel } from '../providers/configuration.ts';
 import { routinesEnabled } from '../routines/config.ts';
@@ -40,7 +41,15 @@ function origin(value: string | URL, name: string) {
 export function hostedConfig(env = process.env) {
   const databaseSchema = env.DATABASE_SCHEMA || 'public';
   if (!/^[a-z][a-z0-9_]{0,62}$/.test(databaseSchema)) throw new Error('Invalid DATABASE_SCHEMA');
-  const databaseUrl = required(env, 'DATABASE_URL');
+  const host = env.TEAM_DATABASE_HOST;
+  if (host && !/^dpg-[a-z0-9-]+$/.test(host)) throw Error('Invalid internal database host');
+  const databaseUrl = host
+    ? 'postgresql://bots_runtime:' +
+      encodeURIComponent(required(env, 'RUNTIME_PASSWORD')) +
+      '@' +
+      host +
+      ':5432/render_bots'
+    : required(env, 'DATABASE_URL');
   if (!/^postgres(?:ql)?:\/\//.test(databaseUrl))
     throw new Error('DATABASE_URL must use PostgreSQL');
   const appUrl = origin(
@@ -111,6 +120,10 @@ export function hostedConfig(env = process.env) {
     lockWaitMs:
       integer(env.HOSTED_LOCK_WAIT_SECONDS, 60, 1, 300, 'HOSTED_LOCK_WAIT_SECONDS') * 1000,
     app: {
+      teamService:
+        env.TEAM_SERVICE && env.TEAM_KEYS === 'true'
+          ? teamClient(env.TEAM_SERVICE, required(env, 'TEAM_SECRET'))
+          : undefined,
       modelProvider: deploymentModel(env).provider,
       model: deploymentModel(env).model,
       hosted: true,

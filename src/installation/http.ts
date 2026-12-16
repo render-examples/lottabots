@@ -1,0 +1,112 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { Authorization } from '../tenancy/capability.ts';
+import { tenantContext } from '../tenancy/capability.ts';
+import { verifiedClientAddress } from '../identity/client-address.ts';
+import { record } from '../../shared/contracts/validation.ts';
+import { data, json } from '../http/primitives.ts';
+import type { TeamClient } from './client.ts';
+
+export function linkDigest(value: unknown) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{43}$/.test(value))
+    throw Error('Invalid invitation');
+  return createHash('sha256').update(value).digest('hex');
+}
+export function firstRun(
+  service: TeamClient,
+  origin: string,
+  provider: string,
+  gatewaySecret: string,
+  installed: () => void,
+) {
+  const attempts = new Map<string, number>();
+  let reset = 0,
+    done = false;
+  return createServer((req, res) => {
+    void (async () => {
+      res.setHeader('Cache-Control', 'no-store');
+      if (req.method === 'GET' && req.url === '/api/auth/session') {
+        json(res, 401, {});
+        return;
+      }
+      if (req.method === 'GET' && req.url === '/api/auth/config') {
+        json(res, 200, { mode: 'setup', provider });
+        return;
+      }
+      if (done || req.method !== 'POST' || req.url !== '/api/setup') {
+        json(res, 404, {});
+        return;
+      }
+      if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') {
+        json(res, 403, {});
+        return;
+      }
+      if (Date.now() >= reset) {
+        reset = Date.now() + 60000;
+        attempts.clear();
+      }
+      const address = verifiedClientAddress(req, gatewaySecret),
+        count = attempts.get(address) || 0;
+      if (count >= 5 || attempts.size >= 1024) {
+        json(res, 429, { error: 'Try again in a minute.' });
+        return;
+      }
+      attempts.set(address, count + 1);
+      try {
+        const { code, name, company, subject } = record(await data(req, 2048));
+        const result = await service({ action: 'install', code, name, company, subject });
+        if (result.ok !== true) throw Error('Setup failed');
+        done = true;
+        res.once('close', installed);
+        json(res, 200, { ok: true });
+      } catch {
+        json(res, 400, {
+          error:
+            'Setup could not be confirmed. Check the setup code and names. If setup was interrupted, check the database before trying again.',
+        });
+      }
+    })().catch(() => res.destroy());
+  });
+}
+
+export async function invitations(
+  req: IncomingMessage,
+  res: ServerResponse,
+  service: TeamClient,
+  session: Authorization,
+  origin: string,
+) {
+  const scope = tenantContext(session);
+  try {
+    if (req.method === 'GET') {
+      const result = await service({ action: 'list', scope });
+      return json(res, 200, {
+        owner: result.owner === true,
+        links: result.owner === true ? result.links : [],
+      });
+    }
+    if (req.method !== 'POST' || !req.headers['x-render-bots-session'])
+      return json(res, 403, { error: 'Current session required' });
+    const input = record(await data(req, 1024));
+    if (input.action === 'create') {
+      const token = randomBytes(32).toString('base64url');
+      const result = await service({
+        action: 'create',
+        scope,
+        label: input.label,
+        digest: linkDigest(token),
+      });
+      if (result.owner === true)
+        return json(res, 201, { id: result.id, url: origin + '/#invite=' + token });
+    }
+    if (input.action === 'revoke') {
+      const result = await service({ action: 'revoke', scope, id: input.id });
+      if (result.owner === true) return json(res, 200, { ok: true });
+    }
+    return json(res, 403, { error: 'Only the installation owner can manage invitations.' });
+  } catch {
+    return json(res, 400, {
+      error: 'Unable to update invitations. Check the team service and pending links.',
+    });
+  }
+}

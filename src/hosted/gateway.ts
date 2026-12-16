@@ -37,6 +37,7 @@ const unavailable = (res: ServerResponse) => {
 /** Stream once, including binary frames and long polls; never retry a mutation. */
 export function createGateway({
   ready,
+  installing = () => false,
   runtimePort,
   frontendPort,
   frontendWebSocket = false,
@@ -44,6 +45,7 @@ export function createGateway({
   trustedProxyHops = 0,
 }: {
   ready: () => boolean;
+  installing?: () => boolean;
   runtimePort: () => number;
   frontendPort: () => number;
   frontendWebSocket?: boolean;
@@ -52,7 +54,21 @@ export function createGateway({
 }) {
   const upgraded = new Set<import('node:stream').Duplex>();
   const server = createServer((req, res) => {
-    if (req.url?.split('?')[0] === '/healthz') {
+    const check = req.url?.split('?')[0];
+    if (check === '/setup-health') {
+      res.writeHead(ready() ? 200 : 503, {
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+      });
+      res.end(JSON.stringify({ ok: ready(), setup: installing() }));
+      return;
+    }
+    if (check === '/healthz') {
+      if (installing()) {
+        res.writeHead(503);
+        res.end();
+        return;
+      }
       res.writeHead(ready() ? 200 : 503, {
         'content-type': 'application/json',
         'cache-control': 'no-store',
