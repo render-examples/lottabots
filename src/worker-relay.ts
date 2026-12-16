@@ -1,4 +1,5 @@
 import { record } from '../shared/contracts/validation.ts';
+import { callbackOrigin } from './tenancy/workflow-callback.ts';
 import { workspacePrefix, workspaceSecret } from './tenancy/capability.ts';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { logCallbackFailure } from './worker-relay-diagnostics.ts';
@@ -33,7 +34,7 @@ export async function relay<T = Record<string, unknown>>(
   scope?: unknown,
   { env = process.env, request = fetch } = {},
 ): Promise<T> {
-  const url = `${(env.RELAY_URL || env.PUBLIC_URL || '').replace(/\/$/, '')}${scope ? workspacePrefix(scope) : ''}/internal/${sessionId}${op ? (op.startsWith('?') ? op : `/${op}`) : ''}`;
+  const url = `${callbackOrigin(env, scope, sessionId)}${scope ? workspacePrefix(scope) : ''}/internal/${sessionId}${op ? (op.startsWith('?') ? op : `/${op}`) : ''}`;
   const init: RequestInit = {
     redirect: 'error',
     method: value === undefined ? 'GET' : 'POST',

@@ -13,6 +13,7 @@ import { publicArtifactRoutes } from '../http/artifact-shares.ts';
 import { readTriggerCapability, verifyTriggerCapability } from '../triggers/capability.ts';
 import { renderFailureRoute } from '../triggers/render-failure.ts';
 import { receiveEvent } from '../triggers/service.ts';
+import { workflowScope } from './workflow-callback.ts';
 import { invitations } from '../installation/http.ts';
 import { createTeamIdentity } from '../identity/team-key.ts';
 import { MultiplayerService } from '../multiplayer/service.ts';
@@ -190,7 +191,11 @@ export async function createTenantApp(
           assertMembership,
           dispatch: async (name: string, ...args: unknown[]) => {
             await assertMembership();
-            return deps.dispatch(name, ...args, scope);
+            const context =
+              config.hosted && config.teamService
+                ? workflowScope(scope, config.bridgeSecret, appOrigin, name, args[0])
+                : scope;
+            return deps.dispatch(name, ...args, context);
           },
         },
         tenancy.scopedStore(id),
