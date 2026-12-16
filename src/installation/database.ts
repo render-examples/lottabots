@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
-import { adminConnection, inSchema, migrateTenancy } from '../tenancy/schema.ts';
+import { adminConnection, inSchema, identifier, migrateTenancy } from '../tenancy/schema.ts';
 import { maintenance, provision, createTenantRuntimeRole } from '../tenancy/admin.ts';
 import { provisionResultWriter } from '../results/schema.ts';
 import { provisionRecoveryPayloadWriter } from '../results/journal-schema.ts';
@@ -80,7 +80,18 @@ async function install(settings: Installation, input: Record<string, unknown>) {
  id uuid PRIMARY KEY, digest text UNIQUE NOT NULL, label text NOT NULL, owner_version bigint NOT NULL,
  expires_at timestamptz NOT NULL DEFAULT (clock_timestamp()+interval '7 days')
  );
- REVOKE ALL ON team_links,team_owner FROM PUBLIC;`);
+ REVOKE ALL ON team_links,team_owner FROM PUBLIC;
+ CREATE FUNCTION clear_owner_links() RETURNS trigger LANGUAGE plpgsql
+ SET search_path = pg_catalog, pg_temp AS $$
+ BEGIN
+  IF EXISTS(SELECT 1 FROM ${identifier(schema)}.team_owner WHERE user_id=OLD.user_id) THEN
+   DELETE FROM ${identifier(schema)}.team_links;
+  END IF;
+  RETURN NULL;
+ END $$;
+ REVOKE ALL ON FUNCTION clear_owner_links() FROM PUBLIC;
+ CREATE TRIGGER clear_owner_links AFTER UPDATE OF active,company_id OR DELETE ON tenant_company_memberships
+ FOR EACH ROW EXECUTE FUNCTION clear_owner_links();`);
     await client.query("INSERT INTO tenant_companies(id,name) VALUES ('team',$1)", [company]);
     const owner = await member(client, name, subject);
     await client.query('INSERT INTO team_owner(user_id) VALUES($1)', [owner.userId]);

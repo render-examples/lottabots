@@ -57,6 +57,10 @@ export function firstRun(
         const result = await service({ action: 'install', code, name, company, subject });
         if (result.ok !== true) throw Error('Setup failed');
         done = true;
+        if (res.destroyed) {
+          installed();
+          return;
+        }
         res.once('close', installed);
         json(res, 200, { ok: true });
       } catch {

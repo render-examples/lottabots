@@ -89,6 +89,10 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
       },
       startFrontend: () => ({ port, close: async () => {} }),
     });
+  // The status request can resolve after a termination signal.
+  const interrupted = await start();
+  await interrupted.close();
+  await assert.rejects(interrupted.ready);
   app = await start();
   const base = 'http://127.0.0.1:' + serverPort(app.server);
   const request = (path: string, body?: unknown, headers: Record<string, string> = {}) =>
@@ -180,6 +184,11 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   );
   assert.equal((await join(stale.invite)).status, 400);
   assert.equal((await request(path, create, me.headers)).status, 403);
+  await admin.query(
+    'UPDATE ' + schema + '.tenant_company_memberships SET active=true WHERE user_id=$1',
+    [me.id],
+  );
+  assert.equal((await join(stale.invite)).status, 400);
   assert.equal((await admin.query('SELECT 1 FROM ' + schema + '.tenant_users')).rowCount, 2);
   await app.close();
   app = await start();

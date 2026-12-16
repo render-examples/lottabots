@@ -1,6 +1,6 @@
 import {ApiError} from './api.ts'
 
-export type SessionIdentity={user:{id:string;label:string};workspaceId:string;authorizationVersion:number}
+export type SessionIdentity={teamInvitations?:boolean;user:{id:string;label:string};workspaceId:string;authorizationVersion:number}
 export function parseSession(value:unknown):SessionIdentity{
  const s=value as SessionIdentity
  if(!s||typeof s.user?.id!=='string'||!s.user.id||typeof s.user.label!=='string'||typeof s.workspaceId!=='string'||!s.workspaceId||!Number.isSafeInteger(s.authorizationVersion)||s.authorizationVersion<0)throw new Error('Invalid sign-in response')

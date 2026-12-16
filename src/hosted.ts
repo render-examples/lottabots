@@ -116,6 +116,7 @@ export async function startHosted(config: HostedConfig, options: HostedOptions) 
     const service = config.app.teamService;
     if (service) {
       const status = await service({ action: 'status' });
+      abort.signal.throwIfAborted();
       if (status.installed !== true) {
         if (status.installed !== false || config.app.executionEnabled || !config.app.multiUser)
           throw Error('Fresh setup requires disabled execution');
@@ -128,6 +129,7 @@ export async function startHosted(config: HostedConfig, options: HostedOptions) 
           installed.resolve,
         );
         const apiPort = await listen(setup, 0);
+        abort.signal.throwIfAborted();
         frontend = startFrontend(config, apiPort, fatal);
         await frontendReady(frontend.port, abort.signal);
         abort.signal.throwIfAborted();
@@ -176,11 +178,11 @@ export async function startHosted(config: HostedConfig, options: HostedOptions) 
       abort.abort();
       clearInterval(monitor);
       closePromise = (async () => {
-        setup?.close();
-        setup?.closeAllConnections();
         gateway.closeAllConnections();
         const stopped = new Promise<void>((resolve) => gateway.close(() => resolve()));
         await boot.catch(() => {});
+        setup?.close();
+        setup?.closeAllConnections();
         try {
           await app?.close();
         } finally {

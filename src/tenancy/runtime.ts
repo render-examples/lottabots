@@ -346,7 +346,10 @@ export async function createTenantApp(
           const session = await validSession(req);
           if (!session) return json(res, 401, { error: 'Sign in to Render Bots' });
           if (path === '/api/auth/session' && req.method === 'GET')
-            return json(res, 200, await tenancy.sessionProfile(session));
+            return json(res, 200, {
+              ...(await tenancy.sessionProfile(session)),
+              ...(team && config.teamService ? { teamInvitations: true } : {}),
+            });
           if (
             req.headers['x-render-bots-session'] !== undefined &&
             req.headers['x-render-bots-session'] !==

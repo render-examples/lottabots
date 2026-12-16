@@ -1,43 +1,106 @@
-import {useState} from 'react'
-import {useQuery} from '@tanstack/react-query'
-import {usePrivateApi} from './private-session'
-import {CopyValue} from './team-setup'
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { usePrivateApi, usePrivateSession } from './private-session';
+import { CopyValue } from './team-setup';
 
-type Link={id:string;label:string;expiresAt:string}
-const path='/api/team/invitations'
-export function useInvitations(){
- const request=usePrivateApi()
- return useQuery({queryKey:['team-invitations'],queryFn:()=>request<{owner:boolean;links:Link[]}>(path),retry:false})
+type Link = { id: string; label: string; expiresAt: string };
+const path = '/api/team/invitations';
+export function useInvitations() {
+  const request = usePrivateApi(),
+    enabled = usePrivateSession().scope.identity.teamInvitations === true;
+  return useQuery({
+    enabled,
+    queryKey: ['team-invitations'],
+    queryFn: () => request<{ owner: boolean; links: Link[] }>(path),
+    retry: false,
+  });
 }
-export function TeamInvitations(){
- const request=usePrivateApi(),list=useInvitations()
- const [label,setLabel]=useState(''),[issued,setIssued]=useState<{url:string;id:string}>()
- const [busy,setBusy]=useState(false),[error,setError]=useState('')
- async function update(id?:string){
-  if(busy)return
-  setError('');setBusy(true)
-  try{
-   if(id){
-    await request(path,{action:'revoke',id})
-    if(id===issued?.id)setIssued(undefined)
-   }else{
-    setIssued(await request<{url:string;id:string}>(path,{action:'create',label:label.trim()}))
-    setLabel('')
-   }
-   await list.refetch()
-  }catch(e){setError(e instanceof Error?e.message:'Unable to update links.')}
-  finally{setBusy(false)}
- }
- return <div className="team-links">
- <p>Anyone with a link can create one team account. Send it privately. Unused links expire after seven days.</p>
- <form onSubmit={e=>{e.preventDefault();void update()}}>
- <label className="field">Invitation label<input placeholder="Teammate’s name" maxLength={100} value={label} onChange={e=>setLabel(e.target.value)} required/></label>
- <button className="button primary" disabled={busy||!label.trim()}>Create link</button>
- </form>
- {issued&&list.data?.links.some(x=>x.id===issued.id)&&<div><p>Copy this link now. It won’t be shown again.</p><CopyValue value={issued.url} label="Invitation link" key={issued.id}/></div>}
- {(error||list.error)&&<p className="error" role="alert">{error||list.error?.message}</p>}
- <h4>Pending invitations</h4>
- {list.data?.links.length===0&&<p>No pending invitations.</p>}
- {list.data?.links.map(link=><div className="team-link" key={link.id}><div>{link.label}<small>Expires {new Date(link.expiresAt).toLocaleString()}</small></div><button className="button" type="button" disabled={busy} onClick={()=>void update(link.id)}>Revoke</button></div>)}
- </div>
+export function TeamInvitations() {
+  const request = usePrivateApi(),
+    list = useInvitations();
+  const [label, setLabel] = useState(''),
+    [issued, setIssued] = useState<{ url: string; id: string }>();
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('');
+  async function update(id?: string) {
+    if (busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      if (id) {
+        await request(path, { action: 'revoke', id });
+        if (id === issued?.id) setIssued(undefined);
+      } else {
+        setIssued(
+          await request<{ url: string; id: string }>(path, {
+            action: 'create',
+            label: label.trim(),
+          }),
+        );
+        setLabel('');
+      }
+      await list.refetch();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to update links.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="team-links">
+      <p>
+        Anyone with a link can create one team account. Send it privately. Unused links expire after
+        seven days.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void update();
+        }}
+      >
+        <label className="field">
+          Invitation label
+          <input
+            placeholder="Teammate’s name"
+            maxLength={100}
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            required
+          />
+        </label>
+        <button className="button primary" disabled={busy || !label.trim()}>
+          Create link
+        </button>
+      </form>
+      {issued && list.data?.links.some((x) => x.id === issued.id) && (
+        <div>
+          <p>Copy this link now. It won’t be shown again.</p>
+          <CopyValue value={issued.url} label="Invitation link" key={issued.id} />
+        </div>
+      )}
+      {(error || list.error) && (
+        <p className="error" role="alert">
+          {error || list.error?.message}
+        </p>
+      )}
+      <h4>Pending invitations</h4>
+      {list.data?.links.length === 0 && <p>No pending invitations.</p>}
+      {list.data?.links.map((link) => (
+        <div className="team-link" key={link.id}>
+          <div>
+            {link.label}
+            <small>Expires {new Date(link.expiresAt).toLocaleString()}</small>
+          </div>
+          <button
+            className="button"
+            type="button"
+            disabled={busy}
+            onClick={() => void update(link.id)}
+          >
+            Revoke
+          </button>
+        </div>
+      ))}
+    </div>
+  );
 }
