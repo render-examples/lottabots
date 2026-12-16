@@ -1,6 +1,6 @@
 # Manual installation
 
-Use this path only for administrator-provisioned accounts. Start with the [provider and service requirements](README.md). In a private copy of the Blueprint, remove the entire `render-bots-team` service. Remove `TEAM_DATABASE_HOST`, `TEAM_SERVICE`, `TEAM_SECRET` and `RUNTIME_PASSWORD` from the web service, and `RESULT_PRIVATE_HOST` and `WRITER_PASSWORD` from the Workflow. Add `BOTS_SETUP` with value `'true'` to the web service. Keep execution disabled. Deploy the Blueprint and note the web service's HTTPS origin. Manual setup serves a read-only landing page.
+Use this path only for administrator-provisioned accounts. Start with the [provider and service requirements](docs/install.md). In a private copy of the Blueprint, remove the entire `render-bots-team` service. Remove `TEAM_DATABASE_HOST`, `TEAM_SERVICE`, `TEAM_SECRET` and `RUNTIME_PASSWORD` from the web service, and `RESULT_PRIVATE_HOST` and `WRITER_PASSWORD` from the Workflow. Add `BOTS_SETUP` with value `'true'` to the web service. Keep execution disabled. Deploy the Blueprint and note the web service's HTTPS origin. Manual setup serves a read-only landing page.
 
 ## Initialize the database
 
@@ -57,4 +57,4 @@ node scripts/tenancy.ts assign-company --schema bots_private --user-id "$USER_ID
 
 Membership is explicit. Matching email domains do not create accounts. Changing the sign-in mode does not link existing accounts. Provider-specific onboarding, including Google Workspace automatic enrollment, is outside this pilot.
 
-After checking sign-in, follow the [provider and activation instructions](README.md#4-connect-your-model-provider).
+After checking sign-in, follow the [provider and activation instructions](docs/install.md#4-connect-your-model-provider).

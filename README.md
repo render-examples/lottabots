@@ -1,101 +1,101 @@
-# Render Bots
+<h1 align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/render-bots.png">
+    <img src="docs/media/render-bots.svg" alt="Render Bots. A private AI workspace for your team" width="100%">
+  </picture>
+</h1>
 
-Run a private Bot Hub for each teammate on Render. Members can share bots while keeping their own chats, files and sandboxes separate. Choose **OpenAI, Anthropic, Gemini or OpenRouter** for model access.
+<p align="center">
+  <strong><a href="docs/install.md">Deploy on Render</a></strong> &nbsp; · &nbsp;
+  <a href="#take-a-tour">Take a tour</a> &nbsp; · &nbsp;
+  <a href="#choose-a-model-provider">Model providers</a> &nbsp; · &nbsp;
+  <a href="MANUAL.md">OIDC setup</a>
+</p>
 
-For a new installation, use the Render Dashboard and the browser wizard. No terminal, shared login server or Google OAuth app is required. Each team runs its own services. Tasks stay disabled until you configure the Workflow and enable execution.
+Give each teammate a private space to build and run AI agents. Each bot has its own instructions, files and [Render Sandbox](https://render.com/docs/sandboxes). Share a bot with coworkers while keeping your personal conversations private.
 
-## What runs in your account
+![A teammate asks Personal to draft release notes, then asks for a shorter version that leads with the bug fix.](docs/media/workspace.png)
 
-| Component | Purpose | When it costs money |
+## Take a tour
+
+Say you write the release notes every Friday. Start with **Personal** to find the right wording. Once you know what works, turn those instructions into a bot that the rest of the team can use.
+
+<details>
+<summary><strong>1. Build a release editor</strong> · Start with a template and give it a brief</summary>
+
+Choose **New bot → Public Comms**, name your bot **Release editor** and try these instructions.
+
+> Turn engineering notes into a short update for customers. Lead with the change they’ll notice first. Keep exact product names and flag any claim that needs confirmation.
+>
+> Always show me a draft before publishing.
+
+![The new bot form with the Release editor name and instructions filled in.](docs/media/build.png)
+
+</details>
+
+<details>
+<summary><strong>2. Choose its tools</strong> · Give it access to files</summary>
+
+Open **Configure model and tools → Tools &amp; access**. If the editor needs to read a changelog, enable **Work with files**. Leave browser access and shell commands off unless the task needs them. Use **Permissions** to control which actions need approval.
+
+![File access is enabled. Document tools, browsing, computer use and commands are unchecked.](docs/media/tools.png)
+
+</details>
+
+<details>
+<summary><strong>3. Bring in a teammate</strong> · Invite a coworker and share the bot</summary>
+
+The installation owner creates a link in **Settings → Team invitations**. Send it privately. Anyone with the link can use it once within seven days. The recipient chooses a display name and saves their own sign-in key.
+
+![Team invitations showing a pending invitation and the option to revoke it.](docs/media/invite.png)
+
+Inviting someone gives them a separate Hub. To share the editor, open **Bot settings → Access &amp; collaboration**. The bot owner can see shared conversations with that bot. Personal chats stay private.
+
+</details>
+
+<details>
+<summary><strong>4. Pick up the conversation on your phone</strong> · Use the same Hub in a mobile browser</summary>
+
+<p align="center"><img src="docs/media/phone.png" width="310" alt="The same release-note conversation on a phone, with the shorter draft and a follow-up message field."></p>
+
+</details>
+
+The screenshots use fictional accounts and a sample conversation. For a full-screen walkthrough, open [docs/tour.html](docs/tour.html) in a browser from your local copy. It works offline.
+
+## Deploy on Render
+
+1. **[Create a private copy](https://github.com/render-examples/render-bots/generate)** and connect its [Blueprint](render.yaml) in the Render Dashboard. Have your workspace ID, separate Render API keys for the web service and Workflow, and a provider choice ready.
+2. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment, open the web app and follow the wizard. Save your personal sign-in key in a password manager.
+3. **Connect your provider.** Add credentials and the callback URL to the Workflow, release it and verify the configuration before enabling tasks. You can invite teammates while execution is off.
+
+**[Follow the installation guide →](docs/install.md)**
+
+> [!IMPORTANT]
+> The web service, private team service, deployment disk and Postgres database incur charges while provisioned. Workflow runs, sandboxes and model calls add usage costs. [Review the resources and costs](docs/install.md#what-runs-in-your-account) before deploying.
+
+## Choose a model provider
+
+Set `MODEL_PROVIDER` when you create the Blueprint. The Workflow holds model credentials. Each Hub can choose a default model, and individual bots can override it.
+
+| Provider | Blueprint value | What you need |
 | --- | --- | --- |
-| Node 24 web service, 1 CPU and 2 GB RAM | Serves the UI, checks membership and coordinates tasks | While provisioned |
-| Starter private service | Verifies the setup code, provisions the database and manages invitations | While provisioned |
-| 1 GB deployment disk | Keeps web deployments sequential | While allocated |
-| Postgres 18, 0.5 CPU, 1 GB RAM and 15 GB storage | Stores accounts, files, chat and durable task results | While provisioned |
-| Render Workflow | Runs the agent and communicates with the model | During runs |
-| Render Sandboxes | Give each bot an isolated computer | According to sandbox usage |
-| OpenAI, Anthropic, Gemini or OpenRouter | Your chosen models | According to your provider usage |
+| OpenAI | `openai` | Workload identity |
+| Anthropic | `anthropic` | API key or workload identity |
+| Gemini | `gemini` | API key and a qualified model |
+| OpenRouter | `openrouter` | API key, a qualified model and an explicit upstream route |
 
-Review [Render pricing](https://render.com/pricing) and your model account limits before deployment. Disabling execution does not stop charges for provisioned resources. There is no organization-wide spending cap in this build. The template targets one workspace in Oregon.
+Gemini and OpenRouter require a [shared tool catalog with current test evidence](docs/install.md#shared-tools-for-gemini-and-openrouter). See [provider configuration](docs/install.md#4-connect-your-model-provider) for the exact variables.
 
-## 1. Deploy a private copy
+## How it runs
 
-Create a private copy of this repository. In the Render Dashboard, create a Blueprint from your copy's [render.yaml](render.yaml). Use a new database for each installation. Keep credentials out of Git.
+| Component | Responsibility |
+| --- | --- |
+| Web app | Serves the Hub, checks membership and coordinates tasks. |
+| Private team service | Initializes a fresh database and manages invitations. Only this service gets the database administrator URL. |
+| Postgres | Stores accounts, conversations, files and task results. |
+| Workflow | Calls the model and coordinates the agent’s work in its sandbox. |
+| Sandbox | Gives each bot an isolated computer for tasks, commands and desktop tools. |
 
-| Service | Input at creation | Purpose |
-| --- | --- | --- |
-| Web | `RENDER_API_KEY` | Read and start Workflow runs, inspect sandboxes and perform cleanup |
-| Workflow | `RENDER_WORKSPACE_ID` | Workspace that owns the installation and its sandboxes |
-| Workflow | `RENDER_API_KEY` | Separate workspace-scoped key for sandbox lifecycle, group and credential inspection, file transfers and execution |
-| Workflow | `MODEL_PROVIDER` | Enter `openai`, `anthropic`, `gemini` or `openrouter`. Check the requirements below before choosing. |
+The default setup uses personal keys. Teammates need neither a Render account nor a Google OAuth app. If your organization already uses an identity provider, choose [administrator-provisioned OIDC](MANUAL.md) before creating accounts.
 
-The Blueprint generates separate service credentials. Only the private service receives the database administrator URL. The web service uses the restricted runtime login. The Workflow uses a separate writer login over [Render's private network](https://render.com/docs/private-network). Leave external database access disabled. Keep the private service running for startup checks and invitations.
-
-## 2. Create the owner account
-
-1. Open **render-bots-team → Environment** in the Dashboard. Copy the generated `SETUP_CODE`. Treat it as an administrator credential.
-2. Visit the HTTPS URL for **render-bots-app**. Enter the code, team name and your name.
-3. Save your personal sign-in key in a password manager. Select **Create team** to initialize Postgres, install schema 20, create the limited database roles and register your account as the owner.
-4. Copy the displayed `RELAY_URL` for the Workflow and select **Open Bot Hub**. You can invite people before enabling tasks.
-
-Loading the site does not initialize anything. The setup code only works on a fresh installation. If setup is interrupted, try signing in with the saved key. Have an administrator inspect any partially created roles and schema before further action. Never reset an existing database to reopen setup.
-
-The Blueprint checks `/setup-health` during both stages. The response includes `setup: true` while the wizard is available. The runtime reports success at `/healthz` only after it has acquired the coordinator lock, reconciled state and started the frontend.
-
-## 3. Invite teammates
-
-In **Settings → Team invitations**, give the link a label and select **Create link**. Copy it immediately and send it privately. The label helps you identify a pending link. Anyone who receives it can redeem it once within seven days. The owner can revoke unused links from the same screen.
-
-Each recipient opens their link, enters their name, saves a new personal key and selects **Accept invitation**. Opening a link alone does not consume it. A signed-in recipient can use another browser profile. The database stores digests of keys and pending links. Your teammates don't need Render Dashboard access or your provider credentials.
-
-## 4. Connect your model provider
-
-On **render-bots-tasks**, set `RELAY_URL` to the web service's actual HTTPS origin with no path or trailing slash. Add credentials for the selected provider on the Workflow. The wizard never asks for provider keys.
-
-| `MODEL_PROVIDER` | Workflow credentials | Model override | Requirements |
-| --- | --- | --- | --- |
-| `openai` | `OPENAI_IDENTITY_PROVIDER_ID`, `OPENAI_SERVICE_ACCOUNT_ID`, `OPENAI_IDENTITY_TOKEN_FILE` | `OPENAI_MODEL` | Workload identity only. Configure trust and a platform-managed token file. |
-| `anthropic` | `ANTHROPIC_API_KEY` and `MODEL_AUTH_MODE=api-key`, or workload identity | `ANTHROPIC_MODEL` | For workload identity use the federation settings below. |
-| `gemini` | `GEMINI_API_KEY` | `GEMINI_MODEL` | Requires a qualified model in the shared tool catalog. |
-| `openrouter` | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` | Requires a qualified model and upstream route. Use an explicit `publisher/model` ID. |
-
-For Anthropic workload identity, set `MODEL_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_IDENTITY_TOKEN_FILE`. Keep federation settings separate from API-key mode. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
-
-The web service inherits the default provider from the Workflow. If overriding a [default model ID](shared/contracts/model-settings.ts), set the same model ID on both services. Check availability with your provider. Members can choose from eligible models in **Settings → AI defaults**.
-
-### Shared tools for Gemini and OpenRouter
-
-These providers require `MODEL_TOOL_PROFILE=shared-v1` and a current `MODEL_CATALOG_FILE` on the web service. Supply `BRAVE_SEARCH_API_KEY` on the web service for shared search. The catalog applies to all models in shared mode. The repository does not ship live qualification evidence.
-
-Build the catalog with `npm run models:catalog -- manifest.json catalog.json` using [reviewed evidence](src/providers/qualification.ts) for the exact provider, model, intensity and upstream route. Include live results for model tools, media replay, search, computer and coding, plus integration results for recovery and isolation. Refresh evidence within 30 days. A provider key alone cannot enable an unqualified model.
-
-## 5. Enable tasks
-
-Release the Workflow explicitly. Confirm that tasks register and that the Workflow can inspect sandbox group credentials. The optional `verify-model-tools` diagnostic makes a billable model request. Inspect the result before enabling work.
-
-In the web service section of your copy's Blueprint, set `AGENT_CONFIGURED` and `EXECUTION_ENABLED` to `'true'`. Sync and deploy. Keep one coordinator, the deployment disk and the separate bridge secret. Prewarming and routines start disabled. Start with one small task. Check the reply and persisted command output, record the sandbox ID, stop the sandbox and verify termination in Render. Reconcile ambiguous creates, dispatches and commands before another attempt.
-
-The default uses Postgres file storage. Encrypted bot secrets, persistent OAuth credentials, project drives and optional connectors require additional configuration or provider access. The Blueprint does not provision OpenBao. Never supply model credentials or Render administration keys to a bot.
-
-## Optional OIDC or manual installation
-
-The browser wizard and invitation links use personal keys. OIDC is a separate, administrator-provisioned mode. For OIDC or an existing manually provisioned team, use the [manual installation guide](MANUAL.md) before deploying. Changing sign-in modes does not link existing accounts.
-
-## Operations
-
-To offboard a member, revoke collaboration first and then access to their personal workspace. Use a trusted maintenance shell with `TENANCY_ADMIN_DATABASE_URL` set. Use the member’s `user.id` and `workspaceId` from their signed-in `/api/auth/session` response or the corresponding rows in `tenant_users` and `tenant_workspaces`. For external maintenance, restrict the database allowlist to the operator IP, use `sslmode=verify-full` and remove access when finished.
-
-```sh
-node scripts/tenancy.ts revoke-company --schema bots_private --user-id "$USER_ID" --workspace-id "$WORKSPACE_ID"
-node scripts/tenancy.ts revoke --schema bots_private --user-id "$USER_ID" --workspace-id "$WORKSPACE_ID"
-```
-
-Check active work and reconcile any remaining sandbox IDs. Sessions are held in memory and disappear on restart. A lost key requires operator intervention. Creating another account does not restore the old workspace.
-
-Back up Postgres before upgrades. Drain active work, stop the coordinator before explicit tenant migrations and release compatible web and Workflow revisions separately. Preserve deployment ordering, the coordinator lock and the bridge secret. Restore into an isolated environment with execution disabled. Do not start a previous binary against an incompatible schema.
-
-## Development and release
-
-Run `npm run check` with Node 24 and PostgreSQL 15+ tools available. By default the tests use an isolated loopback database under `.data` on port 55439. Stop it with `npm run db:stop`. Validate the infrastructure with `render blueprints validate render.yaml`.
-
-Local tests do not establish hosted readiness, real identity provider compatibility or billable sandbox cleanup. Verify those in a separate workspace before public release. Keep this repository private pending release, brand and license review. Third-party notices remain alongside the corresponding assets.
+[Operations and backups](docs/install.md#operations) · [Development and testing](docs/install.md#development-and-release)
