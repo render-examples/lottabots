@@ -32,6 +32,7 @@ export type RuntimeConfig = {
   secureCookies?: boolean;
   executionEnabled?: boolean;
   ownerControlsTasks?: boolean;
+  workflowSetup?: ReturnType<typeof import('./installation/workflow-setup.ts').createWorkflowSetup>;
   agentPrewarmEnabled?: boolean;
   routinesEnabled?: boolean;
   durableResultStorage?: boolean;

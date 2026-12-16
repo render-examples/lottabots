@@ -1,3 +1,4 @@
+import { workflow, environment } from './workflow-fixture.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -63,6 +64,19 @@ test('template enforces separate setup, private team login and disabled executio
     RENDER_API_KEY: 'test',
   };
   const managed = hostedConfig(controlled).app;
+  assert.equal(managed.workflowSetup, undefined);
+  assert.ok(hostedConfig({ ...controlled, ...environment }).app.workflowSetup);
+  assert.equal(
+    hostedConfig({ ...controlled, ...environment, EXECUTION_ENABLED: 'false' }).app.workflowSetup,
+    undefined,
+  );
+  const target = services.map(record).find((x) => x.type === 'workflow');
+  assert.ok(target);
+  assert.equal(target.name, workflow.name);
+  assert.equal(target.buildCommand, workflow.buildConfig.buildCommand);
+  assert.equal(target.startCommand, workflow.runCommand);
+  assert.equal(target.runtime, workflow.buildConfig.runtime);
+  assert.equal(target.autoDeployTrigger, workflow.autoDeployTrigger);
   assert.equal(managed.ownerControlsTasks, true);
   assert.equal(managed.executionEnabled, false);
   assert.equal(managed.agentConfigured, false);

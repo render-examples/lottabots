@@ -1,3 +1,4 @@
+import { createWorkflowSetup } from '../installation/workflow-setup.ts';
 import { teamClient } from '../installation/client.ts';
 import { slackConfig } from '../slack/config.ts';
 import { deploymentModel } from '../providers/configuration.ts';
@@ -143,6 +144,9 @@ export function hostedConfig(env = process.env) {
       managedReadiness: true,
       executionEnabled,
       ownerControlsTasks,
+      workflowSetup: ownerControlsTasks
+        ? createWorkflowSetup(env, deploymentModel(env).provider)
+        : undefined,
       agentPrewarmEnabled: env.AGENT_PREWARM_ENABLED === 'true',
       durableResultStorage: env.DURABLE_RESULT_STORAGE_ENABLED === 'true',
       routinesEnabled: routinesEnabled(env),

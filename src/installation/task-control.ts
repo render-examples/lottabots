@@ -6,7 +6,7 @@ import { record } from '../../shared/contracts/validation.ts';
 import type { TeamClient } from './client.ts';
 import { normalizeModelSelection } from '../../shared/contracts/model-settings.ts';
 import { loadModelCatalog, qualifiedSelection } from '../providers/catalog.ts';
-import type { WorkspaceApp } from '../runtime-types.ts';
+import type { RuntimeConfig, WorkspaceApp } from '../runtime-types.ts';
 
 async function readEnabled(service: TeamClient) {
   const result = await service({ action: 'read-tasks' });
@@ -40,6 +40,7 @@ export async function teamTaskControl(
   service: TeamClient,
   workspaces: () => Iterable<WorkspaceApp>,
   deployment: { provider?: string; model?: string },
+  setup?: RuntimeConfig['workflowSetup'],
 ) {
   const catalog = loadModelCatalog();
   let enabled = await readEnabled(service);
@@ -50,6 +51,40 @@ export async function teamTaskControl(
     },
     get canDispatch() {
       return enabled && !changing;
+    },
+    async workflow(
+      req: IncomingMessage,
+      res: ServerResponse,
+      session: Authorization,
+      isReady: () => boolean,
+    ) {
+      res.setHeader('Cache-Control', 'no-store');
+      const scope = tenantContext(session);
+      const authorize = async () =>
+        (await service({ action: 'authorize-tasks', scope })).owner === true && isReady();
+      if (!req.headers['x-render-bots-session'] || !(await authorize()))
+        return json(res, 403, { error: 'Only the installation owner can manage the Workflow.' });
+      if (req.method === 'GET') {
+        try {
+          return json(res, 200, setup ? await setup.status() : null);
+        } catch {
+          return json(res, 502, {
+            error: 'Could not check the Workflow. Check its status in Render.',
+          });
+        }
+      }
+      if (req.method !== 'POST' || !setup)
+        return json(res, 403, { error: 'Workflow setup is unavailable.' });
+      const input = record(await data(req, 16384).catch(() => null));
+      if (enabled || changing)
+        return json(res, 409, { error: 'Turn off bot tasks and wait for pending changes first.' });
+      changing = true;
+      try {
+        const result = await setup.release(input, authorize);
+        return json(res, result.code, result.body);
+      } finally {
+        changing = false;
+      }
     },
     async update(req: IncomingMessage, res: ServerResponse, session: Authorization) {
       if (req.method !== 'POST' || !req.headers['x-render-bots-session'])
@@ -65,6 +100,10 @@ export async function teamTaskControl(
       if (changing)
         return json(res, 409, { error: 'Another change is in progress. Refresh the team.' });
       if (enabled === next) return json(res, 200, { enabled });
+      if (next && setup && !setup.canEnable)
+        return json(res, 409, {
+          error: 'Wait for a successful Workflow release before enabling bot tasks.',
+        });
       if (next) {
         try {
           qualifiedSelection(normalizeModelSelection(deployment), catalog);

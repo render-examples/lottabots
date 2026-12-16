@@ -86,10 +86,15 @@ export async function createTenantApp(
     config.teamService &&
     config.teamKeys &&
     hostedOrigin(appOrigin)
-      ? await teamTaskControl(config.teamService, () => apps.values(), {
-          provider: config.modelProvider,
-          model: config.model,
-        })
+      ? await teamTaskControl(
+          config.teamService,
+          () => apps.values(),
+          {
+            provider: config.modelProvider,
+            model: config.model,
+          },
+          config.workflowSetup,
+        )
       : undefined;
   const execution = () => control?.enabled ?? config.executionEnabled;
   const configured = () => control?.enabled ?? config.agentConfigured;
@@ -188,6 +193,7 @@ export async function createTenantApp(
           renderOkta: undefined,
           teamKeys: undefined,
           teamService: undefined,
+          workflowSetup: undefined,
           password: undefined,
           tenantScope: scope,
           renderFailureWebhook: undefined,
@@ -384,11 +390,13 @@ export async function createTenantApp(
               )
           )
             return json(res, 401, { error: 'Your sign-in changed' });
-          if (path === '/api/team/tasks') {
+          if (path === '/api/team/tasks' || path === '/api/team/workflow') {
             if (!control)
               return json(res, 403, {
                 error: 'Task controls are unavailable on this installation.',
               });
+            if (path === '/api/team/workflow')
+              return await control.workflow(req, res, session, isReady);
             return await control.update(req, res, session);
           }
           if (path === '/api/team/invitations') {

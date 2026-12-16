@@ -1,0 +1,196 @@
+import { randomUUID } from 'node:crypto';
+import { isRecord, record } from '../../shared/contracts/validation.ts';
+import { workflowFields, type WorkflowSetupState } from '../../shared/contracts/workflow-setup.ts';
+import type { ModelProvider } from '../../shared/contracts/model-settings.ts';
+
+function variables(provider: ModelProvider, input: Record<string, unknown>) {
+  const { mode, fields } = input;
+  if (
+    input.provider !== provider ||
+    input.confirmed !== true ||
+    Object.keys(input).some(
+      (k) => !['mode', 'provider', 'fields', 'confirmed', 'revision'].includes(k),
+    ) ||
+    !isRecord(fields) ||
+    (mode !== 'api-key' && mode !== 'workload-identity' && mode !== 'existing')
+  )
+    return;
+  const schema = mode === 'existing' ? {} : workflowFields[provider][mode];
+  if (!schema || Object.keys(schema).length !== Object.keys(fields).length) return;
+  const updates: [string, string][] = [];
+  for (const key of Object.keys(schema)) {
+    const value = fields[key];
+    if (typeof value !== 'string' || !/^[!-~]{1,2048}$/.test(value)) return;
+    updates.push([key, value]);
+  }
+  if (provider === 'anthropic' && mode !== 'existing') updates.push(['MODEL_AUTH_MODE', mode]);
+  return updates;
+}
+
+type Version = {
+  id: string;
+  workflowId: string;
+  status: 'building' | 'registering' | 'ready' | 'failed';
+};
+function version(value: unknown, workflowId: string): Version {
+  const { id, workflowId: target, status } = record(value);
+  if (target !== workflowId || typeof id !== 'string' || !/^wfv-[a-z0-9]+$/.test(id)) throw Error();
+  switch (status) {
+    case 'created':
+    case 'building':
+      return { id, workflowId, status: 'building' };
+    case 'registering':
+    case 'ready':
+      return { id, workflowId, status };
+    case 'build_failed':
+    case 'registration_failed':
+      return { id, workflowId, status: 'failed' };
+    default:
+      throw Error();
+  }
+}
+
+export function createWorkflowSetup(
+  env: NodeJS.ProcessEnv,
+  provider: ModelProvider,
+  request: typeof fetch = fetch,
+) {
+  const {
+    RENDER_GIT_COMMIT: commit,
+    RENDER_GIT_REPO_SLUG: repo,
+    RENDER_API_KEY: key,
+    RENDER_WORKSPACE_ID: ownerId,
+    WORKFLOW_SLUG: slug,
+  } = env;
+  if (
+    !commit ||
+    !/^[a-f0-9]{40}$/.test(commit) ||
+    !repo ||
+    !/^[\w.-]+\/[\w.-]+$/.test(repo) ||
+    !key ||
+    !ownerId ||
+    !slug
+  )
+    return;
+  const repoURL = 'https://github.com/' + repo.toLowerCase();
+  const name = 'render-bots-tasks';
+  const query = new URLSearchParams({ ownerId, name, limit: '100' });
+  async function api(path: string, method = 'GET', body?: unknown) {
+    return request('https://api.render.com/v1/' + path, {
+      method,
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+  async function read(response: Response, expected = 200): Promise<unknown> {
+    if (response.status !== expected) {
+      await response.body?.cancel();
+      throw Error();
+    }
+    return response.json();
+  }
+  async function target() {
+    const list = await read(await api('workflows?' + query.toString()));
+    if (!Array.isArray(list)) throw Error();
+    const matches = list
+      .map((item: unknown) => record(record(item).workflow))
+      .filter((w) => w.ownerId === ownerId && w.name === name && w.slug === slug);
+    const workflow = matches[0];
+    const build = record(workflow?.buildConfig);
+    if (
+      matches.length !== 1 ||
+      !workflow ||
+      typeof workflow.id !== 'string' ||
+      !/^wfl-[a-z0-9]+$/.test(workflow.id) ||
+      workflow.autoDeployTrigger !== 'off' ||
+      workflow.runCommand !== 'node src/workflows.ts' ||
+      build.runtime !== 'node' ||
+      (build.rootDir ?? '') !== '' ||
+      build.buildCommand !==
+        'npm ci --include=dev && npm run check:agent-contracts && npm run build:agent' ||
+      typeof build.repo !== 'string' ||
+      build.repo.replace(/\.git$/i, '').toLowerCase() !== repoURL
+    )
+      throw Error();
+    return workflow.id;
+  }
+
+  // This process owns the installation lock. Keep only release metadata between requests.
+  let current: Version | undefined;
+  let state: WorkflowSetupState = { commit, revision: randomUUID(), status: 'idle' };
+  const pending = () => ['saving', 'building', 'registering'].includes(state.status);
+  return {
+    get canEnable() {
+      return state.status === 'idle' || state.status === 'ready';
+    },
+    async status() {
+      const previous = current;
+      if (previous && state.status !== 'saving' && pending()) {
+        const next = version(
+          await read(await api('workflowversions/' + previous.id)),
+          previous.workflowId,
+        );
+        if (next.id !== previous.id) throw Error();
+        if (current === previous) {
+          current = next;
+          state = { ...state, status: next.status };
+        }
+      }
+      return state;
+    },
+    async release(input: Record<string, unknown>, authorize: () => Promise<boolean>) {
+      const updates = variables(provider, input);
+      if (!updates)
+        return {
+          code: 400,
+          body: { error: 'Check the provider and complete all credential fields.' },
+        };
+      if (pending() || input.revision !== state.revision)
+        return {
+          code: 409,
+          body: { error: 'Workflow setup changed. Check its status before continuing.' },
+        };
+      const previous = state;
+      state = { ...state, revision: randomUUID(), status: 'saving' };
+      let phase: 'lookup' | 'saving' | 'release' = 'lookup';
+      try {
+        const workflowId = await target();
+        const path = 'services/' + workflowId + '/env-vars/';
+        const configured = record(await read(await api(path + 'MODEL_PROVIDER')));
+        if (configured.value !== provider) throw Error();
+        if (provider === 'anthropic' && input.mode === 'api-key') {
+          const federation = await api(path + 'ANTHROPIC_FEDERATION_RULE_ID');
+          await federation.body?.cancel();
+          if (federation.status !== 404) throw Error();
+        }
+        for (const [name, value] of updates) {
+          if (!(await authorize())) throw Error();
+          phase = 'saving';
+          const response = await api(path + name, 'PUT', { value });
+          // Render can return the submitted value, even on an error.
+          await response.body?.cancel();
+          if (response.status !== 200) throw Error();
+        }
+        if (!(await authorize())) throw Error();
+        phase = 'release';
+        current = version(
+          await read(await api('workflowversions', 'POST', { workflowId, commit }), 201),
+          workflowId,
+        );
+        state = { ...state, status: current.status };
+        return { code: 200, body: state };
+      } catch {
+        state = { ...state, status: phase === 'lookup' ? previous.status : 'uncertain' };
+        const error =
+          phase === 'lookup'
+            ? 'Could not verify the template Workflow. Check the workspace, repository, provider, authentication mode and Render key permissions.'
+            : phase === 'saving'
+              ? 'Some settings may have changed. No release was requested. Check the Workflow environment before continuing.'
+              : 'Release unconfirmed. Check the Render Dashboard before starting another release.';
+        return { code: 502, body: { error } };
+      }
+    },
+  };
+}

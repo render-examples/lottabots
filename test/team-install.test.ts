@@ -1,3 +1,4 @@
+import { fixture } from './workflow-fixture.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -81,6 +82,8 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
     WORKFLOW_SLUG: 'bots',
     MODEL_PROVIDER: 'openai',
   });
+  const { setup, render } = fixture();
+  config.app.workflowSetup = setup;
   config.app.port = 0;
   const dispatches: string[] = [];
   const start = () =>
@@ -244,7 +247,33 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   );
   assert.equal((await request(control, { ...enable, scope: me }, other.headers)).status, 403);
   await checkState(other.headers, false);
+  const wf = '/api/team/workflow';
+  assert.equal((await request(wf, undefined, other.headers)).status, 403);
+  const release = {
+    confirmed: true,
+    provider: 'openai',
+    mode: 'existing',
+    fields: {},
+    revision: record(await (await request(wf, undefined, me.headers)).json()).revision,
+  };
+  assert.equal((await request(wf, release, { cookie: me.headers.cookie })).status, 403);
+  assert.equal((await request(wf, release, other.headers)).status, 403);
+  assert.equal(
+    (await request(wf, release, { ...me.headers, origin: 'https://other.example' })).status,
+    403,
+  );
+  assert.equal(render.reads.length, 0);
+  assert.equal((await request(wf, release, me.headers)).status, 200);
+  assert.equal((await request(control, enable, me.headers)).status, 409);
+  render.status = 'ready';
+  assert.equal(record(await (await request(wf, undefined, me.headers)).json()).status, 'ready');
   assert.equal((await request(control, enable, me.headers)).status, 200);
+  assert.equal(
+    (await request(wf, { ...release, revision: (await setup.status()).revision }, me.headers))
+      .status,
+    409,
+  );
+  assert.equal(render.releases.length, 1);
   await checkState(me.headers, true);
   await checkState(other.headers, true);
   assert.equal((await details(me.headers)).enabled, true);
