@@ -36,5 +36,15 @@ export async function tick(this: Context): Promise<void> {
       this.atomic(() => (this.closing ? Promise.resolve() : work())),
     );
   if (!this.closing) await this.routines.tick();
-  await Promise.all((await this.store.bots()).map((bot: { id: string }) => this.pump(bot.id)));
+  if (this.closing || this.config.executionEnabled === false) return;
+  // Events and routines above may have just queued work. Keep bot order for
+  // the workspace capacity limit. The pump rechecks every execution fence.
+  const ready = await this.store.query<{ id: string }>(
+    `SELECT b.id FROM bots b
+     WHERE b.json->>'deletedAt' IS NULL AND b.json->>'deletingAt' IS NULL
+       AND b.json->>'paused' IS DISTINCT FROM 'true'
+       AND EXISTS (SELECT 1 FROM tasks t WHERE t.bot_id=b.id AND t.json->>'status'='queued')
+     ORDER BY b.seq`,
+  );
+  await Promise.all(ready.map((bot) => this.pump(bot.id)));
 }

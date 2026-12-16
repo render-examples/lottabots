@@ -33,6 +33,7 @@ export async function startRuntime() {
       'Configure OIDC or APP_PASSWORD (16+ chars), and BRIDGE_SECRET (32+ chars) in .env',
     );
   const config: RuntimeConfig = {
+    managedReadiness: true,
     routinesEnabled: routinesEnabled(),
     renderFailureWebhook: renderFailureConfig(process.env),
     slack: slackConfig(process.env),
@@ -76,6 +77,7 @@ export async function startRuntime() {
   );
   // Reconcile only persisted sandbox IDs owned by this project before accepting new work.
   await app.lab.reconcile();
+  app.activate();
   app.server.listen(
     Number(process.env.API_PORT) || config.port,
     process.env.HOST || '127.0.0.1',

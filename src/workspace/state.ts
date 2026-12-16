@@ -17,8 +17,7 @@ export async function workspaceState(context: WorkspaceReader): Promise<Workspac
   await reconcileWorkspaceOnboarding(context.store, context.config.tenantScope);
   const bots = [];
   const defaultModel = (await context.store.modelSettings()).effective;
-  for (const bot of await context.store.bots({ includeDeleting: true })) {
-    if (bot.multiplayerExecution) continue;
+  for (const { bot, chats, events, skills } of await context.store.workspaceHistory()) {
     const publicBot = { ...bot };
     delete publicBot.onboarding;
     if (bot.deletingAt) {
@@ -89,10 +88,10 @@ export async function workspaceState(context: WorkspaceReader): Promise<Workspac
             ...(blockedTaskId ? { blockedByCommand: blockedTaskId } : {}),
           }
         : null,
-      skills: await context.store.skills(bot.id),
-      chats: await webhookMessages(context.store, bot.id, await context.store.chats(bot.id)),
+      skills,
+      chats: await webhookMessages(context.store, bot.id, chats),
       tasks,
-      events: await context.store.events(bot.id),
+      events,
     });
   }
   return {

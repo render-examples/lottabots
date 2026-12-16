@@ -1,3 +1,9 @@
+import { startWorkspaceJobs } from './runtime/workspace-jobs.ts';
+import {
+  acceptsOperatorRequest,
+  matchesOperatorSession,
+  privateResponseHeaders,
+} from './http/request-policy.ts';
 import { onboardingRoutes } from './http/onboarding.ts';
 import { configuredVault } from './vault/cipher.ts';
 import { ArtifactSharing, readSharedArtifact } from './artifact-sharing/sharing.ts';
@@ -166,14 +172,17 @@ export async function createApp(
       return desktopRelay;
     },
   };
+  const origins = () =>
+    config.hosted
+      ? [appOrigin]
+      : [
+          appOrigin,
+          config.publicUrl,
+          `http://127.0.0.1:${config.port}`,
+          `http://localhost:${config.port}`,
+        ];
   const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<unknown> => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader(
-      'Content-Security-Policy',
-      "default-src 'self'; img-src 'self' blob: https:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-    );
+    privateResponseHeaders(res);
     let path = '';
     try {
       path = new URL(req.url || '/', 'http://localhost').pathname;
@@ -186,21 +195,8 @@ export async function createApp(
         )
       )
         return;
-      if ((path.startsWith('/api/') || path === '/login') && req.method !== 'GET') {
-        const allowed = config.hosted
-          ? [appOrigin]
-          : [
-              config.publicUrl,
-              appOrigin,
-              `http://127.0.0.1:${config.port}`,
-              `http://localhost:${config.port}`,
-            ];
-        if (
-          !allowed.includes(req.headers.origin || '') ||
-          req.headers['content-type'] !== 'application/json'
-        )
-          return json(res, 403, { error: 'Same-origin JSON request required' });
-      }
+      if (!acceptsOperatorRequest(req, path, origins()))
+        return json(res, 403, { error: 'Same-origin JSON request required' });
       if (path === '/api/auth/logout' && req.method === 'POST') {
         const leaving = await operator(req);
         if (leaving) await endSession(leaving.id);
@@ -216,18 +212,7 @@ export async function createApp(
             ))
         )
           return json(res, 401, { error: 'Sign in to Render Bots' });
-        if (
-          !path.startsWith('/api/auth/') &&
-          req.headers['x-render-bots-session'] !== undefined &&
-          req.headers['x-render-bots-session'] !==
-            encodeURIComponent(
-              JSON.stringify([
-                operatorSession.userId || 'local',
-                operatorSession.workspaceId || 'local',
-                operatorSession.authorizationVersion || 0,
-              ]),
-            )
-        )
+        if (!path.startsWith('/api/auth/') && !matchesOperatorSession(req.headers, operatorSession))
           return json(res, 401, { error: 'Your sign-in changed' });
         const principal = config.tenantScope
           ? { ...config.tenantScope, authorize: requireMembership }
@@ -323,60 +308,9 @@ export async function createApp(
     authenticate: operator,
     assertMembership: deps.assertMembership,
     isReady: () => isReady() && config.executionEnabled !== false,
-    origins: config.hosted
-      ? [appOrigin]
-      : [
-          appOrigin,
-          config.publicUrl,
-          `http://127.0.0.1:${config.port}`,
-          `http://localhost:${config.port}`,
-        ],
+    origins: origins(),
   });
-  let ticking = false,
-    schedulerTick: Promise<unknown> = Promise.resolve(),
-    notificationTicking = false,
-    notificationTick: Promise<unknown> = Promise.resolve(),
-    reminderTicking = false,
-    reminderTick: Promise<unknown> = Promise.resolve();
-  const timer = setInterval(() => {
-    // Reminder delivery is database-only and must not wait for desktop cleanup or dispatch.
-    if (isReady() && !reminderTicking) {
-      reminderTicking = true;
-      reminderTick = lab.reminders
-        .tick()
-        .catch((error: unknown) =>
-          console.error(
-            'Reminder scheduler:',
-            error instanceof Error ? error.message : String(error),
-          ),
-        )
-        .finally(() => {
-          reminderTicking = false;
-        });
-    }
-    if (isReady() && !ticking) {
-      ticking = true;
-      schedulerTick = lab
-        .tick()
-        .catch((error: unknown) =>
-          console.error('Scheduler:', error instanceof Error ? error.message : String(error)),
-        )
-        .finally(() => {
-          ticking = false;
-        });
-    }
-    if (isReady() && !notificationTicking) {
-      notificationTicking = true;
-      notificationTick = notifications
-        .tick()
-        .catch(() => console.error('Notification delivery tick failed'))
-        .finally(() => {
-          notificationTicking = false;
-        });
-    }
-    auth.sweep();
-  }, 1000);
-  timer.unref();
+  const stopJobs = startWorkspaceJobs(isReady, lab, notifications, () => auth.sweep());
   return {
     server,
     lab,
@@ -393,7 +327,7 @@ export async function createApp(
       if (closePromise) return closePromise;
       accepting = false;
       lab.closing = true;
-      clearInterval(timer);
+      const pendingJobs = stopJobs();
       notifications.close();
       progressStreams?.close();
       closePromise = (async () => {
@@ -417,9 +351,7 @@ export async function createApp(
             Promise.resolve().then(() => desktopRelay!.close()),
             Promise.resolve().then(() => auth.close()),
             Promise.resolve().then(() => connections.close()),
-            reminderTick,
-            notificationTick,
-            schedulerTick,
+            pendingJobs,
           ]);
           await settle([lab.close()]);
         } finally {
@@ -440,7 +372,7 @@ export async function createApp(
 if (process.argv[1] === fileURLToPath(import.meta.url))
   void import('./runtime/start.ts')
     .then(({ startRuntime }) => startRuntime())
-    .catch((error: unknown) => {
-      console.error(error);
+    .catch(() => {
+      console.error('Bot runtime failed to start. Check configuration and database availability.');
       process.exit(1);
     });

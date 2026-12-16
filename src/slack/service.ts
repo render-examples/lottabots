@@ -452,6 +452,12 @@ export class SlackService {
         if (!this.accepting()) return;
         try {
           const store = this.repository.store(scope);
+          const [work] = await store.query<{ pending: boolean }>(
+            `SELECT EXISTS (SELECT 1 FROM slack_inbox WHERE status='pending')
+                OR EXISTS (SELECT 1 FROM slack_conversations)
+                OR EXISTS (SELECT 1 FROM slack_outbox WHERE status='pending') AS pending`,
+          );
+          if (!work.pending) continue;
           for (const row of await store.query<SlackInbox>(
             "SELECT * FROM slack_inbox WHERE status='pending' ORDER BY created_at,id LIMIT 10",
           )) {

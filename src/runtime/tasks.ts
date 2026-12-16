@@ -30,6 +30,7 @@ type TaskStore = Pick<
   | 'artifact'
   | 'bots'
   | 'createTask'
+  | 'dispatchTasks'
   | 'event'
   | 'finishTask'
   | 'requestedTask'
@@ -173,12 +174,17 @@ export class TaskRuntime {
     try {
       await this.dependencies.assertMembership();
       const task = await this.atomic(async () => {
-        if (this.closing || (await this.store.bot(botId)).paused) return;
-        if (this.config.tenantScope && (await this.store.tasks()).filter(liveTask).length >= 3)
-          return;
+        if (this.closing) return;
+        const bot = await this.store.bot(botId);
+        if (bot.paused) return;
         // A delivered old action must drain before new work can claim control.
         if (this.workspaces.busy(botId)) return;
-        const bot = await this.store.bot(botId);
+        const tasks = await this.store.dispatchTasks(botId);
+        const live = tasks.filter(liveTask);
+        if (this.config.tenantScope && live.length >= 3) return;
+        if (live.some((task) => task.botId === botId)) return;
+        const [queued] = queuedTasks(tasks);
+        if (!queued) return;
         {
           const sourceBotId = bot.multiplayerExecution?.sourceBotId ?? bot.id;
           const siblings = new Set(
@@ -190,18 +196,9 @@ export class TaskRuntime {
               )
               .map((candidate) => candidate.id),
           );
-          if (
-            (await this.store.tasks()).some(
-              (candidate) => siblings.has(candidate.botId) && liveTask(candidate),
-            )
-          )
-            return;
+          if (live.some((candidate) => siblings.has(candidate.botId))) return;
           if ([...siblings].some((id) => this.workspaces.busy(id))) return;
         }
-        const tasks = await this.store.tasks(botId);
-        if (tasks.some(liveTask)) return;
-        const [queued] = queuedTasks(tasks);
-        if (!queued) return;
         assertNotQuarantined(queued);
         if (
           this.config.tenantScope &&

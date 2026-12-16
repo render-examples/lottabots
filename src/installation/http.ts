@@ -1,3 +1,4 @@
+import { privateResponseHeaders, acceptsOperatorRequest } from '../http/request-policy.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Authorization } from '../tenancy/capability.ts';
@@ -26,7 +27,7 @@ export function firstRun(
     done = false;
   return createServer((req, res) => {
     void (async () => {
-      res.setHeader('Cache-Control', 'no-store');
+      privateResponseHeaders(res);
       if (req.method === 'GET' && req.url === '/api/auth/session') {
         json(res, 401, {});
         return;
@@ -39,7 +40,7 @@ export function firstRun(
         json(res, 404, {});
         return;
       }
-      if (req.headers.origin !== origin || req.headers['content-type'] !== 'application/json') {
+      if (!acceptsOperatorRequest(req, '/api/setup', [origin])) {
         json(res, 403, {});
         return;
       }

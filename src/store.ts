@@ -39,6 +39,7 @@ import { readObject, type ArtifactObjects } from './storage/artifact-objects.ts'
 import * as bots from './storage/bots.ts';
 import * as desktops from './storage/desktops.ts';
 import * as messages from './storage/messages.ts';
+import { workspaceHistory } from './storage/workspace-history.ts';
 import * as skills from './storage/skills.ts';
 import * as tasks from './storage/tasks.ts';
 import { insertOnboardingWelcome } from './storage/starter-welcome.ts';
@@ -308,6 +309,9 @@ export class Store {
   ): ReturnType<typeof skills.installSkills> {
     return skills.installSkills.call(this, botId, items, provenance);
   }
+  workspaceHistory() {
+    return workspaceHistory(this);
+  }
   async chats(botId: string, limit = 500): ReturnType<typeof messages.chats> {
     return messages.chats.call(this, botId, limit);
   }
@@ -353,6 +357,9 @@ export class Store {
   }
   async tasks(botId?: string): ReturnType<typeof tasks.tasks> {
     return tasks.tasks.call(this, botId);
+  }
+  async dispatchTasks(botId: string): ReturnType<typeof tasks.dispatchTasks> {
+    return tasks.dispatchTasks.call(this, botId);
   }
   async recentTasks(botId: string, limit = 100): ReturnType<typeof tasks.recentTasks> {
     return tasks.recentTasks.call(this, botId, limit);

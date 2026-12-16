@@ -53,6 +53,15 @@ export async function tasks(this: Context, botId?: string): Promise<TaskRecord[]
     )
   ).map((r) => r.json);
 }
+/** Only live tasks count against capacity. Only this bot's queue can be claimed. */
+export async function dispatchTasks(this: Context, botId: string): Promise<TaskRecord[]> {
+  const rows = await this.query<{ json: TaskRecord }>(
+    `SELECT json FROM tasks WHERE json->>'status' IN ('dispatching','running')
+     OR (bot_id=$1 AND json->>'status'='queued') ORDER BY created_at,seq`,
+    [botId],
+  );
+  return rows.map((row) => row.json);
+}
 export async function recentTasks(
   this: Context,
   botId: string,

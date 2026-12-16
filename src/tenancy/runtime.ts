@@ -1,3 +1,10 @@
+import { startMaintenanceJobs } from '../runtime/maintenance-jobs.ts';
+import { OKTA_SIGN_IN_PATH } from '../../shared/contracts/session.ts';
+import {
+  acceptsOperatorRequest,
+  matchesOperatorSession,
+  privateResponseHeaders,
+} from '../http/request-policy.ts';
 import { slackEventsRoute, slackSettingsRoute } from '../http/slack.ts';
 import { SlackService } from '../slack/service.ts';
 import { SlackSignIn } from '../slack/sign-in.ts';
@@ -17,6 +24,7 @@ import { teamTaskControl } from '../installation/task-control.ts';
 import { hostedOrigin, workflowScope } from './workflow-callback.ts';
 import { invitations } from '../installation/http.ts';
 import { createTeamIdentity } from '../identity/team-key.ts';
+import { json } from '../http/primitives.ts';
 import { MultiplayerService } from '../multiplayer/service.ts';
 import { handleMultiplayer } from '../http/multiplayer.ts';
 import { handlePeopleConversations } from '../http/people-conversations.ts';
@@ -46,15 +54,6 @@ import { createRenderOktaIdentity } from '../identity/render-okta.ts';
 import { browserSignOut } from '../identity/browser-sign-out.ts';
 import { tenantContext, workspacePrefix, workspaceSecret } from './capability.ts';
 import type { IncomingMessage } from 'http';
-
-const json = (res: import('node:http').ServerResponse, status: number, value: unknown) => {
-  res.writeHead(status, {
-    'content-type': 'application/json',
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff',
-  });
-  res.end(JSON.stringify(value));
-};
 
 /** One isolated Lab and credential broker per personal workspace. */
 export async function createTenantApp(
@@ -135,7 +134,6 @@ export async function createTenantApp(
       })
     : null;
   const identity = team || proxyIdentity || oidcIdentity!;
-  const proxySignIn = '/oauth2/sign_out?rd=%2F';
   const browserSignOutState = browserSignOut(!!config.secureCookies);
   const validSession = async (
     req: IncomingMessage,
@@ -256,18 +254,12 @@ export async function createTenantApp(
   const slackSignIn = new SlackSignIn(slack.repository, config.slack, appOrigin);
   const server = createServer((req, res) => {
     void (async () => {
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('Referrer-Policy', 'no-referrer');
+      privateResponseHeaders(res);
       try {
         const path = new URL(req.url || '/', 'http://localhost').pathname;
         if (path === '/healthz') return json(res, isReady() ? 200 : 503, { ok: isReady() });
         if (!isReady()) return json(res, 503, { error: 'Bot runtime is not ready' });
-        if (
-          (path.startsWith('/api/') || path === '/login') &&
-          req.method !== 'GET' &&
-          (req.headers.origin !== config.appUrl ||
-            req.headers['content-type'] !== 'application/json')
-        )
+        if (!acceptsOperatorRequest(req, path, [appOrigin]))
           return json(res, 403, { error: 'Same-origin JSON request required' });
         if (
           await publicArtifactRoutes(req, res, path, async (token) => {
@@ -342,7 +334,7 @@ export async function createTenantApp(
               if (record(error).code !== 'sign_in_failed') throw error;
             }
             res.setHeader('Set-Cookie', browserSignOutState.cookie(false));
-            return json(res, 200, { authorizationUrl: proxySignIn });
+            return json(res, 200, { authorizationUrl: OKTA_SIGN_IN_PATH });
           }
           const result = await oidcIdentity!.beginLogin(req.headers.cookie || '');
           res.setHeader('Set-Cookie', result.setCookie);
@@ -369,7 +361,7 @@ export async function createTenantApp(
           if (config.renderOkta) {
             proxyIdentity!.logout(req);
             res.setHeader('Set-Cookie', browserSignOutState.cookie(true));
-            return json(res, 200, { ok: true, redirectUrl: proxySignIn });
+            return json(res, 200, { ok: true, redirectUrl: OKTA_SIGN_IN_PATH });
           }
           res.setHeader('Set-Cookie', oidcIdentity!.logout(req.headers.cookie || '').setCookies);
           return json(res, 200, { ok: true });
@@ -382,13 +374,7 @@ export async function createTenantApp(
               ...(await tenancy.sessionProfile(session)),
               ...(team && config.teamService ? { teamInvitations: true } : {}),
             });
-          if (
-            req.headers['x-render-bots-session'] !== undefined &&
-            req.headers['x-render-bots-session'] !==
-              encodeURIComponent(
-                JSON.stringify([session.userId, session.workspaceId, session.authorizationVersion]),
-              )
-          )
+          if (!matchesOperatorSession(req.headers, session))
             return json(res, 401, { error: 'Your sign-in changed' });
           if (path === '/api/team/tasks' || path === '/api/team/workflow') {
             if (!control)
@@ -487,46 +473,44 @@ export async function createTenantApp(
   // Revocation also clears credentials, cancels tasks and terminates known
   // sandboxes, including when the user is no longer making browser requests.
   let lastMultiplayerSweep = 0;
-  let sweeping = false,
-    sweepPromise = Promise.resolve();
-  let slackSweep = Promise.resolve(),
-    slackSweeping = false;
-  const slackTimer = setInterval(() => {
-    if (closing || slackSweeping) return;
-    slackSweeping = true;
-    slackSweep = slack
-      .tick()
-      .catch(() => {})
-      .finally(() => {
-        slackSweeping = false;
-      });
-  }, 1000);
-  slackTimer.unref();
-  const timer = setInterval(() => {
-    if (closing || sweeping) return;
-    sweeping = true;
-    sweepPromise = (async () => {
-      team?.sweep();
-      if (Date.now() - lastMultiplayerSweep >= 5000) {
-        lastMultiplayerSweep = Date.now();
-        await multiplayer.sweep();
-      }
+  const stopJobs = startMaintenanceJobs(() => !closing, {
+    'Slack delivery': () => slack.tick(),
+    'Team session cleanup': () => team?.sweep(),
+    'Collaboration maintenance': async () => {
+      if (!isReady() || Date.now() - lastMultiplayerSweep < 5000) return;
+      lastMultiplayerSweep = Date.now();
+      await multiplayer.sweep();
+    },
+    // A slow integration must not block workspace revocation.
+    'Workspace membership check': async () => {
+      // One inventory read replaces one control transaction per idle workspace.
+      // Recheck missing or changed entries under the membership lock before closing.
+      const active = new Map(
+        (await tenancy.listActiveWorkspaces().catch(() => [])).map((scope) => [
+          scope.workspaceId,
+          scope,
+        ]),
+      );
       for (const [id, app] of apps) {
+        if (closing) return;
+        const member = active.get(id);
+        if (
+          member &&
+          member.userId === app.scope.userId &&
+          member.authorizationVersion === app.scope.authorizationVersion
+        )
+          continue;
         try {
           await tenancy.assertMembership(app.scope);
         } catch {
+          if (apps.get(id) !== app) continue;
           identity.revokeUser(app.scope.userId);
-          if (apps.get(id) === app) apps.delete(id);
+          apps.delete(id);
           await app.close();
         }
       }
-    })()
-      .catch(() => {})
-      .finally(() => {
-        sweeping = false;
-      });
-  }, 1000);
-  timer.unref();
+    },
+  });
   return {
     server,
     identity,
@@ -556,8 +540,7 @@ export async function createTenantApp(
       if (closePromise !== undefined) return closePromise;
       closing = true;
       accepting = false;
-      clearInterval(timer);
-      clearInterval(slackTimer);
+      const pendingJobs = stopJobs();
       closePromise = (async () => {
         const failures: unknown[] = [];
         const settle = async (work: Promise<unknown>[]) => {
@@ -571,8 +554,7 @@ export async function createTenantApp(
           );
           await settle([
             Promise.resolve().then(() => identity.close()),
-            sweepPromise,
-            slackSweep,
+            pendingJobs,
             ...closingApps,
           ]);
           await settle([...opening.values()]);
