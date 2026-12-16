@@ -18,6 +18,11 @@ const signalKey='render-bots-auth-change'
 function announce(){try{localStorage.setItem(signalKey,crypto.randomUUID())}catch{/* Focus checks still detect changes when storage is disabled. */}}
 
 export function PrivateSession({children}:{children:ReactNode}){
+ const [invite,setInvite]=useState<string>()
+ useEffect(()=>{
+  const token=/^#invite=([a-zA-Z0-9_-]{43})$/.exec(window.location.hash)?.[1]
+  if(token){window.history.replaceState(window.history.state,'',location.pathname+location.search);setInvite(token)}
+ },[])
  const [lease,setLease]=useState<Lease|null>(null),[phase,setPhase]=useState<'loading'|'guest'|'ready'|'error'|'logout'>('loading'),[error,setError]=useState('')
  const current=useRef<Lease|null>(null),sequence=useRef(0),generation=useRef(0),probe=useRef<AbortController|null>(null),mounted=useRef(false),loggingOut=useRef(false)
  const clear=()=>{const old=current.current;current.current=null;if(old){void clearBrowserNotifications();old.scope.dispose();void old.client.cancelQueries();old.client.clear()}setLease(null)}
@@ -58,7 +63,8 @@ export function PrivateSession({children}:{children:ReactNode}){
   const timer=window.setInterval(focus,10000)
   return()=>{mounted.current=false;++sequence.current;probe.current?.abort();const old=current.current;current.current=null;old?.scope.dispose();void old?.client.cancelQueries();old?.client.clear();window.clearInterval(timer);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus);window.removeEventListener('storage',storage)}
  },[])
+ if(lease&&phase==='ready'&&invite)return <main className="p-8 flex flex-col gap-4"><h1>Already signed in</h1><p>Open the invitation in a separate browser profile to create another account. This link is still unused.</p><button className="button" onClick={()=>setInvite(undefined)}>Return to my Hub</button></main>
  if(lease&&phase==='ready')return <QueryClientProvider key={lease.generation} client={lease.client}><Context.Provider value={{scope:lease.scope,logout:()=>void logout(),invalidate}}>{children}</Context.Provider></QueryClientProvider>
- if(phase==='guest')return <SignIn onSignedIn={()=>{announce();setPhase('loading');void verify()}}/>
+ if(phase==='guest')return <SignIn invite={invite} cancel={()=>setInvite(undefined)} onSignedIn={()=>{setInvite(undefined);announce();setPhase('loading');void verify()}}/>
  return <main className="p-8 flex flex-col gap-4"><h1 role={phase==='error'?undefined:'status'}>{phase==='error'?'Bot Hub unavailable':<LoadingLabel>{phase==='logout'?'Signing out…':'Opening your Bot Hub…'}</LoadingLabel>}</h1>{error&&<><p role="alert">{error}</p><button className="button w-fit" onClick={()=>{if(loggingOut.current)void logout();else void verify()}}>{loggingOut.current?'Try signing out again':'Reconnect'}</button></>}</main>
 }
