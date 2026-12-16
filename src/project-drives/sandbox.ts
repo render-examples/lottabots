@@ -1,3 +1,4 @@
+import { readResponseJson } from '../http/response-body.ts';
 import { isRecord } from '../../shared/contracts/validation.ts';
 
 // Mount outside /home so a base-image sandbox can still create the bot user and its home.
@@ -58,7 +59,7 @@ export async function createProjectSandbox(
     await response.body?.cancel();
     throw new Error(`Render project sandbox creation returned HTTP ${response.status}`);
   }
-  const result: unknown = await response.json();
+  const result: unknown = await readResponseJson(response, 1_000_000);
   if (!isRecord(result) || typeof result.id !== 'string' || !/^sbx-[a-z0-9]+$/.test(result.id))
     throw new Error('Render did not confirm a sandbox ID');
   return { id: result.id };

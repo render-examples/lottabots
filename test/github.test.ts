@@ -708,3 +708,40 @@ test('adding shared repositories cannot revive excluded custom grants', async t 
   const scout = (await f.service.repository.grants(f.connection.id)).find(g => g.botId === 'scout');
   assert.deepEqual(scout?.repositoryIds, []);
 });
+
+test('individual GitHub grants require confirmed writes, including previously saved grants', async t => {
+  const f = await accessFixture(t);
+  const grant = { botId: 'scout', tools: [], allowWrites: false, repositoryIds: [123], gitAccess: 'write' as const };
+  await assert.rejects(f.service.grant(f.connection.id, grant, f.context), /confirmation/);
+  const { botId, ...legacy } = grant;
+  await f.service.repository.grant(f.connection.id, botId, legacy);
+  const [snapshot] = await f.service.gitGrants(botId, f.context);
+  await f.service.assertGitGrant(botId, snapshot, 123, false, f.context);
+  await assert.rejects(f.service.assertGitGrant(botId, snapshot, 123, true, f.context), /not granted/);
+});
+
+test('removing and reselecting repositories cannot restore individual or shared permissions', async t => {
+  const f = await accessFixture(t);
+  await f.save({botIds: [f.botIds[1]], repositoryIds: [123, 124]});
+  await f.service.selectGithubRepositories(f.connection.id, [124], f.context);
+  await f.service.selectGithubRepositories(f.connection.id, [123, 124], f.context);
+  assert.deepEqual(await f.service.gitGrants('scout', f.context), []);
+  assert.deepEqual((await f.current()).githubSharedAccess?.repositoryIds, [124]);
+  assert.deepEqual((await f.service.gitGrants(f.botIds[1], f.context))[0].repositoryIds, [124]);
+});
+
+test('repository selection cannot overwrite a concurrent access change during discovery', async t => {
+  const f = await accessFixture(t);
+  f.state.beforeRepositories = async () => {
+    f.state.beforeRepositories = undefined;
+    await f.service.selectGithubRepositories(f.connection.id, [], f.context);
+  };
+  await assert.rejects(f.service.selectGithubRepositories(f.connection.id, [123], f.context), /changed/);
+  assert.deepEqual((await f.current()).repositoryIds, []);
+});
+
+test('GitHub access requires exact enum values and a single custom target', async t => {
+  const f = await accessFixture(t);
+  await assert.rejects(f.save({kind: ['custom']}), /Invalid GitHub access update/);
+  await assert.rejects(f.save({gitAccess: ['write']}), /Choose Git access/);
+});

@@ -166,3 +166,29 @@ test('independent browser tab presence leases never clear another active tab',as
   await assert.rejects(service.presence(id,user,true,'scout','arbitrary-source'));
   await service.remove(id,user);assert.equal((await store.query('SELECT * FROM notification_presence')).length,0);
 });
+
+test('logout or shutdown after the eligibility query still prevents push dispatch', async t => {
+  for (const reason of ['logout', 'shutdown']) {
+    const store = await testStore(t);
+    const { transport, delivered } = fixtureTransport();
+    const service = new NotificationService(store, transport, 'https://bots.example');
+    const user = session();
+    await service.register(randomUUID(), registration, user);
+    await store.chat('scout', 'assistant', 'A reply');
+
+    // Finish the claim and eligibility transactions, then revoke before tick resumes.
+    const transaction = store.transaction.bind(store);
+    let commits = 0;
+    store.transaction = async <T>(fn: () => Promise<T>) => {
+      const result = await transaction(fn);
+      if (++commits === 2) {
+        if (reason === 'logout') await service.endSession(user.id);
+        else service.close();
+      }
+      return result;
+    };
+    await service.tick();
+    assert.ok(commits >= 2);
+    assert.deepEqual(delivered, [], reason);
+  }
+});

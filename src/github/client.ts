@@ -1,3 +1,4 @@
+import { readBytes } from '../http/response-body.ts';
 import type { ConnectionFetch, ConnectorClient, ToolMetadata } from '../connections/types.ts';
 import { ConnectionError, readJson } from '../connections/http.ts';
 import type { JsonObject } from '../../shared/contracts/validation.ts';
@@ -208,7 +209,7 @@ export class GitHubClient implements ConnectorClient {
         const response = await this.request(`${path}/pulls/${number}`, {
           accept: 'application/vnd.github.diff',
         });
-        const bytes = await boundedBytes(response, 800_000);
+        const bytes = await readBytes(response, 800_000);
         result = { diff: bytes.toString('utf8') };
       } else
         result = await readJson(
@@ -262,22 +263,4 @@ export class GitHubClient implements ConnectorClient {
     this.#token = '';
     this.#mcp.close();
   }
-}
-export async function boundedBytes(response: Response, limit: number) {
-  const reader = response.body?.getReader();
-  if (!reader) return Buffer.alloc(0);
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const next = await reader.read();
-      if (next.done) break;
-      size += next.value.length;
-      if (size > limit) throw new Error('GitHub response exceeds its transfer limit');
-      chunks.push(next.value);
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-  return Buffer.concat(chunks);
 }

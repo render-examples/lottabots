@@ -56,8 +56,7 @@ export class BotCredentials {
     try {
       const client = this.#client(binding);
       if (binding.groupId) {
-        await client.privateGroup(binding.groupId, binding.groupName);
-        credentials = await client.credentials(binding.groupId);
+        credentials = await client.credentials(binding.groupId, binding.groupName);
       }
     } catch (error) {
       message =
@@ -176,8 +175,7 @@ export class BotCredentials {
       await this.options.authorize();
       const group = await client.createGroup(pending.groupName);
       await this.#save({ ...pending, groupId: group.id });
-      await client.privateGroup(group.id, pending.groupName);
-      await client.credentials(group.id);
+      await client.credentials(group.id, pending.groupName);
       await this.options.authorize();
       await this.#finish(botId, op, true);
     } catch (error) {
@@ -192,13 +190,15 @@ export class BotCredentials {
       Object.keys(value).some((k) => !['requestId', 'credential', 'value', 'id'].includes(k))
     )
       fail('invalid_request', 'Invalid credential request.');
-    const config = action === 'delete' ? null : metadata(value.credential);
-    const key = config?.id ?? credentialId(value.id);
+    if (action !== 'delete' && action !== 'create' && action !== 'update')
+      fail('invalid_request', 'Unsupported credential action.');
     const token = value.value === undefined ? undefined : secret(value.value);
     if (action === 'create' && token === undefined)
       fail('invalid_secret', 'A secret value is required.');
-    if (!['create', 'update', 'delete'].includes(action))
-      fail('invalid_request', 'Unsupported credential action.');
+    const change =
+      action === 'delete'
+        ? ({ action, key: credentialId(value.id) } as const)
+        : ({ action, config: metadata(value.credential), value: token } as const);
     const current = await this.binding(botId);
     if (!current?.groupId) fail('setup_required', 'Set up this bot’s isolated sandbox first.');
     const client = this.#client(current);
@@ -206,9 +206,9 @@ export class BotCredentials {
     if (!binding?.groupId) fail('setup_required', 'Missing isolated sandbox group.');
     try {
       await this.options.authorize();
-      await client.privateGroup(binding.groupId, binding.groupName);
-      if (action === 'delete') await client.remove(binding.groupId, key);
-      else await client.save(binding.groupId, config!, token, action === 'create');
+      await client.change(binding.groupId, binding.groupName, change, () =>
+        this.options.authorize(),
+      );
       await this.options.authorize();
       await this.#finish(botId, op, true);
     } catch (error) {
@@ -258,10 +258,7 @@ export class BotCredentials {
         );
       id = matches[0].id;
     }
-    const group = await client.privateGroup(id, binding.groupName);
-    if (group.name !== binding.groupName)
-      fail('group_ownership', 'The group no longer matches this bot’s allocation.');
-    await client.credentials(id);
+    await client.credentials(id, binding.groupName);
     await this.store.transaction(async () => {
       await this.options.authorize();
       this.options.assertStopped(botId);
@@ -323,8 +320,7 @@ export class BotCredentials {
       const client = this.#client(binding);
       if (!binding.groupId)
         fail('outcome_unknown', 'Resolve group creation before deleting this bot.');
-      await client.privateGroup(binding.groupId, binding.groupName);
-      if ((await client.credentials(binding.groupId)).length) {
+      if ((await client.credentials(binding.groupId, binding.groupName)).length) {
         await this.#finish(botId, op, true);
         fail('credentials_present', 'Remove this bot’s saved credentials before deleting it.');
       }

@@ -1,3 +1,4 @@
+import { readBytes, ResponseLimitError } from '../http/response-body.ts';
 import { guardedFetch } from '../connections/http.ts';
 import { fileWorker, type FileWorkerOptions } from '../files/worker-client.ts';
 export async function readWebpage(
@@ -33,25 +34,11 @@ export async function readWebpage(
     await response.body?.cancel();
     throw new Error('Page reader supports HTML or plain text. Use attachments for documents.');
   }
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error('Page response was empty');
-  const chunks = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > 1_000_000) throw new Error('Page exceeds the 1 MB reading limit');
-      chunks.push(value);
-    }
-  } catch (error) {
-    await reader.cancel().catch(() => {});
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
-  const source = Buffer.concat(chunks).toString('utf8');
+  const bytes = await readBytes(response, 1_000_000).catch((error: unknown) => {
+    if (error instanceof ResponseLimitError) throw new Error('Page exceeds the 1 MB reading limit');
+    throw new Error('Page response could not be read');
+  });
+  const source = bytes.toString('utf8');
   const result =
     type === 'text/html'
       ? await fileWorker({ kind: 'page', html: source, url: url.href }, processing)

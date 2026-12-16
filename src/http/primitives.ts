@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { record } from '../../shared/contracts/validation.ts';
+import { isRecord } from '../../shared/contracts/validation.ts';
 import type { CommandResult } from '../session.ts';
 export const stringField = (value: unknown, name: string): string => {
   if (typeof value !== 'string') throw new Error(`${name} must be a string`);
@@ -14,14 +14,22 @@ export const booleanField = (value: unknown, name: string): boolean => {
 export const optionalBoolean = (value: unknown, name: string): boolean | undefined =>
   value === undefined ? undefined : booleanField(value, name);
 export const commandResult = (value: unknown): CommandResult => {
-  const result = record(value);
-  for (const key of ['error', 'jpeg', 'text'])
-    if (result[key] !== undefined && typeof result[key] !== 'string')
+  if (!isRecord(value)) throw new Error('Invalid command result');
+  const result: CommandResult = {};
+  for (const key of ['error', 'jpeg', 'text'] as const) {
+    const field = value[key];
+    if (field === undefined) continue;
+    if (typeof field !== 'string') throw new Error('Invalid command result');
+    result[key] = field;
+  }
+  for (const key of ['x', 'y'] as const) {
+    const field = value[key];
+    if (field === undefined) continue;
+    if (typeof field !== 'number' || !Number.isFinite(field))
       throw new Error('Invalid command result');
-  for (const key of ['x', 'y'])
-    if (result[key] !== undefined && typeof result[key] !== 'number')
-      throw new Error('Invalid command result');
-  return result as CommandResult;
+    result[key] = field;
+  }
+  return result;
 };
 export const stringArray = (value: unknown): string[] | undefined => {
   if (value === undefined) return undefined;
@@ -45,8 +53,15 @@ export async function body(req: IncomingMessage, limit = 6_000_000) {
   }
   return Buffer.concat(chunks);
 }
-export const data = async (req: IncomingMessage, limit?: number): Promise<unknown> =>
-  JSON.parse((await body(req, limit)).toString() || '{}');
+export async function data(req: IncomingMessage, limit?: number): Promise<unknown> {
+  const raw = await body(req, limit);
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw) || '{}');
+  } catch {
+    // SyntaxError messages can include submitted secrets, command output or tokens.
+    throw new Error('Request body must be valid JSON');
+  }
+}
 
 export function end(res: ServerResponse, content?: Buffer) {
   res.end(content);

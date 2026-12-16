@@ -50,7 +50,10 @@ export async function workersRoutes(
     }
     if (bridge[2] === 'ack' && req.method === 'POST') {
       const input = await requestData(req);
-      s.ack(stringField(input.id, 'Command ID'), commandResult(input.result || {}));
+      s.ack(
+        stringField(input.id, 'Command ID'),
+        commandResult(input.result === undefined ? {} : input.result),
+      );
       return json(res, 200, { ok: true });
     }
   }

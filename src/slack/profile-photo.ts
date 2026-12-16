@@ -1,24 +1,6 @@
+import { readBytes } from '../http/response-body.ts';
 import sharp from 'sharp';
 import { isRecord } from '../../shared/contracts/validation.ts';
-
-async function readPhoto(response: Response): Promise<Buffer> {
-  if (!response.body) throw new Error('Missing photo');
-  const reader = response.body.getReader(),
-    chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) return Buffer.concat(chunks);
-      size += value.byteLength;
-      if (size > 1_000_000) throw new Error('Photo too large');
-      chunks.push(value);
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
-}
 
 /** Log why a photo fell back to initials. Reasons are fixed strings; no user or URL data. */
 function unavailable(reason: string): null {
@@ -67,7 +49,7 @@ export async function slackProfileImage(
     await response.body?.cancel();
     return unavailable(response.redirected ? 'cdn_redirect' : `cdn_http_${response.status}`);
   }
-  const bytes = await readPhoto(response);
+  const bytes = await readBytes(response, 1_000_000);
   if (
     !(bytes[0] === 0xff && bytes[1] === 0xd8) &&
     !bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&

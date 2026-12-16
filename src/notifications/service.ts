@@ -207,19 +207,18 @@ export class NotificationService {
       this.#store.query('DELETE FROM notification_installations WHERE session_id=$1', [id]),
     );
   }
+  #active(row: InstallationRow) {
+    return (
+      !this.#closed && !this.#revoked.has(row.session_id) && Number(row.expires_at) > Date.now()
+    );
+  }
   async #eligible(delivery: DeliveryRow) {
     return this.#store.transaction(async () => {
       const [row] = await this.#store.query<InstallationRow>(
         'SELECT * FROM notification_installations WHERE id=$1 AND generation=$2',
         [delivery.installation_id, delivery.generation],
       );
-      if (
-        !row ||
-        this.#closed ||
-        this.#revoked.has(row.session_id) ||
-        Number(row.expires_at) <= Date.now()
-      )
-        return null;
+      if (!row || !this.#active(row)) return null;
       const [viewing] = await this.#store.query<{ installation_id: string }>(
         'SELECT installation_id FROM notification_presence WHERE installation_id=$1 AND bot_id=$2 AND expires_at>$3 LIMIT 1',
         [row.id, delivery.bot_id, Date.now()],
@@ -275,7 +274,7 @@ export class NotificationService {
       for (const delivery of rows) {
         const registration = await this.#eligible(delivery);
         let status = 'suppressed';
-        if (registration) {
+        if (registration && this.#active(registration)) {
           const payload: NotificationPayload = {
             version: 1,
             notificationId: createHash('sha256').update(delivery.id).digest('hex'),
@@ -290,7 +289,7 @@ export class NotificationService {
             url: `/?bot=${encodeURIComponent(delivery.bot_id)}`,
           };
           const outcome = await this.#transport
-            .send(registration.json, payload)
+            .send(registration.json, payload, () => this.#active(registration))
             .catch(() => 'unknown' as const);
           status = outcome === 'invalid' ? 'rejected' : outcome;
           if (outcome === 'invalid')

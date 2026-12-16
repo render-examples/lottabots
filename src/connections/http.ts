@@ -1,3 +1,4 @@
+import { readResponseJson, ResponseLimitError } from '../http/response-body.ts';
 import { CONNECTOR_REQUEST_TIMEOUT_MS } from './limits.ts';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
@@ -56,11 +57,12 @@ export function isPublicAddress(address: string) {
 export function publicEndpoint(value: unknown) {
   let url;
   try {
-    url = new URL(value as string);
+    if (typeof value !== 'string') throw new Error();
+    url = new URL(value);
   } catch {
     throw new ConnectionError('invalid_endpoint', 'Enter a valid HTTPS endpoint.');
   }
-  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (
     url.protocol !== 'https:' ||
     url.username ||
@@ -83,7 +85,7 @@ export function publicEndpoint(value: unknown) {
 
 export async function guardedFetch(value: string | URL, init: RequestInit = {}): Promise<Response> {
   const url = new URL(value);
-  publicEndpoint(new URL(url.pathname, url.origin).href);
+  publicEndpoint(url.origin);
   if (url.username || url.password || url.hash)
     throw new ConnectionError('invalid_endpoint', 'Invalid remote URL.');
   const host = url.hostname.replace(/^\[|\]$/g, '');
@@ -158,27 +160,14 @@ export async function guardedFetch(value: string | URL, init: RequestInit = {}):
 export async function readJson(response: Response, { maxBytes = 1_000_000 } = {}) {
   if (!response.body)
     throw new ConnectionError('invalid_response', 'The service returned an empty response.');
-  const reader = response.body.getReader();
-  const chunks = [];
-  let size = 0;
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maxBytes)
-        throw new ConnectionError(
-          'response_too_large',
-          `The service response is too large (over ${maxBytes.toLocaleString('en-US')} bytes).`,
-        );
-      chunks.push(value);
-    }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+    return await readResponseJson(response, maxBytes);
   } catch (error) {
-    await reader.cancel().catch(() => {});
-    if (error instanceof ConnectionError) throw error;
+    if (error instanceof ResponseLimitError)
+      throw new ConnectionError(
+        'response_too_large',
+        `The service response is too large (over ${maxBytes.toLocaleString('en-US')} bytes).`,
+      );
     throw new ConnectionError('invalid_response', 'The service returned an invalid response.');
-  } finally {
-    reader.releaseLock();
   }
 }

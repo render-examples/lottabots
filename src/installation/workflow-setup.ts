@@ -1,3 +1,4 @@
+import { readResponseJson } from '../http/response-body.ts';
 import { randomUUID } from 'node:crypto';
 import { isRecord, record } from '../../shared/contracts/validation.ts';
 import { workflowFields, type WorkflowSetupState } from '../../shared/contracts/workflow-setup.ts';
@@ -89,7 +90,7 @@ export function createWorkflowSetup(
       await response.body?.cancel();
       throw Error();
     }
-    return response.json();
+    return readResponseJson(response, 524288);
   }
   async function target() {
     const list = await read(await api('workflows?' + query.toString()));

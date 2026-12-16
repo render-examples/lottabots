@@ -1,3 +1,4 @@
+import { readResponseJson } from './http/response-body.ts';
 import { record } from '../shared/contracts/validation.ts';
 import { callbackOrigin } from './tenancy/workflow-callback.ts';
 import { workspacePrefix, workspaceSecret } from './tenancy/capability.ts';
@@ -77,7 +78,7 @@ export async function relay<T = Record<string, unknown>>(
       op,
       typeof init.body === 'string' ? init.body : undefined,
     );
-    const info = record(await r.json().catch(() => ({})));
+    const info = record(await readResponseJson(r, 16_384).catch(() => ({})));
     throw new WorkerRelayError(
       'http',
       r.status,

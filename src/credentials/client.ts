@@ -1,3 +1,4 @@
+import { readResponseJson } from '../http/response-body.ts';
 import { isRecord } from '../../shared/contracts/validation.ts';
 import type { CredentialMetadata } from '../../shared/contracts/bot-credentials.ts';
 import { CredentialError, fail, groupId, ownerId, credentialId, metadata } from './validation.ts';
@@ -54,9 +55,12 @@ export class CredentialClient {
             : 'Render could not confirm the operation. No automatic retry was made.',
       );
     }
-    if (response.status === 202 || response.status === 204) return null;
+    if (response.status === 202 || response.status === 204) {
+      await response.body?.cancel().catch(() => {});
+      return null;
+    }
     try {
-      return await response.json();
+      return await readResponseJson(response, 1_000_000);
     } catch {
       fail(
         method === 'GET' ? 'invalid_response' : 'outcome_unknown',
@@ -100,51 +104,67 @@ export class CredentialClient {
     fail('invalid_response', 'Too many Render sandbox groups to reconcile safely.');
   }
   async group(id: string) {
-    return this.#group(await this.#request(`/sandbox-groups/${groupId(id)}`));
+    const group = this.#group(await this.#request(`/sandbox-groups/${groupId(id)}`));
+    if (group.id !== id) fail('group_ownership', 'Sandbox group lookup returned another group.');
+    return group;
   }
-  async privateGroup(id: string, expectedName: string) {
+  async #privateGroup(id: string, expectedName: string) {
     const group = await this.group(id);
     if (group.name !== expectedName || group.isDefault)
       fail('group_ownership', 'This bot requires its own non-default sandbox group.');
     return group;
   }
   async createGroup(name: string) {
-    return this.#group(
+    const group = this.#group(
       await this.#request('/sandbox-groups', 'POST', {
         ownerId: this.ownerId,
         name,
         region: 'oregon',
       }),
     );
+    if (group.name !== name || group.isDefault)
+      fail('outcome_unknown', 'Render did not confirm the requested private sandbox group.');
+    return group;
   }
-  async credentials(id: string): Promise<CredentialMetadata[]> {
-    await this.group(id);
+  async credentials(id: string, expectedName: string): Promise<CredentialMetadata[]> {
+    await this.#privateGroup(id, expectedName);
+    return this.#listCredentials(id);
+  }
+  async #listCredentials(id: string): Promise<CredentialMetadata[]> {
     const data = await this.#request(`/sandbox-groups/${groupId(id)}/credentials`);
     if (!Array.isArray(data) || data.length > 25)
       fail('invalid_response', 'Invalid credential response.');
     return data.map(metadata);
   }
   async assertEmptyGroup(id: string): Promise<void> {
-    if ((await this.credentials(id)).length)
+    await this.group(id);
+    if ((await this.#listCredentials(id)).length)
       fail(
         'group_ownership',
         'Shared sandbox groups must contain no credentials, including disabled credentials.',
       );
   }
-  async save(id: string, config: CredentialMetadata, value: string | undefined, create: boolean) {
-    await this.group(id);
-    const { id: key, ...fields } = config;
-    await this.#request(
-      `/sandbox-groups/${groupId(id)}/credentials${create ? '' : `/${credentialId(key)}`}`,
-      create ? 'POST' : 'PATCH',
-      { ...(create ? { id: key } : {}), ...fields, ...(value === undefined ? {} : { value }) },
-    );
-  }
-  async remove(id: string, key: string) {
-    await this.group(id);
-    await this.#request(
-      `/sandbox-groups/${groupId(id)}/credentials/${credentialId(key)}`,
-      'DELETE',
-    );
+  async change(
+    id: string,
+    expectedName: string,
+    change:
+      | { action: 'delete'; key: string }
+      | { action: 'create' | 'update'; config: CredentialMetadata; value?: string },
+    authorize: () => Promise<unknown>,
+  ) {
+    await this.#privateGroup(id, expectedName);
+    await authorize();
+    const base = `/sandbox-groups/${groupId(id)}/credentials`;
+    if (change.action === 'delete') {
+      await this.#request(`${base}/${credentialId(change.key)}`, 'DELETE');
+      return;
+    }
+    const { id: key, ...fields } = change.config;
+    const create = change.action === 'create';
+    await this.#request(create ? base : `${base}/${credentialId(key)}`, create ? 'POST' : 'PATCH', {
+      ...(create ? { id: key } : {}),
+      ...fields,
+      ...(change.value === undefined ? {} : { value: change.value }),
+    });
   }
 }

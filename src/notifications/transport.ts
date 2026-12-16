@@ -10,10 +10,14 @@ import {
 } from '../../shared/contracts/notifications.ts';
 import { validatePushEndpoint } from './registration.ts';
 
-export type PushOutcome = 'sent' | 'invalid' | 'rejected' | 'unknown';
+export type PushOutcome = 'sent' | 'invalid' | 'rejected' | 'unknown' | 'suppressed';
 export type NotificationTransport = {
   configuration(): NotificationConfiguration;
-  send(registration: NotificationRegistration, payload: NotificationPayload): Promise<PushOutcome>;
+  send(
+    registration: NotificationRegistration,
+    payload: NotificationPayload,
+    active: () => boolean,
+  ): Promise<PushOutcome>;
 };
 export function createNotificationTransport(
   env: NodeJS.ProcessEnv = process.env,
@@ -86,7 +90,8 @@ export function createNotificationTransport(
   }
   return {
     configuration,
-    async send(registration, payload) {
+    async send(registration, payload, active) {
+      if (!active()) return 'suppressed';
       if (registration.platform === 'web') {
         if (!webAvailable || !registration.subscription) return 'rejected';
         try {
@@ -122,6 +127,8 @@ export function createNotificationTransport(
       } catch {
         return 'rejected';
       }
+      // APNs token signing yields to logout and shutdown.
+      if (!active()) return 'suppressed';
       return new Promise<PushOutcome>((resolve) => {
         const client = connect(
           registration.environment === 'sandbox'

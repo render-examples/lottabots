@@ -31,11 +31,14 @@ export function repositoryIds(value: unknown): number[] {
   return [...new Set(value as number[])].sort((a, b) => a - b);
 }
 export function githubGrant(value: unknown): GitHubGrant {
-  if (!isRecord(value) || !['none', 'read', 'write'].includes(String(value.gitAccess)))
+  if (
+    !isRecord(value) ||
+    (value.gitAccess !== 'none' && value.gitAccess !== 'read' && value.gitAccess !== 'write')
+  )
     throw new Error('Choose Git access');
   return {
     repositoryIds: repositoryIds(value.repositoryIds),
-    gitAccess: value.gitAccess === 'write' ? 'write' : value.gitAccess === 'read' ? 'read' : 'none',
+    gitAccess: value.gitAccess,
   };
 }
 export function githubRepository(value: unknown): GitHubRepository {
@@ -91,7 +94,7 @@ export function githubAccessPolicy(value: unknown): GitHubAccessPolicy {
 export function githubAccessUpdate(value: unknown): GitHubAccessUpdate {
   if (
     !isRecord(value) ||
-    !['shared', 'custom'].includes(String(value.kind)) ||
+    (value.kind !== 'shared' && value.kind !== 'custom') ||
     !Number.isSafeInteger(value.expectedVersion) ||
     typeof value.expectedVersion !== 'number' ||
     value.expectedVersion < 1 ||
@@ -103,7 +106,7 @@ export function githubAccessUpdate(value: unknown): GitHubAccessUpdate {
     throw new Error('Invalid GitHub access update');
   return {
     ...githubAccessPolicy(value),
-    kind: value.kind === 'shared' ? 'shared' : 'custom',
+    kind: value.kind,
     botIds: [...new Set(value.botIds as string[])],
     expectedVersion: value.expectedVersion,
   };

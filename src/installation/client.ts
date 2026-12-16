@@ -1,3 +1,4 @@
+import { readResponseJson } from '../http/response-body.ts';
 import { record } from '../../shared/contracts/validation.ts';
 export function teamClient(host: string, secret: string) {
   if (!/^[a-z0-9-]+:\d{1,5}$/.test(host) || secret.length < 32)
@@ -11,7 +12,7 @@ export function teamClient(host: string, secret: string) {
       signal: AbortSignal.timeout(25000),
     });
     if (!response.ok) throw Error('Team operation unavailable');
-    return record(await response.json());
+    return record(await readResponseJson(response, 1048576));
   };
 }
 export type TeamClient = ReturnType<typeof teamClient>;

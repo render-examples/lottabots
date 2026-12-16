@@ -1,3 +1,4 @@
+import { readResponseJson } from '../http/response-body.ts';
 import type { CredentialOptions, Credentials } from './workload-identity.ts';
 import { createFederatedCredentials } from './workload-identity.ts';
 
@@ -66,7 +67,7 @@ export function createAnthropicMessagesClient({
       );
     }
     try {
-      return await response.json();
+      return await readResponseJson(response, 8_000_000);
     } catch {
       throw new Error('Claude API returned an invalid response.');
     }

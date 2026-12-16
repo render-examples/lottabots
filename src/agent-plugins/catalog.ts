@@ -1,3 +1,4 @@
+import { readResponseJson } from '../http/response-body.ts';
 import { isRecord } from '../../shared/contracts/validation.ts';
 import type {
   AgentPlugin,
@@ -72,25 +73,6 @@ export function marketplacePlugins(agent: PluginAgent, value: unknown): AgentPlu
     })
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
-async function boundedJson(response: Response): Promise<unknown> {
-  if (!response.ok || !response.body) throw new Error('Provider catalog unavailable');
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const item = await reader.read();
-      if (item.done) break;
-      size += item.value.byteLength;
-      if (size > MAX_BYTES) throw new Error('Provider catalog exceeds limit');
-      chunks.push(item.value);
-    }
-    const value: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    return value;
-  } finally {
-    await reader.cancel();
-  }
-}
 export class AgentPluginCatalogs {
   #cache = new Map<PluginAgent, AgentPluginCatalog>();
   #pending = new Map<PluginAgent, Promise<AgentPluginCatalog>>();
@@ -132,7 +114,11 @@ export class AgentPluginCatalogs {
         signal: AbortSignal.timeout(10_000),
         headers: { Accept: 'application/json' },
       });
-      const plugins = marketplacePlugins(agent, await boundedJson(response));
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error('Provider catalog unavailable');
+      }
+      const plugins = marketplacePlugins(agent, await readResponseJson(response, MAX_BYTES));
       const result = {
         agent,
         sourceUrl: source.url,

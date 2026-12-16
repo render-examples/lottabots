@@ -1,3 +1,10 @@
+import {
+  checkedGrant,
+  applyGithubAccess,
+  checkVersion,
+  type GrantInput,
+  type GithubChange,
+} from './grants.ts';
 import { githubAccessUpdate } from '../../shared/contracts/github.ts';
 import { ConnectionCredentials } from '../storage/connection-credentials.ts';
 import { isNotionToken, NOTION_DEFINITION, NOTION_ENDPOINT } from './notion-tools.ts';
@@ -5,12 +12,7 @@ import type { VaultCipher } from '../vault/cipher.ts';
 import { refreshOAuth } from './oauth-refresh.ts';
 import { GitHubClient } from '../github/client.ts';
 import { CodexPluginAuth, FIGMA_CODEX_DEFINITION } from '../agent-plugins/codex-auth.ts';
-import {
-  githubGrant,
-  repositoryIds,
-  type GitHubGrant,
-  type GitGrantSnapshot,
-} from '../../shared/contracts/github.ts';
+import { repositoryIds, type GitGrantSnapshot } from '../../shared/contracts/github.ts';
 import { randomUUID } from 'node:crypto';
 import { parseJson, record } from '../../shared/contracts/validation.ts';
 import { executeConnector, type ExecuteOptions } from './execution.ts';
@@ -769,40 +771,12 @@ export class ConnectionService {
     for (const [id, s] of this.#sessions)
       if (s.sessionId === sessionId && !s.persistent) this.#drop(id);
   }
-  async grant(
-    id: string,
-    {
-      botId,
-      tools,
-      allowWrites = false,
-      ...github
-    }: { botId: string; tools: string[]; allowWrites?: boolean } & Partial<GitHubGrant>,
-    context?: ConnectionContext,
-  ) {
+  async grant(id: string, input: GrantInput, context?: ConnectionContext) {
     this.#context(context);
-    const c = await this.repository.connection(id);
-    if (c.botId && c.botId !== botId)
+    const connection = await this.repository.connection(id);
+    if (connection.botId && connection.botId !== input.botId)
       fail('forbidden', 'This agent plugin belongs to another bot.');
-    if (
-      !Array.isArray(tools) ||
-      tools.some((name) => !(c.tools ?? []).some((t) => t.name === name))
-    )
-      fail('invalid_grant', 'Select tools discovered on this connection.');
-    if (
-      !allowWrites &&
-      tools.some((name) => (c.tools ?? []).find((t) => t.name === name)!.effect !== 'read')
-    )
-      fail('invalid_grant', 'Write tools require explicit write access.');
-    const selection =
-      c.definitionId === 'github-app'
-        ? githubGrant({
-            repositoryIds: github.repositoryIds ?? [],
-            gitAccess: github.gitAccess ?? 'none',
-          })
-        : undefined;
-    if (selection && selection.repositoryIds.some((repo) => !c.repositoryIds?.includes(repo)))
-      fail('invalid_grant', 'Select repositories connected to this Bot Hub.');
-    return this.repository.grant(id, botId, { tools, allowWrites, ...selection });
+    return this.repository.grant(id, input.botId, checkedGrant(connection, input));
   }
   async #github(id: string, context?: ConnectionContext) {
     await this.#authorize(context);
@@ -835,115 +809,24 @@ export class ConnectionService {
     };
   }
   async selectGithubRepositories(id: string, value: unknown, context?: ConnectionContext) {
-    const ids = repositoryIds(value);
-    const { session, client } = await this.#github(id, context);
-    const available = await client.repositories();
-    if (ids.some((id) => !available.some((repo) => repo.id === id)))
-      fail('forbidden', 'GitHub did not grant access to a selected repository.');
-    await this.#authorize(context);
-    this.#assert(id, session);
-    await this.repository.store.transaction(async () => {
-      await this.#authorize(context);
-      this.#assert(id, session);
-      const latest = await this.repository.connection(id);
-      await this.repository.saveConnection({
-        ...latest,
-        repositoryIds: ids,
-        version: latest.version + 1,
-      });
-    });
-    return { ok: true };
+    return this.#updateGithubAccess(
+      id,
+      { kind: 'selection', repositoryIds: repositoryIds(value) },
+      context,
+    );
   }
-  /** Apply a shared policy and its subscribers atomically, or detach one bot into custom access. */
   async saveGithubAccess(id: string, value: unknown, context?: ConnectionContext) {
-    const input = githubAccessUpdate(value);
+    return this.#updateGithubAccess(id, githubAccessUpdate(value), context);
+  }
+  async #updateGithubAccess(id: string, update: GithubChange, context?: ConnectionContext) {
     const { connection, session, client } = await this.#github(id, context);
-    if (connection.version !== input.expectedVersion)
-      fail('stale_access', 'GitHub access changed. Refresh and review before saving.');
-    if (
-      connection.botId &&
-      (input.kind === 'shared' || input.botIds.some((botId) => botId !== connection.botId))
-    )
-      fail('forbidden', 'This agent plugin belongs to one bot.');
+    if (update.kind !== 'selection') checkVersion(connection, update.expectedVersion);
     const available = await client.repositories();
-    if (input.repositoryIds.some((repo) => !available.some((item) => item.id === repo)))
+    if (update.repositoryIds.some((repo) => !available.some((item) => item.id === repo)))
       fail('forbidden', 'GitHub did not grant access to a selected repository.');
-    const policy = {
-      repositoryIds: input.repositoryIds,
-      gitAccess: input.gitAccess,
-      tools: input.tools,
-      allowWrites: input.allowWrites,
-    };
-    if ((policy.gitAccess !== 'none' || policy.tools.length) && !policy.repositoryIds.length)
-      fail('invalid_grant', 'Select at least one repository.');
-    if (policy.gitAccess === 'write' && !policy.allowWrites)
-      fail('invalid_grant', 'Write access requires explicit confirmation.');
-    await this.#authorize(context);
-    this.#assert(id, session);
-    return this.repository.store.transaction(async () => {
+    return applyGithubAccess(this.repository, connection, update, async () => {
       await this.#authorize(context);
       this.#assert(id, session);
-      const current = await this.repository.connection(id);
-      if (current.version !== input.expectedVersion)
-        fail('stale_access', 'GitHub access changed. Refresh and review before saving.');
-      const grants = await this.repository.grants(id);
-      // Adding a repository must not revive a grant excluded by the previous Hub selection.
-      for (const grant of grants) {
-        if (input.botIds.includes(grant.botId)) continue;
-        const detached = input.kind === 'shared' && grant.githubAccessSource === 'shared';
-        const ids = (grant.repositoryIds ?? []).filter((repo) =>
-          current.repositoryIds?.includes(repo),
-        );
-        if (detached || ids.length !== (grant.repositoryIds ?? []).length)
-          await this.repository.grant(
-            id,
-            grant.botId,
-            detached
-              ? {
-                  tools: [],
-                  allowWrites: false,
-                  repositoryIds: [],
-                  gitAccess: 'none',
-                  githubAccessSource: 'custom',
-                }
-              : {
-                  tools: grant.tools,
-                  allowWrites: grant.allowWrites,
-                  repositoryIds: ids,
-                  gitAccess: grant.gitAccess ?? 'none',
-                  ...(grant.githubAccessSource
-                    ? { githubAccessSource: grant.githubAccessSource }
-                    : {}),
-                },
-          );
-      }
-      const latest = await this.repository.connection(id);
-      const selected = repositoryIds([
-        ...new Set([...(current.repositoryIds ?? []), ...policy.repositoryIds]),
-      ]);
-      await this.repository.saveConnection({
-        ...latest,
-        repositoryIds: selected,
-        ...(input.kind === 'shared' ? { githubSharedAccess: policy } : {}),
-        version: latest.version + 1,
-      });
-      for (const botId of input.botIds) {
-        // Keep all existing tool, bot ownership and write checks at the public grant entrypoint.
-        await this.grant(id, { botId, ...policy }, context);
-        await this.repository.grant(id, botId, { ...policy, githubAccessSource: input.kind });
-      }
-      // A shared template with no subscribers still needs the same tool validation.
-      if (
-        policy.tools.some((name) => !current.tools?.some((tool) => tool.name === name)) ||
-        (!policy.allowWrites &&
-          policy.tools.some((name) =>
-            current.tools?.some((tool) => tool.name === name && tool.effect !== 'read'),
-          ))
-      )
-        fail('invalid_grant', 'Choose available tools and confirm write access.');
-      await this.#authorize(context);
-      this.#assert(id, session);
-      return { ok: true };
     });
   }
   async gitGrants(botId: string, context?: ConnectionContext): Promise<GitGrantSnapshot[]> {
@@ -1004,7 +887,7 @@ export class ConnectionService {
       grant.version !== snapshot.version ||
       !grant.gitAccess ||
       grant.gitAccess === 'none' ||
-      (write && grant.gitAccess !== 'write') ||
+      (write && (grant.gitAccess !== 'write' || grant.allowWrites !== true)) ||
       (repositoryId !== undefined &&
         (!snapshot.repositoryIds.includes(repositoryId) ||
           !c.repositoryIds?.includes(repositoryId) ||

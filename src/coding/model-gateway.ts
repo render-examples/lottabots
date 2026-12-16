@@ -1,3 +1,4 @@
+import { readBytes } from '../http/response-body.ts';
 import { deploymentModel, providerEnvironment } from '../providers/configuration.ts';
 import { normalizeModelSelection } from '../../shared/contracts/model-settings.ts';
 import { createModelCredentials, validateModelAuthConfig } from '../providers/credentials.ts';
@@ -153,28 +154,14 @@ export function codingModelGateway({
         await response.body?.cancel();
         throw new Error(`Coding model returned HTTP ${response.status}; no retry was made`);
       }
-      const reader = response.body?.getReader();
-      if (!reader) throw new Error('Coding model returned no body');
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      try {
-        while (true) {
-          const next = await reader.read();
-          if (next.done) break;
-          size += next.value.byteLength;
-          if (size > MAX_BYTES) throw new Error('Coding response exceeds its limit');
-          chunks.push(next.value);
-        }
-      } finally {
-        await reader.cancel().catch(() => {});
-      }
+      const bytes = await readBytes(response, MAX_BYTES);
       await authorize();
       return {
         status: response.status,
         contentType: response.headers.get('content-type')?.includes('text/event-stream')
           ? 'text/event-stream'
           : 'application/json',
-        body: Buffer.concat(chunks).toString('utf8'),
+        body: bytes.toString('utf8'),
       };
     },
   };

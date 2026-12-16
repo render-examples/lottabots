@@ -30,6 +30,14 @@ const receipt = {
 };
 await writeFile(receiptPath, JSON.stringify(receipt, null, 2), { flag: 'wx', mode: 0o600 });
 const save = () => writeFile(receiptPath, JSON.stringify(receipt, null, 2), { mode: 0o600 });
+function changeProbe(id: string, change: Parameters<CredentialClient['change']>[2]) {
+  const group = receipt.groups.find((entry) => entry.id === id);
+  if (!group) throw new Error('Unrecorded probe group');
+  return client.change(id, group.name, change, async () => {
+    if (group.id !== id || group.deleted || client.ownerId !== receipt.ownerId)
+      throw new Error('Probe group no longer belongs to this run');
+  });
+}
 const check = async (name: string, passed: boolean, result?: Record<string, unknown>) => {
   receipt.checks.push({ name, passed });
   if (!passed && result)
@@ -83,9 +91,9 @@ try {
     await save();
     if (created.isDefault) throw new Error('Unexpected default group');
     if (label === 'connected')
-      await client.save(
-        created.id,
-        {
+      await changeProbe(created.id, {
+        action: 'create',
+        config: {
           id: 'render-cli-read-probe',
           domain: 'api.render.com',
           enabled: true,
@@ -93,9 +101,8 @@ try {
           paths: [`/v1/owners/${ownerId}`],
           injection: { type: 'header', name: 'Authorization', template: 'Bearer ${SECRET}' },
         },
-        token,
-        true,
-      );
+        value: token,
+      });
     // No host environment, images or snapshots are sent to these guests.
     const sandbox = await sdk.create({
       sandboxGroupId: created.id,
@@ -141,7 +148,7 @@ try {
     'Guest environment and CLI config contain no real key',
     config.exitCode === 0 && !String(config.stdout).includes('RENDER_API_KEY='),
   );
-  await client.remove(connected.groupId, 'render-cli-read-probe');
+  await changeProbe(connected.groupId, { action: 'delete', key: 'render-cli-read-probe' });
   const revoked = await command(connected.id, read);
   await check(
     'Credential revocation denies a fresh CLI read',
@@ -188,8 +195,8 @@ async function cleanup() {
   for (const group of receipt.groups) {
     if (!group.id) continue;
     try {
-      for (const credential of await client.credentials(group.id))
-        await client.remove(group.id, credential.id);
+      for (const credential of await client.credentials(group.id, group.name))
+        await changeProbe(group.id, { action: 'delete', key: credential.id });
       if (receipt.sandboxes.some((s) => s.groupId === group.id && s.status !== 'terminated'))
         continue;
       const response = await fetch(`https://api.render.com/v1/sandbox-groups/${group.id}`, {
