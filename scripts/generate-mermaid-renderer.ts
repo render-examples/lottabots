@@ -23,3 +23,7 @@ await writeFile(
   new URL('LICENSE.mermaid', destination),
   await readFile(new URL('node_modules/mermaid/LICENSE', root)),
 );
+await cp(
+  new URL('node_modules/mermaid/THIRD_PARTY_NOTICES', root),
+  new URL('THIRD_PARTY_NOTICES', destination),
+);

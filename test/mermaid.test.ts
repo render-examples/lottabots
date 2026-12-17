@@ -27,7 +27,7 @@ test('renderer messages require typed identities and bounded display sizes', () 
   assert.equal(isDiagramResponse({ ...response, failed: 'false' }), false);
 });
 test('web ships the offline renderer and restrictive document', async () => {
-  for (const name of ['index.html', 'renderer.js', 'LICENSE.mermaid']) {
+  for (const name of ['index.html', 'renderer.js', 'LICENSE.mermaid', 'THIRD_PARTY_NOTICES']) {
     const web = await readFile(new URL(`../public/mermaid/${name}`, import.meta.url));
     assert.ok(web.length > 0, name);
     if (name === 'index.html') {
