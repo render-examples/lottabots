@@ -4,7 +4,7 @@ import {
   rememberEnvironment,
   savedEnvironment,
 } from '../lib/workflow-environment';
-import { Check, Copy, ExternalLink } from 'lucide-react';
+import { Check, Copy, ExternalLink, Info } from 'lucide-react';
 import type { WorkflowSetupState } from '../../shared/contracts/workflow-setup';
 import {
   providerIdPattern,
@@ -235,15 +235,41 @@ export function ProviderTrust({
         <div className="trust-guide">
           <h4>2. Enter the IDs from {openai ? 'OpenAI' : 'Anthropic'}</h4>
           <p>
-            {openai
-              ? 'Find the service account’s User ID under People.'
-              : 'Find the rule under Rules and the other IDs in your Claude Console settings.'}{' '}
+            {!openai &&
+              'Find the rule under Rules and the other IDs in your Claude Console settings. '}
             Only enter IDs here. Keep API keys in Render.
           </p>
           {Object.entries(workflowFields[provider] ?? {}).map(([name, label]) => (
-            <label key={name} className="field">
-              {label}
+            <div key={name} className="field">
+              <label htmlFor={name}>{label}</label>
+              {name === 'OPENAI_IDENTITY_PROVIDER_ID' && (
+                <small id={name + '-help'}>
+                  Open{' '}
+                  <a href={consoleUrl} target="_blank" rel="noopener noreferrer">
+                    Workload Identity Providers
+                  </a>{' '}
+                  and copy <strong>Provider ID</strong> from your provider’s row.
+                </small>
+              )}
+              {name === 'OPENAI_SERVICE_ACCOUNT_ID' && (
+                <small id={name + '-help'}>
+                  Click the provider name, then the name of your mapping. Click the{' '}
+                  <Info className="inline-block align-text-bottom" size={15} aria-hidden="true" />{' '}
+                  info icon beside <strong>Service account</strong> and copy the{' '}
+                  <strong>User ID</strong>. You can also select the service account in{' '}
+                  <a
+                    href="https://platform.openai.com/settings/organization/people/members"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    People
+                  </a>
+                  .
+                </small>
+              )}
               <input
+                id={name}
+                aria-describedby={openai ? name + '-help' : undefined}
                 name={name}
                 type="text"
                 required
@@ -260,7 +286,7 @@ export function ProviderTrust({
                   );
                 }}
               />
-            </label>
+            </div>
           ))}
           <p>
             Save these IDs on <strong>{state.slug}</strong> and release the Workflow. Bot tasks stay

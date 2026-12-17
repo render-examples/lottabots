@@ -1,3 +1,4 @@
+import { LoadingLabel } from './loading';
 import { ApiError } from '../lib/api';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,6 +15,7 @@ import type { WorkflowSetupState } from '../../shared/contracts/workflow-setup';
 
 const path = '/api/team/workflow';
 const queryKey = ['team-workflow'];
+const pollLimit = 150;
 const messages = {
   idle: '',
   saving: 'Saving settings…',
@@ -61,7 +63,7 @@ export function WorkflowSetup({
 }) {
   const request = usePrivateApi(),
     client = useQueryClient();
-  const [saving, setSaving] = useState(false),
+  const [saving, setSaving] = useState(''),
     [error, setError] = useState('');
   const [choice, setChoice] = useState<ModelProvider>();
   const [saved, setSaved] = useState<ModelProvider>();
@@ -71,12 +73,17 @@ export function WorkflowSetup({
     queryFn: ({ signal }) => request<WorkflowSetupState | null>(path, undefined, signal),
     retry: false,
     refetchInterval: ({ state }) =>
-      state.data && pending(state.data) && state.dataUpdateCount < 150 && !state.error
+      state.data && pending(state.data) && state.dataUpdateCount < pollLimit && !state.error
         ? 3000
         : false,
   });
   const state = query.data;
-  if (query.isPending) return <p role="status">Checking Workflow setup…</p>;
+  if (query.isPending)
+    return (
+      <p role="status">
+        <LoadingLabel>Checking Workflow setup…</LoadingLabel>
+      </p>
+    );
   if (query.isError || state === undefined)
     return (
       <div className="owner-action">
@@ -105,6 +112,8 @@ export function WorkflowSetup({
   const selected = choice ?? provider;
   const switching = selected !== provider;
   const busy = pending(state);
+  const autoChecking = (client.getQueryState(queryKey)?.dataUpdateCount ?? 0) < pollLimit;
+  const phase = state.connection === 'checking' ? results.checking : messages[state.status];
   const ready = state.status === 'ready';
   const supported = provider === 'openai' || provider === 'anthropic';
   const verified = state.connection === 'verified';
@@ -114,7 +123,13 @@ export function WorkflowSetup({
     : 'https://dashboard.render.com/';
   async function send(payload: Record<string, unknown>) {
     if (!state || saving || busy) return;
-    setSaving(true);
+    setSaving(
+      payload.action === 'test'
+        ? results.checking
+        : payload.action === 'select'
+          ? 'Updating team default…'
+          : 'Saving settings and starting the release…',
+    );
     setError('');
     setSaved(undefined);
     try {
@@ -140,7 +155,7 @@ export function WorkflowSetup({
       );
       await query.refetch();
     } finally {
-      setSaving(false);
+      setSaving('');
     }
   }
   function release(event: FormEvent<HTMLFormElement>) {
@@ -165,7 +180,7 @@ export function WorkflowSetup({
           <SelectField
             label="Team default"
             value={selected}
-            disabled={busy || saving || state.status === 'uncertain'}
+            disabled={busy || !!saving || state.status === 'uncertain'}
             options={MODEL_PROVIDERS.map((id) => ({
               value: id,
               label: PROVIDER_LABELS[id],
@@ -189,15 +204,19 @@ export function WorkflowSetup({
                 <button
                   type="button"
                   className="button primary"
-                  disabled={saving || busy}
+                  disabled={!!saving || busy}
                   onClick={() => void send({ action: 'select', provider: selected })}
                 >
-                  Use {PROVIDER_LABELS[selected]}
+                  {saving ? (
+                    <LoadingLabel>{saving}</LoadingLabel>
+                  ) : (
+                    <>Use {PROVIDER_LABELS[selected]}</>
+                  )}
                 </button>
                 <button
                   type="button"
                   className="button"
-                  disabled={saving}
+                  disabled={!!saving}
                   onClick={() => setChoice(undefined)}
                 >
                   Cancel
@@ -224,8 +243,33 @@ export function WorkflowSetup({
           {error}
         </p>
       )}
-      {switching ? null : saving ? (
-        <p role="status">Sending request…</p>
+      {switching ? null : saving || busy ? (
+        <div className="workflow-progress">
+          <div role="status" aria-atomic="true">
+            {saving || query.isFetching || autoChecking ? (
+              <LoadingLabel>{saving || phase}</LoadingLabel>
+            ) : (
+              phase
+            )}
+            {!saving && (
+              <small>
+                {autoChecking
+                  ? 'This page updates automatically.'
+                  : 'Automatic updates paused. Check the latest status from Render.'}
+              </small>
+            )}
+          </div>
+          {!saving && !autoChecking && (
+            <button
+              type="button"
+              className="button"
+              disabled={query.isFetching}
+              onClick={() => void query.refetch()}
+            >
+              Check status
+            </button>
+          )}
+        </div>
       ) : (
         <>
           {state.status !== 'idle' && <p role="status">{messages[state.status]}</p>}
@@ -235,100 +279,86 @@ export function WorkflowSetup({
               Workflow subject <code>{state.subject}</code>
             </p>
           )}
-          {busy ? (
-            <button
-              className="button"
-              disabled={query.isFetching}
-              onClick={() => void query.refetch()}
-            >
-              Check status
-            </button>
-          ) : (
+          {showForm && (
             <>
-              {showForm && (
-                <>
-                  {supported && (
-                    <form method="post" autoComplete="off" onSubmit={release}>
-                      <ProviderTrust
-                        key={[
-                          provider,
-                          state.identity?.workspaceId,
-                          state.identity?.workflowId,
-                        ].join(':')}
-                        provider={provider}
-                        state={state}
-                      />
-                    </form>
-                  )}
-                  {provider !== 'openai' && (
-                    <details open={!supported}>
-                      <summary>Use an API key in Render</summary>
-                      <p>
-                        Open{' '}
-                        <a href={environment} target="_blank" rel="noopener noreferrer">
-                          {state.slug} → Environment
-                        </a>
-                        . Set <code>{keyNames[provider]}</code> there.
-                        {provider === 'anthropic' ? (
-                          <>
-                            {' '}
-                            Set <code>MODEL_AUTH_MODE</code> to <code>api-key</code>. Remove any
-                            previous Anthropic federation settings before switching.
-                          </>
-                        ) : (
-                          <> You also need a qualified model in the shared tool catalog.</>
-                        )}
-                      </p>
-                      <p>
-                        Save the variables in Render, then return here and release with existing
-                        settings. Keep the key out of Bot Hub.
-                      </p>
-                      <div className="workflow-buttons">{reuse}</div>
-                    </details>
-                  )}
-                  <div className="workflow-buttons">
-                    {provider === 'openai' && (
-                      <details>
-                        <summary>Already set up in Render?</summary>
-                        {reuse}
-                      </details>
+              {supported && (
+                <form method="post" autoComplete="off" onSubmit={release}>
+                  <ProviderTrust
+                    key={[provider, state.identity?.workspaceId, state.identity?.workflowId].join(
+                      ':',
                     )}
-                    {editing && (
-                      <button className="button" onClick={() => setEditing(false)}>
-                        Cancel
-                      </button>
-                    )}
-                  </div>
-                </>
+                    provider={provider}
+                    state={state}
+                  />
+                </form>
               )}
-              {(ready || state.status === 'idle') && !editing && (
-                <div className="connection-check">
-                  <button
-                    type="button"
-                    className={ready && !verified ? 'button primary' : 'button'}
-                    onClick={() => void send({ action: 'test' })}
-                  >
-                    Test connection
-                  </button>
+              {provider !== 'openai' && (
+                <details open={!supported}>
+                  <summary>Use an API key in Render</summary>
                   <p>
-                    Checks the released Workflow’s authentication. Uses a short Workflow run. No
-                    model prompt or sandbox.
+                    Open{' '}
+                    <a href={environment} target="_blank" rel="noopener noreferrer">
+                      {state.slug} → Environment
+                    </a>
+                    . Set <code>{keyNames[provider]}</code> there.
+                    {provider === 'anthropic' ? (
+                      <>
+                        {' '}
+                        Set <code>MODEL_AUTH_MODE</code> to <code>api-key</code>. Remove any
+                        previous Anthropic federation settings before switching.
+                      </>
+                    ) : (
+                      <> You also need a qualified model in the shared tool catalog.</>
+                    )}
                   </p>
-                </div>
-              )}
-              {!showForm && (
-                <button className="underline" onClick={() => setEditing(true)}>
-                  Update connection settings
-                </button>
-              )}
-              {!editing && verified && children}
-              {!verified && !editing && (
-                <details>
-                  <summary>Prefer the Render Dashboard?</summary>
-                  {manual}
+                  <p>
+                    Save the variables in Render, then return here and release with existing
+                    settings. Keep the key out of Bot Hub.
+                  </p>
+                  <div className="workflow-buttons">{reuse}</div>
                 </details>
               )}
+              <div className="workflow-buttons">
+                {provider === 'openai' && (
+                  <details>
+                    <summary>Already set up in Render?</summary>
+                    {reuse}
+                  </details>
+                )}
+                {editing && (
+                  <button className="button" onClick={() => setEditing(false)}>
+                    Cancel
+                  </button>
+                )}
+              </div>
             </>
+          )}
+          {(ready || state.status === 'idle') && !editing && (
+            <div className="connection-check">
+              <button
+                type="button"
+                className={ready && !verified ? 'button primary' : 'button'}
+                onClick={() => void send({ action: 'test' })}
+              >
+                Test connection
+              </button>
+              <p>
+                Checks the released Workflow’s authentication. Uses a short Workflow run. No model
+                prompt or sandbox.
+              </p>
+            </div>
+          )}
+          {!showForm && (
+            <button className="underline" onClick={() => setEditing(true)}>
+              Update connection settings
+            </button>
+          )}
+          {!editing && verified && children}
+          {!verified && !editing && (
+            <details>
+              <summary>Prefer the Render Dashboard?</summary>
+              {manual}
+            </details>
           )}
         </>
       )}
