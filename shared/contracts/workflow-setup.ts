@@ -23,6 +23,7 @@ export const workflowFields: Record<ModelProvider, Partial<Record<CredentialMode
 };
 export type WorkflowSetupState = {
   commit: string;
+  slug: string;
   revision: string;
   status: 'idle' | 'saving' | 'building' | 'registering' | 'ready' | 'failed' | 'uncertain';
 };

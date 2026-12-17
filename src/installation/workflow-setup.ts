@@ -71,9 +71,8 @@ function workflowApi(env: NodeJS.ProcessEnv, request: typeof fetch) {
   )
     return;
   const repoURL = 'https://github.com/' + repo.toLowerCase();
-  const name = 'render-bots-tasks';
-  const query = new URLSearchParams({ name, limit: '100' });
-  if (ownerId) query.set('ownerId', ownerId);
+  // Legacy installs lack the guided bridge check, so retain their original name restriction.
+  const legacyName = env.GUIDED_TEAM_SETUP === 'true' ? undefined : 'render-bots-tasks';
   async function api(path: string, method = 'GET', body?: unknown) {
     return request('https://api.render.com/v1/' + path, {
       method,
@@ -91,15 +90,31 @@ function workflowApi(env: NodeJS.ProcessEnv, request: typeof fetch) {
     return readResponseJson(response, 524288);
   }
   async function target() {
-    const list = await read(await api('workflows?' + query.toString()));
-    if (!Array.isArray(list) || list.length >= 100) throw Error();
-    const matches = list
-      .map((item: unknown) => record(record(item).workflow))
-      .filter((w) => (!ownerId || w.ownerId === ownerId) && w.name === name && w.slug === slug);
-    const workflow = matches[0];
+    // Render supplies the linked slug in the Blueprint. The list API filters by display
+    // name, so verify the slug locally and fail closed on ambiguous or incomplete results.
+    const query = new URLSearchParams({ limit: '100' });
+    if (ownerId) query.set('ownerId', ownerId);
+    if (legacyName) query.set('name', legacyName);
+    let workflow: Record<string, unknown> | undefined;
+    const cursors = new Set<string>();
+    for (;;) {
+      const list = await read(await api('workflows?' + query.toString()));
+      if (!Array.isArray(list) || list.length > 100) throw Error();
+      for (const item of list) {
+        const candidate = record(record(item).workflow);
+        if (candidate.slug !== slug || (ownerId && candidate.ownerId !== ownerId)) continue;
+        if (workflow || (legacyName && candidate.name !== legacyName)) throw Error();
+        workflow = candidate;
+      }
+      if (list.length < 100) break;
+      const cursor = record(list.at(-1)).cursor;
+      if (typeof cursor !== 'string' || !cursor || cursors.has(cursor) || cursors.size >= 9)
+        throw Error();
+      cursors.add(cursor);
+      query.set('cursor', cursor);
+    }
     const build = record(workflow?.buildConfig);
     if (
-      matches.length !== 1 ||
       !workflow ||
       typeof workflow.id !== 'string' ||
       !/^wfl-[a-z0-9]+$/.test(workflow.id) ||
@@ -122,7 +137,7 @@ function workflowApi(env: NodeJS.ProcessEnv, request: typeof fetch) {
     }
     return { id: workflow.id, owner: workflow.ownerId };
   }
-  return { api, read, target, commit };
+  return { api, read, target, commit, slug };
 }
 
 export async function discoverWorkspace(env: NodeJS.ProcessEnv, request: typeof fetch = fetch) {
@@ -143,7 +158,12 @@ export function createWorkflowSetup(
 
   // This process owns the installation lock. Keep only release metadata between requests.
   let current: Version | undefined;
-  let state: WorkflowSetupState = { commit, revision: randomUUID(), status: 'idle' };
+  let state: WorkflowSetupState = {
+    commit,
+    slug: client.slug,
+    revision: randomUUID(),
+    status: 'idle',
+  };
   const pending = () => ['saving', 'building', 'registering'].includes(state.status);
   return {
     get canEnable() {

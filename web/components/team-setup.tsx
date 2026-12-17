@@ -195,7 +195,7 @@ export function TeamSetup({
                     <small>
                       {window.location.protocol === 'http:'
                         ? 'Use the setup code provided with this local preview.'
-                        : 'In the Render Dashboard, open render-bots-team → Environment and copy SETUP_CODE.'}
+                        : 'In the Render Dashboard, open this project’s private service, select Environment and copy SETUP_CODE.'}
                     </small>
                   </label>
                   {!solo && (

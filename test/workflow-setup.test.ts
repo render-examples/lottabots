@@ -13,14 +13,14 @@ test('guided setup discovers its own workspace, binds releases and fills only ab
     GUIDED_TEAM_SETUP: 'true',
     BRIDGE_SECRET: 'b'.repeat(40),
   };
-  const target = { ...workflow, ownerId };
+  const target = { ...workflow, ownerId, name: 'custom-task-runner' };
   const settings = new Map([['BRIDGE_SECRET', env.BRIDGE_SECRET]]);
   const writes: string[] = [];
   let releases = 0;
   const transport: typeof fetch = async (url, init) => {
     const { pathname, searchParams } = new URL(String(url));
     if (pathname === '/v1/workflows') {
-      assert.equal(searchParams.get('name'), workflow.name);
+      assert.equal(searchParams.has('name'), false);
       return Response.json([{ workflow: target }]);
     }
     if (pathname === '/v1/workflowversions') {
@@ -44,6 +44,7 @@ test('guided setup discovers its own workspace, binds releases and fills only ab
   assert.equal(await discoverWorkspace(env, transport), ownerId);
   const setup = createWorkflowSetup({ ...env, RENDER_WORKSPACE_ID: ownerId }, 'openai', transport);
   assert.ok(setup);
+  assert.equal((await setup.status()).slug, target.slug);
   const release = async () =>
     setup.release({ ...existing, revision: (await setup.status()).revision }, yes);
   settings.set('BRIDGE_SECRET', 'another installation');
@@ -62,6 +63,41 @@ test('guided setup discovers its own workspace, binds releases and fills only ab
   assert.deepEqual(writes, ['RENDER_WORKSPACE_ID', 'MODEL_PROVIDER']);
   assert.equal(releases, 2);
 });
+test('guided lookup follows the Blueprint slug across pages and rejects ambiguous targets', async () => {
+  const ownerId = 'tea-' + '1'.repeat(20);
+  const target = { ...workflow, ownerId, slug: 'custom-runner-1234', name: 'Custom runner' };
+  const env = {
+    ...environment,
+    WORKFLOW_SLUG: target.slug,
+    RENDER_WORKSPACE_ID: undefined,
+    GUIDED_TEAM_SETUP: 'true',
+    BRIDGE_SECRET: 's'.repeat(40),
+  };
+  let ambiguous = false;
+  const transport: typeof fetch = async (input, init) => {
+    assert.equal(init?.method, 'GET');
+    const { pathname, searchParams } = new URL(String(input));
+    if (pathname === '/v1/workflows') {
+      assert.equal(searchParams.has('name'), false);
+      if (!searchParams.has('cursor')) {
+        return Response.json(
+          Array.from({ length: 100 }, (_, i) => ({
+            cursor: String(i),
+            workflow: ambiguous && i === 99 ? target : workflow,
+          })),
+        );
+      }
+      assert.equal(searchParams.get('cursor'), '99');
+      return Response.json([{ workflow: target }]);
+    }
+    assert.equal(pathname, '/v1/services/' + target.id + '/env-vars/BRIDGE_SECRET');
+    return Response.json({ value: env.BRIDGE_SECRET });
+  };
+  assert.equal(await discoverWorkspace(env, transport), ownerId);
+  ambiguous = true;
+  await assert.rejects(discoverWorkspace(env, transport));
+});
+
 const secret = 'fake-provider-secret';
 const existing = { provider: 'openai', mode: 'existing', fields: {}, confirmed: true };
 const openai = {

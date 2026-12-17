@@ -58,6 +58,8 @@ The web service and Workflow share the key and its permissions. To use separate 
   sync: false
 ```
 
+The names in this guide are Blueprint defaults. If you rename a resource, update every matching Blueprint reference. The app uses the assigned web URL, private service address and Workflow slug.
+
 Render may add a suffix to the requested Postgres database name. The Blueprint sets `BOTS_DATABASE_NAME` on both the web service and Workflow from the [allocated database name](https://render.com/docs/blueprint-spec). Keep this reference when customizing the Blueprint.
 
 The Blueprint generates separate database credentials. Only the private service receives the database administrator URL. The web service uses the restricted runtime login. The Workflow uses a separate writer login over [Render's private network](https://render.com/docs/private-network). Leave external database access disabled. Keep the private service running for startup checks and invitations.

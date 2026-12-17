@@ -138,8 +138,9 @@ function TaskSetup({ info }: { info: Owner }) {
           <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
             Render Dashboard
           </a>
-          , open <strong>render-bots-tasks → Environment</strong> and add your provider credentials.
-          The app supplies its address automatically. {info.provider && credentials[info.provider]}
+          , open your Workflow’s <strong>Environment</strong> page and add your provider
+          credentials. The app supplies its address automatically.{' '}
+          {info.provider && credentials[info.provider]}
         </p>
         {info.provider && (
           <p>

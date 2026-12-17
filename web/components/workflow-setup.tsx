@@ -198,7 +198,7 @@ export function WorkflowSetup({
               <p>
                 {mode !== 'existing' &&
                   'The app sends these values to Render to replace the matching Workflow settings. It keeps no copy. '}
-                This releases <strong>render-bots-tasks</strong> at the app’s current commit{' '}
+                This releases <strong>{state.slug}</strong> at the app’s current commit{' '}
                 <code>{state.commit.slice(0, 7)}</code>.
               </p>
               <div>
@@ -216,9 +216,9 @@ export function WorkflowSetup({
           {ready && !editing && (
             <>
               <p>
-                To test your provider, open <strong>render-bots-tasks</strong> in the {dashboard}{' '}
-                and run <code>verify-model-tools</code> with no arguments. This optional check makes
-                a billable model request. Look for <code>ok: true</code>.
+                To test your provider, open <strong>{state.slug}</strong> in the {dashboard} and run{' '}
+                <code>verify-model-tools</code> with no arguments. This optional check makes a
+                billable model request. Look for <code>ok: true</code>.
               </p>
               {children}
             </>
