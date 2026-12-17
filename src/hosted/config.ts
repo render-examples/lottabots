@@ -1,3 +1,4 @@
+import { privateDatabaseName } from '../installation/database-name.ts';
 import { createWorkflowSetup, discoverWorkspace } from '../installation/workflow-setup.ts';
 import { deploymentSettings } from '../installation/deployment.ts';
 import { teamClient } from '../installation/client.ts';
@@ -50,7 +51,8 @@ export function hostedConfig(env = process.env) {
       encodeURIComponent(required(env, 'RUNTIME_PASSWORD')) +
       '@' +
       host +
-      ':5432/render_bots'
+      ':5432/' +
+      privateDatabaseName(env)
     : required(env, 'DATABASE_URL');
   if (!/^postgres(?:ql)?:\/\//.test(databaseUrl))
     throw new Error('DATABASE_URL must use PostgreSQL');

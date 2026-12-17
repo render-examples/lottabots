@@ -76,6 +76,10 @@ projects:
                 fromDatabase:
                   name: render-bots-db
                   property: host
+              - key: BOTS_DATABASE_NAME
+                fromDatabase:
+                  name: render-bots-db
+                  property: database
               - key: RENDER_API_KEY
                 fromService:
                   type: workflow
@@ -135,6 +139,10 @@ projects:
                 fromDatabase:
                   name: render-bots-db
                   property: host
+              - key: BOTS_DATABASE_NAME
+                fromDatabase:
+                  name: render-bots-db
+                  property: database
         databases:
           - name: render-bots-db
             region: oregon

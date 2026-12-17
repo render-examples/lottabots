@@ -1,3 +1,4 @@
+import { privateDatabaseName } from '../installation/database-name.ts';
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -119,7 +120,7 @@ export function privateWriterConfig(env = process.env): pg.ClientConfig {
   // continue to require explicit verify-full and certificate verification.
   if (!host || !/^dpg-[a-z0-9-]+$/.test(host) || !password || password.length < 32)
     throw new ResultStorageError(false, 'database_url_missing');
-  return { host, port: 5432, user: 'bots_writer', database: 'render_bots', password };
+  return { host, port: 5432, user: 'bots_writer', database: privateDatabaseName(env), password };
 }
 export async function sendResultDatabase(
   reservation: ResultReservation,
