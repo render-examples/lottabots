@@ -1,5 +1,7 @@
 import { readResponseJson } from '../http/response-body.ts';
 import { randomUUID } from 'node:crypto';
+import { equal } from '../session.ts';
+import { ownerId as workspaceId } from '../credentials/validation.ts';
 import { isRecord, record } from '../../shared/contracts/validation.ts';
 import { workflowFields, type WorkflowSetupState } from '../../shared/contracts/workflow-setup.ts';
 import type { ModelProvider } from '../../shared/contracts/model-settings.ts';
@@ -51,11 +53,7 @@ function version(value: unknown, workflowId: string): Version {
   }
 }
 
-export function createWorkflowSetup(
-  env: NodeJS.ProcessEnv,
-  provider: ModelProvider,
-  request: typeof fetch = fetch,
-) {
+function workflowApi(env: NodeJS.ProcessEnv, request: typeof fetch) {
   const {
     RENDER_GIT_COMMIT: commit,
     RENDER_GIT_REPO_SLUG: repo,
@@ -69,13 +67,13 @@ export function createWorkflowSetup(
     !repo ||
     !/^[\w.-]+\/[\w.-]+$/.test(repo) ||
     !key ||
-    !ownerId ||
     !slug
   )
     return;
   const repoURL = 'https://github.com/' + repo.toLowerCase();
   const name = 'render-bots-tasks';
-  const query = new URLSearchParams({ ownerId, name, limit: '100' });
+  const query = new URLSearchParams({ name, limit: '100' });
+  if (ownerId) query.set('ownerId', ownerId);
   async function api(path: string, method = 'GET', body?: unknown) {
     return request('https://api.render.com/v1/' + path, {
       method,
@@ -94,10 +92,10 @@ export function createWorkflowSetup(
   }
   async function target() {
     const list = await read(await api('workflows?' + query.toString()));
-    if (!Array.isArray(list)) throw Error();
+    if (!Array.isArray(list) || list.length >= 100) throw Error();
     const matches = list
       .map((item: unknown) => record(record(item).workflow))
-      .filter((w) => w.ownerId === ownerId && w.name === name && w.slug === slug);
+      .filter((w) => (!ownerId || w.ownerId === ownerId) && w.name === name && w.slug === slug);
     const workflow = matches[0];
     const build = record(workflow?.buildConfig);
     if (
@@ -115,8 +113,33 @@ export function createWorkflowSetup(
       build.repo.replace(/\.git$/i, '').toLowerCase() !== repoURL
     )
       throw Error();
-    return workflow.id;
+    if (env.GUIDED_TEAM_SETUP === 'true') {
+      // A matching name alone cannot authorize sending provider secrets to a Workflow.
+      const bridge = record(
+        await read(await api('services/' + workflow.id + '/env-vars/BRIDGE_SECRET')),
+      );
+      if (!env.BRIDGE_SECRET || !equal(bridge.value, env.BRIDGE_SECRET)) throw Error();
+    }
+    return { id: workflow.id, owner: workflow.ownerId };
   }
+  return { api, read, target, commit };
+}
+
+export async function discoverWorkspace(env: NodeJS.ProcessEnv, request: typeof fetch = fetch) {
+  const client = workflowApi(env, request);
+  if (!client || env.GUIDED_TEAM_SETUP !== 'true') throw Error('Workflow unavailable');
+  return workspaceId((await client.target()).owner);
+}
+
+export function createWorkflowSetup(
+  env: NodeJS.ProcessEnv,
+  provider: ModelProvider,
+  request: typeof fetch = fetch,
+) {
+  const client = workflowApi(env, request);
+  const ownerId = env.RENDER_WORKSPACE_ID;
+  if (!client || !ownerId) return;
+  const { api, read, target, commit } = client;
 
   // This process owns the installation lock. Keep only release metadata between requests.
   let current: Version | undefined;
@@ -157,10 +180,18 @@ export function createWorkflowSetup(
       state = { ...state, revision: randomUUID(), status: 'saving' };
       let phase: 'lookup' | 'saving' | 'release' = 'lookup';
       try {
-        const workflowId = await target();
+        const { id: workflowId } = await target();
         const path = 'services/' + workflowId + '/env-vars/';
-        const configured = record(await read(await api(path + 'MODEL_PROVIDER')));
-        if (configured.value !== provider) throw Error();
+        const ensureSetting = async (name: string, value: string) => {
+          const response = await api(path + name);
+          if (response.status === 404 && env.GUIDED_TEAM_SETUP === 'true') {
+            await response.body?.cancel();
+            updates.unshift([name, value]);
+          } else if (record(await read(response)).value !== value) throw Error();
+        };
+        await ensureSetting('MODEL_PROVIDER', provider);
+        if (env.GUIDED_TEAM_SETUP === 'true')
+          await ensureSetting('RENDER_WORKSPACE_ID', workspaceId(ownerId));
         if (provider === 'anthropic' && input.mode === 'api-key') {
           const federation = await api(path + 'ANTHROPIC_FEDERATION_RULE_ID');
           await federation.body?.cancel();

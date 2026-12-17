@@ -1,10 +1,67 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { environment, fixture, workflow } from './workflow-fixture.ts';
-import { createWorkflowSetup } from '../src/installation/workflow-setup.ts';
+import { createWorkflowSetup, discoverWorkspace } from '../src/installation/workflow-setup.ts';
 import { record } from '../shared/contracts/validation.ts';
 
 const yes = async () => true;
+test('guided setup discovers its own workspace, binds releases and fills only absent settings', async () => {
+  const ownerId = 'tea-' + '1'.repeat(20);
+  const env = {
+    ...environment,
+    RENDER_WORKSPACE_ID: undefined,
+    GUIDED_TEAM_SETUP: 'true',
+    BRIDGE_SECRET: 'b'.repeat(40),
+  };
+  const target = { ...workflow, ownerId };
+  const settings = new Map([['BRIDGE_SECRET', env.BRIDGE_SECRET]]);
+  const writes: string[] = [];
+  let releases = 0;
+  const transport: typeof fetch = async (url, init) => {
+    const { pathname, searchParams } = new URL(String(url));
+    if (pathname === '/v1/workflows') {
+      assert.equal(searchParams.get('name'), workflow.name);
+      return Response.json([{ workflow: target }]);
+    }
+    if (pathname === '/v1/workflowversions') {
+      releases++;
+      return Response.json(
+        { id: 'wfv-example', workflowId: target.id, status: 'ready' },
+        { status: 201 },
+      );
+    }
+    const key = pathname.split('/').at(-1)!;
+    if (init?.method === 'PUT') {
+      writes.push(key);
+      const { value } = record(JSON.parse(String(init.body)));
+      assert.equal(typeof value, 'string');
+      if (typeof value === 'string') settings.set(key, value);
+    }
+    return settings.has(key)
+      ? Response.json({ key, value: settings.get(key) })
+      : new Response(null, { status: 404 });
+  };
+  assert.equal(await discoverWorkspace(env, transport), ownerId);
+  const setup = createWorkflowSetup({ ...env, RENDER_WORKSPACE_ID: ownerId }, 'openai', transport);
+  assert.ok(setup);
+  const release = async () =>
+    setup.release({ ...existing, revision: (await setup.status()).revision }, yes);
+  settings.set('BRIDGE_SECRET', 'another installation');
+  await assert.rejects(discoverWorkspace(env, transport));
+  assert.equal((await release()).code, 502);
+  settings.set('BRIDGE_SECRET', env.BRIDGE_SECRET);
+  settings.set('RENDER_WORKSPACE_ID', 'tea-' + '2'.repeat(20));
+  assert.equal((await release()).code, 502);
+  assert.equal(releases, 0);
+  assert.deepEqual(writes, []);
+  settings.delete('RENDER_WORKSPACE_ID');
+  assert.equal((await release()).code, 200);
+  assert.equal(settings.get('RENDER_WORKSPACE_ID'), ownerId);
+  assert.equal(settings.get('MODEL_PROVIDER'), 'openai');
+  assert.equal((await release()).code, 200);
+  assert.deepEqual(writes, ['RENDER_WORKSPACE_ID', 'MODEL_PROVIDER']);
+  assert.equal(releases, 2);
+});
 const secret = 'fake-provider-secret';
 const existing = { provider: 'openai', mode: 'existing', fields: {}, confirmed: true };
 const openai = {

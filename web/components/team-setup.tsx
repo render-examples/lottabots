@@ -2,6 +2,13 @@ import { useState } from 'react';
 import { Check, Copy, ArrowRight } from 'lucide-react';
 import { authClient } from '../lib/auth';
 import { Avatar, Logo } from './ui';
+import { SelectField } from './select-field';
+import { ProviderLogo, PROVIDER_LABELS } from './provider-logo';
+import {
+  isModelProvider,
+  MODEL_PROVIDERS,
+  type ModelProvider,
+} from '../../shared/contracts/model-settings';
 import './team.css';
 
 function newKey() {
@@ -63,11 +70,15 @@ async function waitForHub() {
 }
 export function TeamSetup({
   owner = false,
+  guided = false,
+  needsWorkspace = false,
   invite,
   onSignedIn,
   onCancel,
 }: {
   owner?: boolean;
+  guided?: boolean;
+  needsWorkspace?: boolean;
   invite?: string;
   onSignedIn: (destination?: 'team') => void;
   onCancel: () => void;
@@ -81,6 +92,8 @@ export function TeamSetup({
   const [error, setError] = useState(''),
     [pending, setPending] = useState(false);
   const [solo, setSolo] = useState(false);
+  const [provider, setProvider] = useState<ModelProvider>('anthropic');
+  const [workspaceId, setWorkspaceId] = useState('');
   const steps = owner
     ? solo
       ? ['Your account', 'Save your key', 'Open your Hub']
@@ -102,6 +115,8 @@ export function TeamSetup({
             ...profile,
             code: code.trim(),
             company: solo ? 'My team' : company.trim(),
+            ...(guided && { provider }),
+            ...(needsWorkspace && { workspaceId: workspaceId.trim() }),
           });
         else {
           if (!invite) throw Error('Open a valid invitation link.');
@@ -207,6 +222,47 @@ export function TeamSetup({
                   onChange={(e) => setName(e.target.value)}
                 />
               </label>
+              {owner && guided && (
+                <>
+                  {needsWorkspace && (
+                    <label className="field">
+                      Render workspace ID
+                      <input
+                        required
+                        autoComplete="off"
+                        placeholder="tea-…"
+                        pattern="tea-[0-9a-v]{20}"
+                        value={workspaceId}
+                        onChange={(e) => setWorkspaceId(e.target.value.trim())}
+                      />
+                      <small>
+                        We couldn’t detect your workspace. Copy the ID from the top of Workspace
+                        Settings in Render. For automatic detection, check that your Render key can
+                        read Workflows and Workflow secrets, then reload this page.
+                      </small>
+                    </label>
+                  )}
+                  <SelectField
+                    label="Model provider"
+                    value={provider}
+                    options={MODEL_PROVIDERS.map((id) => ({
+                      value: id,
+                      label: PROVIDER_LABELS[id],
+                      icon: <ProviderLogo provider={id} />,
+                    }))}
+                    onChange={(value) => {
+                      if (isModelProvider(value)) setProvider(value);
+                    }}
+                  />
+                  <small>
+                    {provider === 'gemini' || provider === 'openrouter'
+                      ? 'You’ll need a qualified model in the shared tool catalog before enabling tasks.'
+                      : provider === 'openai'
+                        ? 'Connect OpenAI with workload identity later in Bot tasks.'
+                        : 'Add your Anthropic API key or workload identity later in Bot tasks.'}
+                  </small>
+                </>
+              )}
               {!owner && (
                 <p>
                   This invitation works once. Only continue if you recognize the team that sent it.

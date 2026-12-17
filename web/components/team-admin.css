@@ -157,11 +157,24 @@
   font-size: 13px;
   color: var(--text);
 }
+.render-key-help summary,
 .owner-steps summary,
 .owner-card a {
   cursor: pointer;
   color: var(--link);
   text-decoration: underline;
+}
+.render-key-help dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 8px 14px;
+  margin: 14px 0;
+  font-size: 14px;
+}
+.render-key-help dd {
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: right;
 }
 .owner-entry {
   margin: 4px 12px 8px;

@@ -1,4 +1,4 @@
-# Choose a model provider at creation. The owner can save Workflow credentials and release it from Team setup.
+# Create one workspace key before deploying. See docs/install.md#render-api-key-permissions.
 previews:
   generation: off
 projects:
@@ -81,11 +81,8 @@ projects:
                   type: workflow
                   name: render-bots-tasks
                   envVarKey: RENDER_API_KEY
-              - key: RENDER_WORKSPACE_ID
-                fromService:
-                  type: workflow
-                  name: render-bots-tasks
-                  envVarKey: RENDER_WORKSPACE_ID
+              - key: GUIDED_TEAM_SETUP
+                value: 'true'
               - key: WORKFLOW_SLUG
                 fromService:
                   type: workflow
@@ -96,11 +93,6 @@ projects:
                   type: workflow
                   name: render-bots-tasks
                   envVarKey: BRIDGE_SECRET
-              - key: MODEL_PROVIDER
-                fromService:
-                  type: workflow
-                  name: render-bots-tasks
-                  envVarKey: MODEL_PROVIDER
               # Starts off. Only the installation owner can enable tasks in Team setup.
               - key: EXECUTION_ENABLED
                 value: 'owner'
@@ -130,15 +122,10 @@ projects:
                 value: bots_private
               - key: AGENT_RUNTIME
                 value: sandbox
-              - key: RENDER_WORKSPACE_ID
-                sync: false
               - key: RENDER_API_KEY
                 sync: false
               - key: BRIDGE_SECRET
                 generateValue: true
-              # openai, anthropic, gemini or openrouter. See the provider table in README.
-              - key: MODEL_PROVIDER
-                sync: false
               - key: WRITER_PASSWORD
                 fromService:
                   type: pserv

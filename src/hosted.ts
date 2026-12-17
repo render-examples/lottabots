@@ -115,18 +115,23 @@ export async function startHosted(config: HostedConfig, options: HostedOptions) 
   const boot = (async () => {
     const service = config.app.teamService;
     if (service) {
-      const status = await service({ action: 'status' });
+      let status = await service({ action: 'status' });
       abort.signal.throwIfAborted();
       if (status.installed !== true) {
         if (status.installed !== false || config.app.executionEnabled || !config.app.multiUser)
           throw Error('Fresh setup requires disabled execution');
         const installed = Promise.withResolvers<void>();
+        const guided = config.guided
+          ? { workspaceId: await config.guided.discover().catch(() => undefined) }
+          : undefined;
+        abort.signal.throwIfAborted();
         setup = firstRun(
           service,
           config.app.appUrl,
           config.app.modelProvider,
           gatewayClientSecret,
           installed.resolve,
+          guided,
         );
         const apiPort = await listen(setup, 0);
         abort.signal.throwIfAborted();
@@ -145,7 +150,12 @@ export async function startHosted(config: HostedConfig, options: HostedOptions) 
         abort.signal.throwIfAborted();
         await frontend.close();
         frontend = undefined;
+        if (config.guided) status = await service({ action: 'status' });
       }
+      if (config.guided && status.deployment != null)
+        Object.assign(config.app, config.guided.configure(status.deployment));
+      else if (config.guided && !config.guided.legacyConfigured)
+        throw Error('Existing installations must retain the web workspace ID and provider');
     }
     store = await acquireStore(openStore, { signal: abort.signal, waitMs: config.lockWaitMs });
     abort.signal.throwIfAborted();

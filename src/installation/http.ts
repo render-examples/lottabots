@@ -9,6 +9,7 @@ import { record } from '../../shared/contracts/validation.ts';
 import { data, json } from '../http/primitives.ts';
 import { isModelProvider } from '../../shared/contracts/model-settings.ts';
 import type { TeamClient } from './client.ts';
+import { deploymentSettings } from './deployment.ts';
 
 export function linkDigest(value: unknown) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{43}$/.test(value))
@@ -21,6 +22,7 @@ export function firstRun(
   provider: string,
   gatewaySecret: string,
   installed: () => void,
+  guided?: { workspaceId?: string },
 ) {
   const attempts = new Map<string, number>();
   let reset = 0,
@@ -33,7 +35,11 @@ export function firstRun(
         return;
       }
       if (req.method === 'GET' && req.url === '/api/auth/config') {
-        json(res, 200, { mode: 'setup', provider });
+        json(res, 200, {
+          mode: 'setup',
+          provider,
+          ...(guided && { guided: true, needsWorkspace: !guided.workspaceId }),
+        });
         return;
       }
       if (done || req.method !== 'POST' || req.url !== '/api/setup') {
@@ -56,8 +62,21 @@ export function firstRun(
       }
       attempts.set(address, count + 1);
       try {
-        const { code, name, company, subject } = record(await data(req, 2048));
-        const result = await service({ action: 'install', code, name, company, subject });
+        const input = record(await data(req, 2048));
+        const { code, name, company, subject } = input;
+        const profile = { code, name, company, subject };
+        const result = await service(
+          guided
+            ? {
+                ...profile,
+                action: 'install-guided',
+                deployment: deploymentSettings({
+                  workspaceId: guided.workspaceId ?? input.workspaceId,
+                  provider: input.provider,
+                }),
+              }
+            : { action: 'install', ...profile },
+        );
         if (result.ok !== true) throw Error('Setup failed');
         done = true;
         if (res.destroyed) {

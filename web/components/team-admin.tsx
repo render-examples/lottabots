@@ -20,6 +20,44 @@ const credentials: Record<ModelProvider, string> = {
 };
 type Owner = Extract<TeamInfo, { owner: true }>;
 
+function KeyPermissions() {
+  return (
+    <details className="render-key-help">
+      <summary>Render API key permissions</summary>
+      <p>
+        The web app and Workflow share one workspace key by default. In{' '}
+        <a
+          href="https://dashboard.render.com/u/settings#api-keys"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Account Settings → API Keys
+        </a>
+        , use the gear next to your installation key to edit permissions. Save changes on the same
+        key.
+      </p>
+      <dl>
+        <dt>Workflows</dt>
+        <dd>Read &amp; write</dd>
+        <dt>Workflow secrets</dt>
+        <dd>Read &amp; write</dd>
+        <dt>Run workflow tasks</dt>
+        <dd>Run</dd>
+        <dt>Sandbox lifecycle and snapshots</dt>
+        <dd>Read &amp; write</dd>
+        <dt>Sandbox execution and file transfer</dt>
+        <dd>Execute</dd>
+        <dt>Manage sandbox credentials</dt>
+        <dd>Write</dd>
+      </dl>
+      <p>
+        Only grant the last permission if you want to manage bot credentials. Keep your Render key
+        out of model provider fields.
+      </p>
+    </details>
+  );
+}
+
 function TaskSetup({ info }: { info: Owner }) {
   const request = usePrivateApi(),
     client = useQueryClient();
@@ -53,6 +91,7 @@ function TaskSetup({ info }: { info: Owner }) {
         <p>
           Everyone on your team can run bots. Runs can incur model, Workflow and sandbox charges.
         </p>
+        {info.canManageTasks && <KeyPermissions />}
         {info.canManageTasks && (
           <div className="owner-action">
             <button
@@ -102,6 +141,13 @@ function TaskSetup({ info }: { info: Owner }) {
           , open <strong>render-bots-tasks → Environment</strong> and add your provider credentials.
           The app supplies its address automatically. {info.provider && credentials[info.provider]}
         </p>
+        {info.provider && (
+          <p>
+            For a manual release, also check that <code>MODEL_PROVIDER</code> is{' '}
+            <code>{info.provider}</code> and <code>RENDER_WORKSPACE_ID</code> matches the ID at the
+            top of Workspace Settings in Render.
+          </p>
+        )}
         <details>
           <summary>Other supported providers</summary>
           {MODEL_PROVIDERS.filter((id) => id !== info.provider).map((id) => (
@@ -158,6 +204,7 @@ function TaskSetup({ info }: { info: Owner }) {
         The Workflow runs your bots on Render. After you release it, you decide when your team can
         start running tasks.
       </p>
+      {info.canManageTasks && <KeyPermissions />}
       {info.canManageTasks && info.provider ? (
         <WorkflowSetup
           provider={info.provider}

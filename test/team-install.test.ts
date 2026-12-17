@@ -379,3 +379,116 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   assert.match(await blocked.text(), /shared tool catalog/);
   await checkState(unqualified.headers, false);
 });
+
+test('guided claim stores the verified workspace and chosen provider, including after a cold start', async (t) => {
+  const url = process.env.TEST_DATABASE_URL!;
+  const suffix = random().slice(0, 12);
+  const settings = {
+    url,
+    schema: 'setup_' + suffix,
+    runtime: 'runtime_' + suffix,
+    writer: 'writer_' + suffix,
+    runtimePassword: random(),
+    writerPassword: random(),
+    code: random(),
+  };
+  const secret = random();
+  const service = installerServer(settings, secret);
+  const host = 'localhost:' + (await listen(service, 0));
+  const frontend = createServer((_req, res) => res.end('test'));
+  const port = await listen(frontend, 0);
+  const origin = 'https://owner.example';
+  const workspaceId = 'tea-' + '1'.repeat(20);
+  const db = new URL(url);
+  db.username = settings.runtime;
+  db.password = settings.runtimePassword;
+  const config = () =>
+    hostedConfig({
+      TEAM_KEYS: 'true',
+      MULTI_USER: 'true',
+      TEAM_SERVICE: host,
+      TEAM_SECRET: secret,
+      BRIDGE_SECRET: secret,
+      DATABASE_URL: db.href,
+      DATABASE_SCHEMA: settings.schema,
+      APP_URL: origin,
+      EXECUTION_ENABLED: 'owner',
+      GUIDED_TEAM_SETUP: 'true',
+      RENDER_API_KEY: 'fake-key',
+      WORKFLOW_SLUG: 'bots',
+      RENDER_GIT_REPO_SLUG: 'demo/bots',
+      RENDER_GIT_COMMIT: 'a'.repeat(40),
+    });
+  let app: Awaited<ReturnType<typeof startHosted>> | undefined;
+  t.after(async () => {
+    await app?.close();
+    service.closeAllConnections();
+    service.close();
+    frontend.closeAllConnections();
+    frontend.close();
+    const admin = new pg.Client({ connectionString: url });
+    await admin.connect();
+    try {
+      await admin.query('DROP SCHEMA IF EXISTS ' + settings.schema + ' CASCADE');
+      await admin.query('DROP ROLE IF EXISTS ' + settings.runtime + ', ' + settings.writer);
+    } finally {
+      await admin.end();
+    }
+  });
+  let discoveries = 0;
+  const start = async () => {
+    const current = config();
+    current.app.port = 0;
+    assert.ok(current.guided);
+    current.guided.discover = async () => {
+      discoveries++;
+      return workspaceId;
+    };
+    app = await startHosted(current, {
+      host: '127.0.0.1',
+      renderDeps: {
+        dispatch: async () => {
+          throw Error('disabled');
+        },
+        terminate: async () => {},
+      },
+      startFrontend: () => ({ port, close: async () => {} }),
+    });
+    return { current, server: app, base: 'http://127.0.0.1:' + serverPort(app.server) };
+  };
+  const initial = await start();
+  for (let n = 0; n < 150 && !initial.server.isReady(); n++) await wait(20);
+  const publicConfig = record(await (await fetch(initial.base + '/api/auth/config')).json());
+  assert.equal(publicConfig.guided, true);
+  assert.equal(publicConfig.needsWorkspace, false);
+  assert.ok(!JSON.stringify(publicConfig).includes(workspaceId));
+  const claim = (provider: string) =>
+    fetch(initial.base + '/api/setup', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        code: settings.code,
+        company: 'Test',
+        name: 'Alex',
+        provider,
+        workspaceId: 'tea-' + '2'.repeat(20),
+        subject: teamIdentity(issueTeamKey()).subject,
+      }),
+    });
+  assert.equal((await claim('unsupported')).status, 400);
+  assert.equal((await claim('openai')).status, 200);
+  await initial.server.ready;
+  assert.equal(initial.current.app.modelProvider, 'openai');
+  assert.equal(initial.current.app.model, DEFAULT_MODELS.openai);
+  assert.deepEqual(await teamClient(host, secret)({ action: 'status' }), {
+    installed: true,
+    deployment: { provider: 'openai', workspaceId },
+  });
+  await initial.server.close();
+  const restart = await start();
+  await restart.server.ready;
+  assert.equal(discoveries, 1);
+  assert.equal(restart.current.app.modelProvider, 'openai');
+  assert.ok(restart.current.app.workflowSetup);
+  assert.equal(restart.current.app.executionEnabled, false);
+});

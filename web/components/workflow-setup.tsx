@@ -177,7 +177,7 @@ export function WorkflowSetup({
               )}
               {Object.entries(fields[mode] ?? {}).map(([name, label]) => (
                 <label key={name} className="field">
-                  {label}
+                  {mode === 'api-key' ? PROVIDER_LABELS[provider] + ' API key' : label}
                   <input
                     name={name}
                     required

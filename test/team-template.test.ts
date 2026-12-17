@@ -123,12 +123,9 @@ test('template enforces separate setup, private team login and disabled executio
     if (service.type === 'workflow') assert.doesNotMatch(config, /TEAM_SECRET|RUNTIME_PASSWORD/);
   }
   assert.ok(vars.has('TEAM_SERVICE'));
-  assert.ok(vars.has('MODEL_PROVIDER'));
-  assert.deepEqual(prompts.sort(), [
-    'render-bots-tasks.MODEL_PROVIDER',
-    'render-bots-tasks.RENDER_API_KEY',
-    'render-bots-tasks.RENDER_WORKSPACE_ID',
-  ]);
+  assert.equal(vars.get('GUIDED_TEAM_SETUP'), 'true');
+  assert.ok(!vars.has('MODEL_PROVIDER') && !vars.has('RENDER_WORKSPACE_ID'));
+  assert.deepEqual(prompts, ['render-bots-tasks.RENDER_API_KEY']);
   const team = hostedConfig(env).app;
   assert.ok('teamKeys' in team && team.teamKeys);
   for (const patch of [
