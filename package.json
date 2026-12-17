@@ -32,7 +32,7 @@
     "build:agent": "node scripts/build-sandbox-agent.ts"
   },
   "dependencies": {
-    "@assistant-ui/react": "0.15.38",
+    "@assistant-ui/react": "0.15.40",
     "@mozilla/readability": "0.6.0",
     "@novnc/novnc": "1.7.0",
     "@renderinc/sdk": "1.17.0",
@@ -44,11 +44,11 @@
     "@tanstack/react-start": "1.170.1",
     "ajv": "8.20.0",
     "cron-parser": "5.10.7",
-    "docx": "9.16.2",
+    "docx": "9.17.0",
     "fflate": "0.8.4",
     "jose": "6.3.1",
     "linkedom": "0.18.15",
-    "lucide-react": "1.89.0",
+    "lucide-react": "1.94.0",
     "mermaid": "12.4.1",
     "openai": "7.77.0",
     "openid-client": "6.9.1",
@@ -69,20 +69,20 @@
   "description": "Three bots, separate Render desktops, persistent conversations and shared artifacts.",
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
-    "@types/node": "24.19.4",
+    "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/web-push": "3.6.4",
     "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "6.3.1",
-    "nitro": "3.0.261103-rc",
-    "oxfmt": "0.78.0",
-    "oxlint": "1.97.0",
+    "nitro": "3.0.261211-rc",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "oxlint-tsgolint": "7.0.2009",
     "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.4.2"
+    "vite": "8.4.4"
   },
   "overrides": {
     "pptxgenjs": {
