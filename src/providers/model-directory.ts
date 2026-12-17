@@ -3,6 +3,7 @@ import {
   publicModelId,
   type ModelDirectory,
 } from '../../shared/contracts/model-directory.ts';
+import { generalPurposeModel } from '../../shared/contracts/model-shortlist.ts';
 import type { ModelProvider } from '../../shared/contracts/model-settings.ts';
 import { record, isRecord } from '../../shared/contracts/validation.ts';
 import { readResponseJson } from '../http/response-body.ts';
@@ -51,7 +52,11 @@ export async function discoverModels(
         continue;
       if (
         provider === 'openrouter' &&
-        (!Array.isArray(row.supported_parameters) || !row.supported_parameters.includes('tools'))
+        (!Array.isArray(row.supported_parameters) ||
+          !row.supported_parameters.includes('tools') ||
+          (isRecord(row.architecture) &&
+            Array.isArray(row.architecture.output_modalities) &&
+            !row.architecture.output_modalities.includes('text')))
       )
         continue;
       if (
@@ -66,14 +71,15 @@ export async function discoverModels(
           ? row.name.replace(/^models\//, '')
           : row.id,
       );
-      if (!id || credentials.some((secret) => id.includes(secret))) continue;
+      if (!id || !generalPurposeModel(id) || credentials.some((secret) => id.includes(secret)))
+        continue;
       const created =
         typeof row.created === 'number'
           ? row.created * 1000
           : typeof row.created_at === 'string'
             ? Date.parse(row.created_at)
             : 0;
-      models.set(id, Number.isFinite(created) ? created : 0);
+      models.set(id, Math.max(models.get(id) ?? 0, Number.isFinite(created) ? created : 0));
     }
     const cursor =
       provider === 'gemini'
@@ -86,10 +92,14 @@ export async function discoverModels(
     cursors.add(cursor);
     url.searchParams.set(provider === 'gemini' ? 'pageToken' : 'after_id', cursor);
   }
+  // Gemini typically exposes a version in the resource name, not a release date.
+  const version = (id: string) => Number(/^gemini-\d/.test(id));
   const ids = [...models.keys()]
     .sort(
       (a, b) =>
-        (models.get(b) ?? 0) - (models.get(a) ?? 0) || b.localeCompare(a, 'en', { numeric: true }),
+        (models.get(b) ?? 0) - (models.get(a) ?? 0) ||
+        (provider === 'gemini' ? version(b) - version(a) : 0) ||
+        b.localeCompare(a, 'en', { numeric: true }),
     )
     .slice(0, maxDirectorySize);
   return ids.length ? { provider, ids } : undefined;

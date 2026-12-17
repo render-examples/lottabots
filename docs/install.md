@@ -127,6 +127,8 @@ For Anthropic workload identity, use `MODEL_AUTH_MODE=workload-identity`, `ANTHR
 
 **Test connection** asks the Workflow to list models using the connected account. Only model IDs return to the app. A listing does not guarantee billing access or support for every tool. OpenAI and Anthropic show text model candidates. Gemini and OpenRouter also require matching shared tool evidence.
 
+The picker shows up to 12 general-purpose models per provider. It filters known specialist names, groups dated snapshots with their aliases and uses provider creation dates where available. For Gemini, it uses version order as an approximation. A shorter list does not change saved defaults or bot overrides.
+
 If the list is unavailable, enter the model ID from your provider in **Bot tasks**. The app saves the selected ID and available choices when you enable tasks. Members can override the default in **Settings → AI defaults** or on individual bots.
 
 To check for new models while bots are running, open **Team setup → Model providers → Refresh models**. This starts one short Workflow run. It updates the menu for the current server session and leaves the saved default and existing tasks alone. A restart restores the list saved at activation. Older installations need an updated Workflow release for discovery.

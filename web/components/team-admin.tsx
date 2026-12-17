@@ -1,6 +1,7 @@
 import { RefreshModels } from './refresh-models';
 import { SelectField } from './select-field';
 import { useModelCatalog } from './model-settings';
+import { modelShortlist } from '../../shared/contracts/model-shortlist';
 import { publicModelId } from '../../shared/contracts/model-directory';
 import { PERSONAL_FIRST_PROMPT } from '../features/onboarding/actions';
 import type { TeamSetupTab } from '../lib/team-setup';
@@ -175,8 +176,9 @@ function TaskSetup({
             .filter((m) => m.provider === info.provider && !m.intensity)
             .map((m) => m.model)
         : undefined;
-  const ids =
+  const eligible =
     state?.directory?.ids.filter((id) => !qualified || qualified.includes(id)) ?? qualified;
+  const ids = eligible && modelShortlist(eligible);
   const needsModel =
     choose &&
     (!model ||
@@ -355,6 +357,11 @@ function TaskSetup({
                 pricing depend on your provider.
               </p>
             </>
+          ) : eligible?.length ? (
+            <p role="alert">
+              No general-purpose models are available. Check access with your provider, then test
+              the connection again.
+            </p>
           ) : qualified ? (
             <p role="alert">
               This provider needs a model that passed the shared tool checks. Set MODEL_TOOL_PROFILE

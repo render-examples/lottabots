@@ -1,3 +1,4 @@
+import { modelShortlist } from './model-shortlist.ts';
 import { modelLabel, supportedIntensities, type ModelOption } from './model-options.ts';
 import type { ModelCatalog } from './model-catalog.ts';
 import type { ModelProvider, ModelSelection } from './model-settings.ts';
@@ -21,10 +22,11 @@ export function modelChoices(provider: ModelProvider, catalog: ModelCatalog): Mo
       if (intensity) choice.intensities = [...choice.intensities, intensity];
       byId.set(model, choice);
     }
-    return [...byId.values()];
+    const eligible = directory?.filter((id) => byId.has(id)) ?? [...byId.keys()];
+    return modelShortlist(eligible).map((id) => byId.get(id)!);
   }
   if (provider !== 'openai' && provider !== 'anthropic') return [];
-  return (directory ?? []).map((model) => {
+  return modelShortlist(directory ?? []).map((model) => {
     const intensities = supportedIntensities(provider, model);
     return {
       model,
