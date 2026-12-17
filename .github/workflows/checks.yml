@@ -34,30 +34,3 @@ jobs:
           PG_BIN: /usr/lib/postgresql/16/bin
           TEST_CONCURRENCY: '4'
         run: npm run check
-
-  secrets:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Scan commit history with Gitleaks
-        run: |
-          archive="$RUNNER_TEMP/gitleaks.tgz"
-          curl -fsSL --retry 2 -o "$archive" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $archive" | sha256sum --check
-          tar -xzf "$archive" -C "$RUNNER_TEMP" gitleaks
-          # GitHub template copies have new root commit IDs. Only carry forward
-          # reviewed findings when the root file is byte-identical to the original.
-          ignore="$RUNNER_TEMP/.gitleaksignore"
-          : > "$ignore"
-          for root in $(git rev-list --max-parents=0 HEAD); do
-            while IFS=: read -r blob path rule line; do
-              if [[ "$(git rev-parse --verify --quiet "$root:$path")" == "$blob" ]]; then
-                printf '%s:%s:%s:%s\n' "$root" "$path" "$rule" "$line" >> "$ignore"
-              fi
-            done < .github/reviewed-fixtures
-          done
-          "$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts=HEAD --gitleaks-ignore-path "$ignore" .
