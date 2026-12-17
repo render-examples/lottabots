@@ -221,6 +221,22 @@ export function createWorkflowSetup(
       if (!state.identity && env.GUIDED_TEAM_SETUP === 'true') {
         const linked = await identity();
         if (state === snapshot) state = { ...state, identity: linked };
+      } else if (
+        snapshot.identity &&
+        !snapshot.identity.environmentId &&
+        !snapshot.identity.suggestedEnvironmentId &&
+        !snapshot.subject &&
+        !pending() &&
+        !check &&
+        (provider === 'openai' || provider === 'anthropic')
+      ) {
+        // A previous lookup may have failed before the owner granted Services read.
+        const suggestion = await suggestedEnvironment().catch(() => undefined);
+        if (suggestion && state === snapshot)
+          state = {
+            ...state,
+            identity: { ...snapshot.identity, suggestedEnvironmentId: suggestion },
+          };
       }
       const active = check;
       if (active) {

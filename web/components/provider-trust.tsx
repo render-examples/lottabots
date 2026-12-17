@@ -1,4 +1,9 @@
 import { useState } from 'react';
+import {
+  environmentFrom,
+  rememberEnvironment,
+  savedEnvironment,
+} from '../lib/workflow-environment';
 import { Check, Copy, ExternalLink } from 'lucide-react';
 import type { WorkflowSetupState } from '../../shared/contracts/workflow-setup';
 import {
@@ -34,30 +39,24 @@ function CopyClaim({ label, value }: { label: string; value: string }) {
   );
 }
 
-function environmentFrom(value: string) {
-  const trimmed = value.trim();
-  if (trimmed === 'default' || /^evm-[a-z0-9]{20}$/.test(trimmed)) return trimmed;
-  if (!URL.canParse(trimmed)) return;
-  const url = new URL(trimmed);
-  if (url.origin !== 'https://dashboard.render.com') return;
-  return url.pathname.match(/\/(evm-[a-z0-9]{20})(?:\/|$)/)?.[1];
-}
-
 export function ProviderTrust({
   provider,
   state,
-  environment,
-  setEnvironment,
 }: {
   provider: 'openai' | 'anthropic';
   state: WorkflowSetupState;
-  environment: string;
-  setEnvironment: (value: string) => void;
 }) {
   const [step, setStep] = useState(1);
   const identity = state.identity;
   const openai = provider === 'openai';
+  const storageKey = 'workflow-environment:' + identity?.workspaceId + ':' + identity?.workflowId;
+  const [manual, setManual] = useState(() => (identity ? savedEnvironment(storageKey) : undefined));
+  const environment = manual ?? identity?.suggestedEnvironmentId ?? '';
   const envId = identity?.environmentId ?? environmentFrom(environment);
+  function changeEnvironment(value: string) {
+    setManual(value);
+    rememberEnvironment(storageKey, value);
+  }
   const subject =
     state.subject ??
     (identity && envId
@@ -82,7 +81,7 @@ export function ProviderTrust({
                 <div className="subject-panel">
                   {subject ? (
                     <>
-                      <CopyClaim label="Subject" value={subject} />
+                      <CopyClaim key={subject} label="Subject" value={subject} />
                       <p>
                         {openai ? (
                           <>
@@ -97,46 +96,71 @@ export function ProviderTrust({
                         )}
                       </p>
                     </>
-                  ) : (
-                    <>
-                      <strong>Workflow subject</strong>
+                  ) : null}
+                  {!identity.environmentId &&
+                    !state.subject &&
+                    (subject ? (
                       <p>
-                        Open{' '}
-                        <a
-                          href={'https://dashboard.render.com/wf/' + identity.workflowId}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        {manual
+                          ? 'Using the environment you selected.'
+                          : 'Using the web app’s environment. Check that the Workflow is there too.'}{' '}
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() => changeEnvironment('')}
                         >
-                          {state.slug} in Render
-                        </a>
-                        , click the environment name at the top, then paste that page’s URL below to
-                        get the subject.
+                          Change environment
+                        </button>
                       </p>
-                    </>
-                  )}
-                  {!identity.environmentId && !state.subject && (
-                    <label className="field">
-                      Render environment URL or ID
-                      <input
-                        type="text"
-                        value={environment}
-                        autoComplete="off"
-                        spellCheck={false}
-                        placeholder="https://dashboard.render.com/project/…"
-                        onChange={(event) => setEnvironment(event.target.value)}
-                      />
-                      {environment && !envId ? (
-                        <small>Enter an environment URL, an evm- ID or default.</small>
-                      ) : envId && envId === identity.suggestedEnvironmentId ? (
-                        <small>
-                          Suggested from this app. If the Workflow is in another environment, paste
-                          its URL here.
-                        </small>
-                      ) : !envId ? (
-                        <small>Use default only for a Workflow outside a project.</small>
-                      ) : null}
-                    </label>
-                  )}
+                    ) : (
+                      <>
+                        <strong>Copy the environment link from Render</strong>
+                        <p>
+                          Open{' '}
+                          <a
+                            href={'https://dashboard.render.com/wf/' + identity.workflowId}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {state.slug} in Render
+                          </a>
+                          . Click <strong>← Environment</strong> above the Workflow name in the left
+                          sidebar. Copy the full URL from your browser’s address bar.
+                        </p>
+                        <label className="field">
+                          Environment link
+                          <input
+                            type="text"
+                            value={environment}
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder="Paste the link to generate the subject"
+                            onChange={(event) => changeEnvironment(event.target.value)}
+                          />
+                        </label>
+                        {environment ? (
+                          <small role="alert">
+                            This link doesn’t identify an environment. Open the Workflow and click
+                            <strong> ← Environment</strong> before copying the URL.
+                          </small>
+                        ) : (
+                          <small>
+                            Look for the back arrow. The Environment option under Manage opens
+                            variables.
+                          </small>
+                        )}
+                        <details>
+                          <summary>Workflow outside a project?</summary>
+                          <button
+                            type="button"
+                            className="underline"
+                            onClick={() => changeEnvironment('default')}
+                          >
+                            Use the default environment
+                          </button>
+                        </details>
+                      </>
+                    ))}
                 </div>
                 <CopyClaim
                   label="Issuer URL"

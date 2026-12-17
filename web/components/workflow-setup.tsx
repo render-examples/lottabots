@@ -65,7 +65,6 @@ export function WorkflowSetup({
     [error, setError] = useState('');
   const [choice, setChoice] = useState<ModelProvider>();
   const [saved, setSaved] = useState<ModelProvider>();
-  const [environmentInput, setEnvironmentInput] = useState<string>();
   const [editing, setEditing] = useState(false);
   const query = useQuery({
     queryKey,
@@ -251,13 +250,13 @@ export function WorkflowSetup({
                   {supported && (
                     <form method="post" autoComplete="off" onSubmit={release}>
                       <ProviderTrust
-                        key={provider}
+                        key={[
+                          provider,
+                          state.identity?.workspaceId,
+                          state.identity?.workflowId,
+                        ].join(':')}
                         provider={provider}
                         state={state}
-                        environment={
-                          environmentInput ?? state.identity?.suggestedEnvironmentId ?? ''
-                        }
-                        setEnvironment={setEnvironmentInput}
                       />
                     </form>
                   )}

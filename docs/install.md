@@ -24,11 +24,12 @@ Add your workspace plan, applicable bandwidth, build and storage usage, Workflow
 The web app and Workflow share **one Render API key**. Use a dedicated workspace because the key can manage other Workflows and sandboxes in that workspace.
 
 1. Open [Create API key](https://dashboard.render.com/u/settings?add-api-key=) in **Account Settings → API Keys**. Name the key `Render Bots` and select the workspace where you’ll deploy.
-2. Click **Clear all** on the new key. For the full installation, set the six permissions below and leave the rest off.
+2. Click **Clear all** on the new key. For the full installation, use the table below and leave other permissions off.
 3. Click **Generate API key** and save it in a password manager. Render shows the full key once.
 
 | Render permission | Access | What it enables |
 | --- | --- | --- |
+| Services | Read (optional) | Suggest the web app’s environment for the Workflow. This permits reading service configuration across the workspace. Skip it to paste an environment link instead. |
 | Workflows | Read & write | Find this installation’s Workflow and release new versions |
 | Workflow secrets | Read & write | Verify the linked Workflow and save its settings and provider credentials |
 | Run workflow tasks | Run | Start and cancel bot tasks |
@@ -93,7 +94,7 @@ If the web service pins `MODEL_PROVIDER` or the installation predates guided set
 
 ### Workload identity for OpenAI and Anthropic
 
-1. Open **Team setup → Model providers**. You need a Render Pro workspace or higher and access to your provider’s security settings. Copy the **Subject**, **Issuer URL** and **Audience** from the guide. If Render omits the Workflow environment ID, the app suggests its own environment when available. Check that the Workflow is there or paste the correct environment settings URL. Use `default` only for a Workflow outside a project. Avoid wildcard access. See [Render’s OIDC guide](https://render.com/docs/oidc).
+1. Open **Team setup → Model providers**. You need a Render Pro workspace or higher and access to your provider’s security settings. Copy the **Subject**, **Issuer URL** and **Audience** from the guide. If the app suggests the web service’s environment, check that the Workflow runs there too. To choose the environment yourself, open the linked Workflow in Render. From **Project → Overview**, select the Workflow in the resource list first. Click **← Environment** above the Workflow name in the left sidebar. Copy the full URL from the address bar and paste it into **Environment link**. The app extracts the ID and remembers it in this tab. The **Environment** option under **Manage** opens variables. Choose **Use the default environment** only for a Workflow outside a project. Avoid wildcard access. See [Render’s OIDC guide](https://render.com/docs/oidc).
 2. In [OpenAI Security](https://platform.openai.com/settings/organization/security/workload-identity-provider), create a workload identity provider with the issuer and audience. Map your project service account by matching the `sub` claim to the complete **Subject** value. For Anthropic, ask an admin to create a Developer service account, add the issuer and paste **Subject** into the federation rule’s **Subject pattern** field in the [Claude Console](https://platform.claude.com/settings/workload-identity-federation).
 3. Select **Continue to provider IDs**. Enter the provider IDs and select **Save IDs and release**. Render supplies the rotating token file. This releases the linked Workflow at the app’s current revision. Team tasks stay off.
 4. When the Workflow is ready, select **Test connection**. This starts a short Workflow run that can incur compute charges. It checks token exchange without sending a model prompt or allocating a sandbox. If the provider rejects the mapping, compare the reported subject with the exact subject on the provider side. Check model access separately before enabling tasks.

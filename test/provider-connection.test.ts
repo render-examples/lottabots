@@ -5,6 +5,7 @@ import { testProviderConnection } from '../src/providers/connection-test.ts';
 import { createWorkflowSetup } from '../src/installation/workflow-setup.ts';
 import { environment, workflow } from './workflow-fixture.ts';
 import { record } from '../shared/contracts/validation.ts';
+import { environmentFrom } from '../web/lib/workflow-environment.ts';
 
 const workspaceId = 'tea-' + '1'.repeat(20);
 const workflowId = workflow.id;
@@ -191,6 +192,53 @@ test('authorization loss prevents dispatch and mismatched results cannot report 
   finish();
   assert.equal((await setup.status()).connection, 'unavailable');
   assert.equal(count(), 1);
+});
+
+test('the production breadcrumb supplies an environment without copying an ID', () => {
+  const dashboard = 'https://dashboard.render.com';
+  const path = '/project/prj-example/environment/' + envId;
+  assert.equal(environmentFrom(' ' + dashboard + path + '?view=list#resources '), envId);
+  assert.equal(environmentFrom(envId), envId);
+  assert.equal(environmentFrom('default'), 'default');
+  for (const value of [
+    dashboard + '/wf/wfl-example/env',
+    dashboard + '/project/prj-example',
+    dashboard + path + 'x',
+    'https://example.org' + path,
+    'https://name@dashboard.render.com' + path,
+    'http://dashboard.render.com' + path,
+  ])
+    assert.equal(environmentFrom(value), undefined);
+});
+
+test('returning to provider setup picks up newly granted Services read without a deploy', async () => {
+  const env = {
+    ...environment,
+    RENDER_WORKSPACE_ID: workspaceId,
+    GUIDED_TEAM_SETUP: 'true',
+    RENDER_SERVICE_ID: 'srv-web',
+    BRIDGE_SECRET: 'b'.repeat(40),
+  };
+  let reads = 0;
+  const setup = createWorkflowSetup(env, 'openai', async (url, init) => {
+    assert.equal(init?.method, 'GET');
+    const path = new URL(String(url)).pathname;
+    if (path === '/v1/workflows')
+      return Response.json([{ workflow: { ...workflow, ownerId: workspaceId } }]);
+    if (path.endsWith('/env-vars/BRIDGE_SECRET'))
+      return Response.json({ value: env.BRIDGE_SECRET });
+    if (path === '/v1/services/srv-web') {
+      reads++;
+      if (reads === 1) return new Response(null, { status: 403 });
+      return Response.json({ id: 'srv-web', ownerId: workspaceId, environmentId: envId });
+    }
+    throw Error('Unexpected request');
+  });
+  assert.ok(setup);
+  assert.equal((await setup.status()).identity?.suggestedEnvironmentId, undefined);
+  assert.equal((await setup.status()).identity?.suggestedEnvironmentId, envId);
+  assert.equal((await setup.status()).identity?.suggestedEnvironmentId, envId);
+  assert.equal(reads, 2);
 });
 
 test('missing environment only gets a suggestion from the same workspace and service', async () => {
