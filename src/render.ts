@@ -23,7 +23,7 @@ function workflowClient() {
 }
 
 export function sandboxClient() {
-  // Pinned SDK 1.7.0. Sandbox traffic must use the real Render API.
+  // Sandbox traffic must use the real Render API.
   // Local Workflow mode must not redirect sandbox requests to the dev server.
   const token = process.env.RENDER_API_KEY;
   const ownerId = process.env.RENDER_WORKSPACE_ID;
