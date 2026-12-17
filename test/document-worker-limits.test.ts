@@ -11,17 +11,22 @@ function gate() {
 
 test('document processing has two active slots and eight queued slots across callers', async () => {
   const held = gate();
-  let started = 0;
-  const authorize = async () => { started++; await held.pending; };
-  const jobs = Array.from({ length: 10 }, () => fileWorker(document, { authorize }));
+  // A slow worker can reauthorize every second without starting a new job.
+  const started = new Set<number>();
+  const jobs = Array.from({ length: 10 }, (_, index) => fileWorker(document, {
+    authorize: async () => {
+      started.add(index);
+      await held.pending;
+    },
+  }));
   try {
-    assert.equal(started, 2);
+    assert.equal(started.size, 2);
     await assert.rejects(fileWorker(document), /processing is busy/);
-    assert.equal(started, 2);
+    assert.equal(started.size, 2);
   } finally { held.release(); }
   const results = await Promise.all(jobs);
   assert.equal(results.length, 10);
-  assert.equal(started, 10);
+  assert.equal(started.size, 10);
   assert.match((await fileWorker(document)).preview, /Small test document/);
 });
 
