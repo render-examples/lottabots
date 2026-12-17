@@ -4,7 +4,7 @@ import { readUpload } from '../lib/read-upload';
 import { readGuideSession, saveGuideSession } from '../features/onboarding/guide-session';
 import type { GuideSession } from '../features/onboarding/guide-session';
 import { activeTask } from '../lib/conversation-activity';
-import type { OnboardingAction } from '../features/onboarding/actions';
+import { PERSONAL_FIRST_PROMPT, type OnboardingAction } from '../features/onboarding/actions';
 import {
   MultiplayerSidebar,
   type MultiplayerView,
@@ -317,10 +317,38 @@ export function WorkspacePage() {
     return operation.mutateAsync({ path, body, botId: avatarBot?.id });
   }
   const data = view;
-  if (dialog === 'team')
+  if (dialog === 'team') {
+    const personal = data?.bots.find((bot) => bot.templateId === 'personal' && !bot.deletingAt);
+    const prepare =
+      !!personal &&
+      !personal.chats.length &&
+      !personal.tasks.length &&
+      !drafts[personal.id] &&
+      !files[personal.id]?.length &&
+      !replies[personal.id];
     return (
       <TeamAdmin
         team={team}
+        starter={
+          personal && {
+            name: personal.name,
+            prepare,
+            open: () => {
+              if (prepare) {
+                draftVersions.current[personal.id] = (draftVersions.current[personal.id] || 0) + 1;
+                setDrafts((previous) =>
+                  previous[personal.id]
+                    ? previous
+                    : { ...previous, [personal.id]: PERSONAL_FIRST_PROMPT },
+                );
+              }
+              setDialog(null);
+              setArtifact(null);
+              setAccessBotId(null);
+              select(personal.id);
+            },
+          }
+        }
         tab={setup ?? 'team'}
         setTab={(tab) =>
           void navigate({ search: (previous) => ({ ...previous, setup: tab }), replace: true })
@@ -335,6 +363,7 @@ export function WorkspacePage() {
         }}
       />
     );
+  }
   const teamButton = team.data?.owner && (
     <TeamSetupButton
       compact={!!data?.bots.length && !panels.leftOpen && !roster}

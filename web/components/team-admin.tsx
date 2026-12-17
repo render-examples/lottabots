@@ -1,9 +1,10 @@
+import { PERSONAL_FIRST_PROMPT } from '../features/onboarding/actions';
 import type { TeamSetupTab } from '../lib/team-setup';
-import { WorkflowSetup } from './workflow-setup';
+import { WorkflowSetup, useWorkflowStatus } from './workflow-setup';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePrivateApi } from './private-session';
-import { ArrowRight, Users, RefreshCw, Settings2, Bot } from 'lucide-react';
+import { CircleCheck, ArrowRight, Users, RefreshCw, Settings2, Bot } from 'lucide-react';
 import { MODEL_PROVIDERS, type ModelProvider } from '../../shared/contracts/model-settings';
 import { Avatar, Logo } from './ui';
 import { PROVIDER_LABELS } from './provider-logo';
@@ -119,8 +120,8 @@ function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void
         <p>Open Model providers on your deployed site to connect a Workflow.</p>
       ) : info.canManageTasks && info.provider ? (
         <WorkflowSetup manual={manual} fallbackProvider={info.provider}>
-          <button type="button" className="button provider-link" onClick={openTasks}>
-            Go to bot tasks <ArrowRight size={16} />
+          <button type="button" className="button primary provider-next" onClick={openTasks}>
+            Continue to bot tasks <ArrowRight size={16} />
           </button>
         </WorkflowSetup>
       ) : (
@@ -131,7 +132,28 @@ function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void
   );
 }
 
-function TaskSetup({ info, openProviders }: { info: Owner; openProviders: () => void }) {
+type Starter = { name: string; prepare: boolean; open: () => void };
+
+function TaskSetup({
+  info,
+  openProviders,
+  invite,
+  onClose,
+  starter,
+}: {
+  info: Owner;
+  openProviders: () => void;
+  invite: () => void;
+  onClose: () => void;
+  starter?: Starter;
+}) {
+  const workflow = useWorkflowStatus(
+    !info.enabled && !info.local && info.canManageTasks && !!info.provider,
+  );
+  const verified =
+    workflow.isSuccess &&
+    workflow.data?.provider === info.provider &&
+    workflow.data?.connection === 'verified';
   const request = usePrivateApi(),
     client = useQueryClient();
   const [confirmed, setConfirmed] = useState(false),
@@ -159,14 +181,43 @@ function TaskSetup({ info, openProviders }: { info: Owner; openProviders: () => 
   }
   if (info.enabled)
     return (
-      <section className="owner-card">
-        <h2 aria-live="polite">Bot tasks are enabled</h2>
+      <section className="owner-card task-complete">
+        <h2 aria-live="polite">
+          <CircleCheck size={22} aria-hidden="true" /> Bot tasks are enabled
+        </h2>
         <p>
-          Everyone on your team can run bots. Runs can incur model, Workflow and sandbox charges.
+          Everyone on your team can now run bots. Runs can incur model, Workflow and sandbox
+          charges.
         </p>
-        {info.canManageTasks && <KeyPermissions />}
+        <div className="task-start">
+          <h3>{starter ? 'Try a message in ' + starter.name : 'Try a bot in Bot Hub'}</h3>
+          {starter?.prepare ? (
+            <p>
+              We’ll put “{PERSONAL_FIRST_PROMPT}” in the message box. Review it and press{' '}
+              <strong>Send</strong> when you’re ready.
+            </p>
+          ) : (
+            <p>
+              {starter ? 'Send a message' : 'Choose or create a bot and send a message'} to check
+              that your provider can reply.
+            </p>
+          )}
+          <div className="workflow-buttons">
+            <button type="button" className="button primary" onClick={starter?.open ?? onClose}>
+              {starter ? 'Open ' + starter.name : 'Open Bot Hub'} <ArrowRight size={16} />
+            </button>
+            <button type="button" className="button" onClick={invite}>
+              <Users size={16} /> Invite teammates
+            </button>
+          </div>
+        </div>
         {info.canManageTasks && (
-          <div className="owner-action">
+          <details className="task-settings">
+            <summary>Bot task settings</summary>
+            <p>
+              To change the provider or release again, finish outstanding tasks, stop active
+              sandboxes and turn tasks off.
+            </p>
             <button
               type="button"
               className="button"
@@ -175,16 +226,13 @@ function TaskSetup({ info, openProviders }: { info: Owner; openProviders: () => 
             >
               {busy ? 'Turning off…' : 'Turn off bot tasks'}
             </button>
-            <p>
-              To update credentials or release again, finish outstanding tasks, stop active
-              sandboxes and turn tasks off.
-            </p>
             {error && (
               <p className="error" role="alert">
                 {error}
               </p>
             )}
-          </div>
+            <KeyPermissions />
+          </details>
         )}
       </section>
     );
@@ -235,14 +283,22 @@ function TaskSetup({ info, openProviders }: { info: Owner; openProviders: () => 
   );
   return (
     <section className="owner-card">
-      <h2 aria-live="polite">Bot tasks are off</h2>
-      <p>
-        Check your team’s {info.provider ? PROVIDER_LABELS[info.provider] : 'model'} connection
-        before enabling tasks.
-      </p>
-      <button className="button provider-link" type="button" onClick={openProviders}>
-        Manage model providers <ArrowRight size={16} />
-      </button>
+      <h2 aria-live="polite">Enable bot tasks</h2>
+      {verified && info.provider ? (
+        <p role="status" className="task-verified">
+          <CircleCheck size={17} aria-hidden="true" />
+          {PROVIDER_LABELS[info.provider]} connection verified
+        </p>
+      ) : (
+        <p>
+          Before enabling tasks, check your team’s{' '}
+          {info.provider ? PROVIDER_LABELS[info.provider] : 'model'} connection in{' '}
+          <button type="button" className="underline" onClick={openProviders}>
+            Model providers
+          </button>
+          .
+        </p>
+      )}
       {activation}
     </section>
   );
@@ -265,11 +321,13 @@ export function TeamSetupButton({ compact, onClick }: { compact: boolean; onClic
 
 export function TeamAdmin({
   team,
+  starter,
   tab,
   setTab,
   onClose,
 }: {
   team: ReturnType<typeof useInvitations>;
+  starter?: Starter;
   tab: TeamSetupTab;
   setTab: (tab: TeamSetupTab) => void;
   onClose: () => void;
@@ -357,17 +415,22 @@ export function TeamAdmin({
             {tab === 'providers' && <ProviderSetup info={info} openTasks={() => setTab('tasks')} />}
             {tab === 'tasks' && (
               <TaskSetup
-                key={String(info.enabled)}
+                key={String(info.enabled) + ':' + info.provider}
+                starter={starter}
+                invite={() => setTab('team')}
+                onClose={onClose}
                 info={info}
                 openProviders={() => setTab('providers')}
               />
             )}
-            <p className="owner-later">
-              You can return to Team setup from the Bot Hub sidebar.{' '}
-              <button className="underline" onClick={onClose}>
-                Skip for now
-              </button>
-            </p>
+            {!(info.enabled && tab === 'tasks') && (
+              <p className="owner-later">
+                You can return to Team setup from the Bot Hub sidebar.{' '}
+                <button className="underline" onClick={onClose}>
+                  Skip for now
+                </button>
+              </p>
+            )}
           </>
         )}
       </main>

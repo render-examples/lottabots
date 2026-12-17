@@ -166,7 +166,7 @@
 }
 .render-key-help dl {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px 14px;
   margin: 14px 0;
   font-size: 14px;
@@ -264,8 +264,7 @@
 }
 .workflow-setup h3,
 .trust-console,
-.workflow-buttons,
-.connection-check {
+.workflow-buttons {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -273,15 +272,80 @@
 .workflow-setup h3 {
   font-size: 18px;
 }
-.workflow-buttons,
-.connection-check {
+.workflow-buttons {
   flex-wrap: wrap;
   margin-top: 16px;
 }
-.connection-check p {
-  flex: 1 1 210px;
-  margin: 0;
+.connection-actions p {
+  margin-top: 8px;
   font-size: 13px;
+}
+.provider-success {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  padding-block: 20px;
+  border-block: 1px solid var(--border);
+}
+.provider-success [role='status'] {
+  flex: 1 1 280px;
+}
+.provider-success p {
+  font-size: 13px;
+  margin-top: 5px;
+}
+.task-complete h2,
+.owner-card .task-verified {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.provider-success h3 svg,
+.task-complete h2 svg,
+.task-verified svg {
+  color: var(--success);
+  flex-shrink: 0;
+}
+.owner-card .task-verified {
+  color: var(--text);
+  margin-top: 14px;
+}
+.owner-card .task-start {
+  margin-top: 20px;
+  padding: clamp(14px, 3vw, 20px);
+  border-radius: var(--radius-control);
+  background: var(--bg-secondary);
+}
+.task-start h3 {
+  font-size: 17px;
+}
+.task-start strong {
+  color: var(--text);
+}
+.owner-card .task-settings {
+  margin-top: 20px;
+}
+.task-settings summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+.task-settings > .button {
+  margin-block: 12px 4px;
+}
+.owner-card .connection-options + .render-key-help,
+.owner-card .workflow-setup + .render-key-help {
+  margin-top: 12px;
+}
+@media (max-width: 560px) {
+  .provider-success .button,
+  .workflow-buttons .button,
+  .owner-action .button.primary {
+    width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 .trust-guide {
   display: grid;

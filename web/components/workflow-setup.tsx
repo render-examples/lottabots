@@ -1,3 +1,4 @@
+import { CircleCheck } from 'lucide-react';
 import { LoadingLabel } from './loading';
 import { ApiError } from '../lib/api';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -52,6 +53,20 @@ function pending(state: WorkflowSetupState) {
   );
 }
 
+export function useWorkflowStatus(enabled = true) {
+  const request = usePrivateApi();
+  return useQuery({
+    enabled,
+    queryKey,
+    queryFn: ({ signal }) => request<WorkflowSetupState | null>(path, undefined, signal),
+    retry: false,
+    refetchInterval: ({ state }) =>
+      state.data && pending(state.data) && state.dataUpdateCount < pollLimit && !state.error
+        ? 3000
+        : false,
+  });
+}
+
 export function WorkflowSetup({
   fallbackProvider,
   children,
@@ -68,15 +83,7 @@ export function WorkflowSetup({
   const [choice, setChoice] = useState<ModelProvider>();
   const [saved, setSaved] = useState<ModelProvider>();
   const [editing, setEditing] = useState(false);
-  const query = useQuery({
-    queryKey,
-    queryFn: ({ signal }) => request<WorkflowSetupState | null>(path, undefined, signal),
-    retry: false,
-    refetchInterval: ({ state }) =>
-      state.data && pending(state.data) && state.dataUpdateCount < pollLimit && !state.error
-        ? 3000
-        : false,
-  });
+  const query = useWorkflowStatus();
   const state = query.data;
   if (query.isPending)
     return (
@@ -117,6 +124,7 @@ export function WorkflowSetup({
   const ready = state.status === 'ready';
   const supported = provider === 'openai' || provider === 'anthropic';
   const verified = state.connection === 'verified';
+  const connected = verified && !editing && !busy && !saving;
   const showForm = !busy && (editing || (!ready && !verified));
   const environment = state.identity
     ? 'https://dashboard.render.com/wf/' + state.identity.workflowId + '/env'
@@ -172,6 +180,28 @@ export function WorkflowSetup({
     >
       Release with existing settings
     </button>
+  );
+  const connectionActions = (
+    <div className="connection-actions">
+      <div className="workflow-buttons">
+        <button
+          type="button"
+          className={ready && !verified ? 'button primary' : 'button'}
+          onClick={() => void send({ action: 'test' })}
+        >
+          Test connection
+        </button>
+        {!showForm && (
+          <button type="button" className="button" onClick={() => setEditing(true)}>
+            Update connection settings
+          </button>
+        )}
+      </div>
+      <p>
+        Testing starts a short Workflow run to check authentication. It sends no model prompt and
+        starts no sandbox.
+      </p>
+    </div>
   );
   return (
     <div className="owner-action workflow-setup">
@@ -231,11 +261,10 @@ export function WorkflowSetup({
           )}
         </div>
       )}
-      {!switching && (
+      {!switching && !connected && (
         <h3>
           <ProviderLogo provider={provider} />
-          {verified && !editing ? 'Connected to ' : 'Connect '}
-          {PROVIDER_LABELS[provider]}
+          Connect {PROVIDER_LABELS[provider]}
         </h3>
       )}
       {error && (
@@ -243,7 +272,24 @@ export function WorkflowSetup({
           {error}
         </p>
       )}
-      {switching ? null : saving || busy ? (
+      {switching ? null : connected ? (
+        <>
+          <div className="provider-success">
+            <div role="status">
+              <h3>
+                <CircleCheck size={20} aria-hidden="true" /> Connected to{' '}
+                {PROVIDER_LABELS[provider]}
+              </h3>
+              <p>{results.verified}</p>
+            </div>
+            {children}
+          </div>
+          <details className="connection-options">
+            <summary>Connection settings</summary>
+            {connectionActions}
+          </details>
+        </>
+      ) : saving || busy ? (
         <div className="workflow-progress">
           <div role="status" aria-atomic="true">
             {saving || query.isFetching || autoChecking ? (
@@ -333,27 +379,7 @@ export function WorkflowSetup({
               </div>
             </>
           )}
-          {(ready || state.status === 'idle') && !editing && (
-            <div className="connection-check">
-              <button
-                type="button"
-                className={ready && !verified ? 'button primary' : 'button'}
-                onClick={() => void send({ action: 'test' })}
-              >
-                Test connection
-              </button>
-              <p>
-                Checks the released Workflow’s authentication. Uses a short Workflow run. No model
-                prompt or sandbox.
-              </p>
-            </div>
-          )}
-          {!showForm && (
-            <button className="underline" onClick={() => setEditing(true)}>
-              Update connection settings
-            </button>
-          )}
-          {!editing && verified && children}
+          {(ready || state.status === 'idle') && !editing && connectionActions}
           {!verified && !editing && (
             <details>
               <summary>Prefer the Render Dashboard?</summary>
