@@ -24,12 +24,12 @@ Add your workspace plan, applicable bandwidth, build and storage usage, Workflow
 The web app and Workflow share **one Render API key**. Use a dedicated workspace because the key can manage other Workflows and sandboxes in that workspace.
 
 1. Open [Create API key](https://dashboard.render.com/u/settings?add-api-key=) in **Account Settings → API Keys**. Name the key `Render Bots` and select the workspace where you’ll deploy.
-2. Click **Clear all** on the new key. For the full installation, use the table below and leave other permissions off.
+2. Click **Clear all** on the new key and select the recommended permissions below. Under **Services**, set **Web and private services, static sites, background workers, and cron jobs** to **Read** for automatic environment detection. Leave **Environment variables and secret files** off.
 3. Click **Generate API key** and save it in a password manager. Render shows the full key once.
 
 | Render permission | Access | What it enables |
 | --- | --- | --- |
-| Services | Read (optional) | Suggest the web app’s environment for the Workflow. This permits reading service configuration across the workspace. Skip it to paste an environment link instead. |
+| Services | Read | Read service configuration across the workspace. The Blueprint puts the web app and Workflow in the same environment, so setup can use the web app’s environment to generate the Workflow subject. |
 | Workflows | Read & write | Find this installation’s Workflow and release new versions |
 | Workflow secrets | Read & write | Verify the linked Workflow and save its settings and provider credentials |
 | Run workflow tasks | Run | Start and cancel bot tasks |
@@ -37,7 +37,7 @@ The web app and Workflow share **one Render API key**. Use a dedicated workspace
 | Sandbox execution and file transfer | Execute | Run commands and move files |
 | Manage sandbox credentials | Write | Add, edit and delete bot credentials. You can leave this off if you don’t use that feature. |
 
-**Already have a key for this installation?** Open [API Keys](https://dashboard.render.com/u/settings#api-keys), click the gear next to the key, adjust its [permissions](https://render.com/docs/api-keys) and click **Save changes**. You can keep using the same key. Don’t apply **Clear all** to an existing key used by other services.
+**Already have a key for this installation?** Open [API Keys](https://dashboard.render.com/u/settings#api-keys), select the key’s [permissions](https://render.com/docs/api-keys) (for example, **Restricted**) and add **Services → Read**. Leave its other permissions unchanged. Click **Save changes** and reload **Team setup → Model providers**. No redeploy is needed. If you prefer to keep this permission off, paste the environment link during provider setup.
 
 ## 1. Deploy a private copy
 

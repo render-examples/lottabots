@@ -134,7 +134,7 @@ export function ProviderTrust({
                             value={environment}
                             autoComplete="off"
                             spellCheck={false}
-                            placeholder="Paste the link to generate the subject"
+                            placeholder="Paste the environment link"
                             onChange={(event) => changeEnvironment(event.target.value)}
                           />
                         </label>
@@ -149,6 +149,17 @@ export function ProviderTrust({
                             variables.
                           </small>
                         )}
+                        <small>
+                          For automatic detection, grant <strong>Services → Read</strong> on the{' '}
+                          <a
+                            href="https://dashboard.render.com/u/settings#api-keys"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            existing Render key
+                          </a>{' '}
+                          and reload this page.
+                        </small>
                         <details>
                           <summary>Workflow outside a project?</summary>
                           <button

@@ -39,7 +39,7 @@ function KeyPermissions() {
       </p>
       <dl>
         <dt>Services</dt>
-        <dd>Read (optional for automatic environment lookup)</dd>
+        <dd>Read (recommended for automatic environment detection)</dd>
         <dt>Workflows</dt>
         <dd>Read &amp; write</dd>
         <dt>Workflow secrets</dt>
