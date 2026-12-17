@@ -47,24 +47,19 @@ async function renderPending() {
         startOnLoad: false,
         securityLevel: 'strict',
         suppressErrorRendering: true,
-        maxTextSize: maximumDiagramLength,
-        maxEdges: 500,
+        limits: { maxSourceLength: maximumDiagramLength, maxEdges: 500 },
         theme: request.dark ? 'dark' : 'default',
-        htmlLabels: false,
         // Diagram directives cannot loosen rendering policy or inject custom CSS.
         secure: [
           'secure',
           'securityLevel',
           'startOnLoad',
-          'maxTextSize',
-          'maxEdges',
           'suppressErrorRendering',
-          'htmlLabels',
           'themeCSS',
           'fontFamily',
         ],
       });
-      const result = await mermaid.render(`diagram-${++sequence}`, request.source, container);
+      const result = await mermaid.render(`diagram-${++sequence}`, request.source);
       if (queued) continue;
       container.innerHTML = result.svg;
       // Diagrams are visual only. Do not bind Mermaid's optional link/click handlers.
