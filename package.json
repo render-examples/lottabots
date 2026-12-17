@@ -25,7 +25,7 @@
     "lint": "oxlint --type-aware --deny-warnings src shared scripts workspace/*.ts browser-workers/*.ts desktop/image/*.ts",
     "format": "oxfmt --write src shared scripts workspace/*.ts browser-workers/*.ts desktop/image/*.ts",
     "format:check": "oxfmt --check src shared scripts workspace/*.ts browser-workers/*.ts desktop/image/*.ts",
-    "check:agent-contracts": "node --test test/git-transfer.test.ts test/model-tool-contracts.test.ts test/claude-computer.test.ts test/desktop-input.test.ts test/bot-tool-provider.test.ts test/providers-openai.test.mjs test/providers-openrouter.test.ts test/providers-gemini.test.ts test/model-intensity.test.ts test/shared-tools.test.ts test/shared-coding.test.ts test/worker-status-recovery.test.ts test/workflow-registration.test.mjs",
+    "check:agent-contracts": "node --test test/git-transfer.test.ts test/model-tool-contracts.test.ts test/claude-computer.test.ts test/desktop-input.test.ts test/bot-tool-provider.test.ts test/providers-openai.test.mjs test/providers-openrouter.test.ts test/providers-gemini.test.ts test/model-intensity.test.ts test/shared-tools.test.ts test/shared-coding.test.ts test/worker-status-recovery.test.ts test/render-workflow-credentials.test.ts test/render-sandbox-client.test.ts test/workflow-registration.test.mjs",
     "notifications:generate": "node scripts/generate-notification-worker.ts",
     "notifications:check-generated": "node scripts/generate-notification-worker.ts --check",
     "mermaid:generate": "node scripts/generate-mermaid-renderer.ts",
