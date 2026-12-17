@@ -290,6 +290,13 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
     fields: {},
     revision: record(await (await request(wf, undefined, me.headers)).json()).revision,
   };
+  const diagnostic = { action: 'test', revision: release.revision };
+  assert.equal((await request(wf, diagnostic, other.headers)).status, 403);
+  assert.equal((await request(wf, diagnostic, { cookie: me.headers.cookie })).status, 403);
+  assert.equal(
+    (await request(wf, diagnostic, { ...me.headers, origin: 'https://other.example' })).status,
+    403,
+  );
   assert.equal((await request(wf, release, { cookie: me.headers.cookie })).status, 403);
   assert.equal((await request(wf, release, other.headers)).status, 403);
   assert.equal(

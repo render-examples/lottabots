@@ -232,11 +232,7 @@
   border-radius: var(--radius-control);
   padding: 10px 12px;
 }
-.workflow-setup form > div:last-child {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+
 .workflow-setup summary {
   cursor: pointer;
   color: var(--text-secondary);
@@ -244,4 +240,83 @@
 .workflow-setup details,
 .workflow-setup > button {
   margin-top: 16px;
+}
+.workflow-setup h3,
+.trust-console,
+.workflow-buttons,
+.connection-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.workflow-setup h3 {
+  font-size: 18px;
+}
+.workflow-buttons,
+.connection-check {
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.connection-check p {
+  flex: 1 1 210px;
+  margin: 0;
+  font-size: 13px;
+}
+.trust-guide {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.trust-guide .button,
+.trust-console {
+  justify-self: start;
+}
+.trust-guide .field {
+  display: grid;
+  gap: 6px;
+}
+.trust-guide small {
+  color: var(--text-secondary);
+}
+.trust-claim {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.trust-claim strong {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.trust-claim code {
+  grid-column: 1;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.trust-claim button {
+  grid-column: 2;
+  grid-row: 1/3;
+  padding: 9px;
+}
+
+.workflow-setup .trust-guide .underline {
+  justify-self: start;
+}
+@media (max-width: 480px) {
+  .trust-guide {
+    padding: 12px;
+  }
+  .workflow-buttons .button,
+  .connection-check .button {
+    width: 100%;
+    white-space: normal;
+  }
 }

@@ -1,33 +1,49 @@
-import { SelectField } from './select-field';
 import { ApiError } from '../lib/api';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePrivateApi } from './private-session';
-import { PROVIDER_LABELS } from './provider-logo';
+import { ProviderLogo, PROVIDER_LABELS } from './provider-logo';
+import { ProviderTrust } from './provider-trust';
 import type { ModelProvider } from '../../shared/contracts/model-settings';
-import {
-  workflowFields,
-  type CredentialMode,
-  type WorkflowSetupState,
-} from '../../shared/contracts/workflow-setup';
+import type { WorkflowSetupState } from '../../shared/contracts/workflow-setup';
 
 const path = '/api/team/workflow';
 const queryKey = ['team-workflow'];
 const messages = {
   idle: '',
-  saving: 'Saving Workflow settings…',
-  building: 'Render is building your Workflow…',
-  registering: 'Render is registering your bot tasks…',
-  ready:
-    'Workflow ready. Render registered your tasks. The release does not test your provider credentials.',
-  failed: 'Release failed. Check the build and registration logs in Render before trying again.',
-  uncertain: 'Check the Workflow environment and release history in Render before trying again.',
+  saving: 'Saving settings…',
+  building: 'Building your Workflow…',
+  registering: 'Registering tasks…',
+  ready: 'Workflow ready.',
+  failed: 'The release failed. Review the build logs in Render.',
+  uncertain: 'Check the release history in Render before making another change.',
+};
+const results = {
+  checking: 'Testing the connection…',
+  verified: 'Authentication verified. Model access and billing are separate.',
+  rejected:
+    'Authentication failed. Check the provider IDs, audience and exact subject in your provider settings.',
+  missing:
+    'The Workflow is missing provider settings. Check the IDs or environment variables and release again.',
+  unavailable:
+    'Couldn’t verify this connection. Check your Workflow release and Render key permissions.',
+  uncertain: 'Check the run in Render before starting another test.',
 };
 const dashboard = (
   <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
     Render Dashboard
   </a>
 );
+const keyNames = {
+  anthropic: 'ANTHROPIC_API_KEY',
+  gemini: 'GEMINI_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
+};
+function pending(state: WorkflowSetupState) {
+  return (
+    ['saving', 'building', 'registering'].includes(state.status) || state.connection === 'checking'
+  );
+}
 
 export function WorkflowSetup({
   provider,
@@ -44,21 +60,14 @@ export function WorkflowSetup({
     client = useQueryClient();
   const [saving, setSaving] = useState(false),
     [error, setError] = useState('');
-  const [mode, setMode] = useState<CredentialMode>(
-    provider === 'openai' ? 'workload-identity' : 'api-key',
-  );
   const [editing, setEditing] = useState(false);
-  const fields = workflowFields[provider];
   const query = useQuery({
     queryKey,
     queryFn: ({ signal }) => request<WorkflowSetupState | null>(path, undefined, signal),
     retry: false,
     refetchInterval: ({ state }) =>
-      state.data &&
-      ['saving', 'building', 'registering'].includes(state.data.status) &&
-      state.dataUpdateCount < 150 &&
-      !state.error
-        ? 4000
+      state.data && pending(state.data) && state.dataUpdateCount < 150 && !state.error
+        ? 3000
         : false,
   });
   const state = query.data;
@@ -67,11 +76,17 @@ export function WorkflowSetup({
     return (
       <div className="owner-action">
         <p role="alert">
-          Couldn’t check the Workflow. Check the {dashboard} before releasing again.
+          Couldn’t verify the linked Workflow. Check the {dashboard} and your Render key
+          permissions.
         </p>
-        <button className="button" onClick={() => void query.refetch()}>
-          Check status
+        <button className="button" disabled={query.isFetching} onClick={() => void query.refetch()}>
+          Check again
         </button>
+        <details>
+          <summary>Manual setup</summary>
+          {manual}
+          {children}
+        </details>
       </div>
     );
   if (!state)
@@ -81,57 +96,75 @@ export function WorkflowSetup({
         {children}
       </>
     );
-  const pending = ['saving', 'building', 'registering'].includes(state.status);
+  const busy = pending(state);
   const ready = state.status === 'ready';
-  async function release(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (saving || pending || !state) return;
-    const form = event.currentTarget;
-    const fields = Object.fromEntries(new FormData(form));
-    form.reset();
-    onRelease();
+  const supported = provider === 'openai' || provider === 'anthropic';
+  const verified = state.connection === 'verified';
+  const showForm = !busy && (editing || (!ready && !verified));
+  const environment = state.identity
+    ? 'https://dashboard.render.com/wf/' + state.identity.workflowId + '/env'
+    : 'https://dashboard.render.com/';
+  async function send(payload: Record<string, unknown>) {
+    if (!state || saving || busy) return;
     setSaving(true);
     setError('');
+    onRelease();
     try {
       await client.cancelQueries({ queryKey });
       const result = await request<WorkflowSetupState>(path, {
-        provider,
-        mode,
-        fields,
+        ...payload,
         revision: state.revision,
-        confirmed: true,
       });
       client.setQueryData(queryKey, result);
       setEditing(false);
     } catch (e) {
       setError(
-        e instanceof ApiError
-          ? e.message
-          : 'Check the release history in Render before trying again.',
+        e instanceof ApiError ? e.message : 'Check Render before starting another operation.',
       );
       await query.refetch();
     } finally {
       setSaving(false);
     }
   }
+  function release(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    if (!Object.keys(fields).length) return;
+    void send({ provider, mode: 'workload-identity', fields, confirmed: true });
+  }
+  const reuse = (
+    <button
+      type="button"
+      className="button"
+      onClick={() => void send({ provider, mode: 'existing', fields: {}, confirmed: true })}
+    >
+      Release with existing settings
+    </button>
+  );
   return (
     <div className="owner-action workflow-setup">
-      <h3>{ready && !editing ? 'Workflow released' : 'Connect ' + PROVIDER_LABELS[provider]}</h3>
+      <h3>
+        <ProviderLogo provider={provider} />
+        {verified && !editing ? 'Connected to ' : 'Connect '}
+        {PROVIDER_LABELS[provider]}
+      </h3>
+      {error && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
       {saving ? (
-        <p role="status">Saving settings and requesting a release…</p>
+        <p role="status">Sending request…</p>
       ) : (
         <>
-          {state.status !== 'idle' && (
-            <p role="status">
-              {messages[state.status]} {!ready && dashboard}
+          {state.status !== 'idle' && <p role="status">{messages[state.status]}</p>}
+          {state.connection && <p role="status">{results[state.connection]}</p>}
+          {state.subject && !verified && (
+            <p>
+              Workflow subject <code>{state.subject}</code>
             </p>
           )}
-          {error && (
-            <p role="alert" className="error">
-              {error} {dashboard}
-            </p>
-          )}
-          {pending ? (
+          {busy ? (
             <button
               className="button"
               disabled={query.isFetching}
@@ -139,96 +172,85 @@ export function WorkflowSetup({
             >
               Check status
             </button>
-          ) : ready && !editing ? (
-            <button className="underline" onClick={() => setEditing(true)}>
-              Update credentials or release again
-            </button>
           ) : (
-            <form method="post" autoComplete="off" onSubmit={(event) => void release(event)}>
-              <SelectField
-                label="Credentials"
-                value={mode}
-                options={[
-                  ...(fields['api-key'] ? [{ value: 'api-key', label: 'API key' }] : []),
-                  ...(fields['workload-identity']
-                    ? [{ value: 'workload-identity', label: 'Workload identity' }]
-                    : []),
-                  { value: 'existing', label: 'Use existing Workflow credentials' },
-                ]}
-                onChange={(value) => {
-                  if (value === 'api-key' || value === 'workload-identity' || value === 'existing')
-                    setMode(value);
-                }}
-              />
-              {mode === 'workload-identity' && (
-                <p>
-                  First{' '}
-                  <a href="https://render.com/docs/oidc" target="_blank" rel="noopener noreferrer">
-                    set up trust with {PROVIDER_LABELS[provider]}
-                  </a>
-                  . Enter the IDs from your provider. Render supplies the token file.
-                </p>
-              )}
-              {mode === 'api-key' && provider === 'anthropic' && (
-                <p>
-                  If you already use workload identity, remove federation settings in Render before
-                  switching to an API key.
-                </p>
-              )}
-              {Object.entries(fields[mode] ?? {}).map(([name, label]) => (
-                <label key={name} className="field">
-                  {mode === 'api-key' ? PROVIDER_LABELS[provider] + ' API key' : label}
-                  <input
-                    name={name}
-                    required
-                    maxLength={2048}
-                    pattern="[!-~]+"
-                    type={mode === 'api-key' ? 'password' : 'text'}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </label>
-              ))}
-              {(provider === 'gemini' || provider === 'openrouter') && (
-                <p>
-                  You’ll also need a qualified model in the shared tool catalog before enabling
-                  tasks.
-                </p>
-              )}
-              <p>
-                {mode !== 'existing' &&
-                  'The app sends these values to Render to replace the matching Workflow settings. It keeps no copy. '}
-                This releases <strong>{state.slug}</strong> at the app’s current commit{' '}
-                <code>{state.commit.slice(0, 7)}</code>.
-              </p>
-              <div>
-                <button className="button primary">
-                  {mode === 'existing' ? 'Release Workflow' : 'Save and release Workflow'}
-                </button>
-                {ready && (
-                  <button type="button" className="button" onClick={() => setEditing(false)}>
-                    Cancel
-                  </button>
-                )}
-              </div>
-            </form>
-          )}
-          {ready && !editing && (
             <>
-              <p>
-                To test your provider, open <strong>{state.slug}</strong> in the {dashboard} and run{' '}
-                <code>verify-model-tools</code> with no arguments. This optional check makes a
-                billable model request. Look for <code>ok: true</code>.
-              </p>
-              {children}
+              {showForm && (
+                <>
+                  {supported && (
+                    <form method="post" autoComplete="off" onSubmit={release}>
+                      <ProviderTrust provider={provider} state={state} />
+                    </form>
+                  )}
+                  {provider !== 'openai' && (
+                    <details open={!supported}>
+                      <summary>Use an API key in Render</summary>
+                      <p>
+                        Open{' '}
+                        <a href={environment} target="_blank" rel="noopener noreferrer">
+                          {state.slug} → Environment
+                        </a>
+                        . Set <code>{keyNames[provider]}</code> there.
+                        {provider === 'anthropic' ? (
+                          <>
+                            {' '}
+                            Set <code>MODEL_AUTH_MODE</code> to <code>api-key</code>. Remove any
+                            previous Anthropic federation settings before switching.
+                          </>
+                        ) : (
+                          <> You also need a qualified model in the shared tool catalog.</>
+                        )}
+                      </p>
+                      <p>
+                        Save the variables in Render, then return here and release with existing
+                        settings. Keep the key out of Bot Hub.
+                      </p>
+                      <div className="workflow-buttons">{reuse}</div>
+                    </details>
+                  )}
+                  <div className="workflow-buttons">
+                    {provider === 'openai' && (
+                      <details>
+                        <summary>Already set up in Render?</summary>
+                        {reuse}
+                      </details>
+                    )}
+                    {editing && (
+                      <button className="button" onClick={() => setEditing(false)}>
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+              {supported && (ready || state.status === 'idle') && !editing && (
+                <div className="connection-check">
+                  <button
+                    type="button"
+                    className={ready && !verified ? 'button primary' : 'button'}
+                    onClick={() => void send({ action: 'test' })}
+                  >
+                    Test connection
+                  </button>
+                  <p>
+                    Checks the released Workflow’s authentication. Uses a short Workflow run. No
+                    model prompt or sandbox.
+                  </p>
+                </div>
+              )}
+              {!showForm && (
+                <button className="underline" onClick={() => setEditing(true)}>
+                  Update connection settings
+                </button>
+              )}
+              {!editing && (verified || (ready && !supported)) && children}
+              {!verified && !editing && (supported || !ready) && (
+                <details>
+                  <summary>Prefer the Render Dashboard?</summary>
+                  {manual}
+                  {children}
+                </details>
+              )}
             </>
-          )}
-          {state.status === 'idle' && (
-            <details>
-              <summary>Prefer the Render Dashboard?</summary>
-              {manual}
-              {children}
-            </details>
           )}
         </>
       )}

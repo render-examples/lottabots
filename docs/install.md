@@ -89,17 +89,24 @@ Each recipient opens their link, enters their name, saves a new personal key and
 
 As the installation owner, open **Team setup → Bot tasks** in your deployed app. You can skip this step and invite teammates while tasks are off.
 
-1. Choose how to authenticate with the provider selected during owner setup. For workload identity, [configure trust with the provider](https://render.com/docs/oidc) first. Render supplies the identity token file automatically.
-2. Enter the requested IDs or API key. Select **Save and release Workflow**. To keep the current settings instead, choose **Use existing Workflow credentials** and select **Release Workflow**.
-3. Wait for **Workflow ready**. The app releases `render-bots-tasks` at the commit running on the web service. You can close the page and return to it while Render builds and registers tasks. This does not start a bot or turn on team access.
+### Workload identity for OpenAI and Anthropic
 
-![The owner sets up OpenAI workload identity and releases the Workflow.](media/release-workflow.png)
+1. Open **Team setup → Bot tasks**. You need a Render Pro workspace or higher and an administrator for your provider. Copy the issuer, audience and exact Workflow subject from the guide. If Render omits the Workflow environment ID, the app suggests its own environment when available. Check that the Workflow is there or paste the correct environment settings URL. Use `default` only for a Workflow outside a project. Avoid wildcard access. See [Render’s OIDC guide](https://render.com/docs/oidc).
+2. In [OpenAI Security](https://platform.openai.com/settings/organization/security/workload-identity-provider), create an identity provider and map the exact subject to a project service account. For Anthropic, create a Developer service account and configure the issuer and federation rule in the [Claude Console](https://platform.claude.com/settings/workload-identity-federation).
+3. Select **I’ve set up trust**. Enter the provider IDs and select **Save IDs and release**. Render supplies the rotating token file. This releases the linked Workflow at the app’s current revision. Team tasks stay off.
+4. When the Workflow is ready, select **Test connection**. This starts a short Workflow run that can incur compute charges. It checks token exchange without sending a model prompt or allocating a sandbox. If the provider rejects the mapping, compare the reported subject with the exact subject on the provider side. Check model access separately before enabling tasks.
+
+### Using a key in the Render Dashboard
+
+For Anthropic, Gemini or OpenRouter, open **Use an API key in Render**. Follow the link to the linked Workflow’s **Environment** page. Set the variables listed below and save them in Render. Return to the app and select **Release with existing settings**. For Anthropic, **Test connection** checks access to the models list. OpenAI requires workload identity.
+
+Provider API keys belong in Render. The app accepts provider IDs only. The web service still has a Render workspace key with permission to manage Workflow secrets. Restrict its scope and access to your installation.
 
 The first in-app release sets `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER` on the Workflow if absent. Existing values must match the installation. For a manual release, set those two variables yourself before releasing.
 
 The web service forwards the submitted values to Render over HTTPS. It does not save them to the app database or return stored credentials to the browser. The app updates individual Workflow variables. If a save fails, some values may already have changed. Check **render-bots-tasks → Environment** in the Render Dashboard. If a release is uncertain or the web service restarted, check the Workflow’s release history before requesting another release. Progress tracking lasts for the current web process.
 
-For manual setup, choose **Prefer the Render Dashboard?** and follow the instructions there. This also works for a Render key without permission to edit Workflow secrets or create versions. The automatic release path requires the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off. To change credentials later, first turn off tasks, then select **Update credentials or release again** if shown.
+For manual setup, choose **Prefer the Render Dashboard?** and follow the instructions there. This also works for a Render key without permission to edit Workflow secrets or create versions. The automatic release path requires the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off. To change credentials later, first turn off tasks, then select **Update connection settings** if shown.
 
 The web service signs its HTTPS address for each run. The Workflow verifies that address before sending updates. New Blueprint installations need no `RELAY_URL`. Existing Workflow overrides (`RELAY_URL` or `PUBLIC_URL`) still take precedence. Keep them during upgrades until both services are updated and previous runs have finished. The [manual setup](../MANUAL.md) still requires a callback address.
 

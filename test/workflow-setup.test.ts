@@ -117,9 +117,6 @@ for (const [provider, mode, keys] of [
       'ANTHROPIC_WORKSPACE_ID',
     ],
   ],
-  ['anthropic', 'api-key', ['ANTHROPIC_API_KEY']],
-  ['gemini', 'api-key', ['GEMINI_API_KEY']],
-  ['openrouter', 'api-key', ['OPENROUTER_API_KEY']],
   ['openai', 'existing', []],
 ] as const) {
   test(
@@ -204,21 +201,39 @@ test('deployment metadata is required and the browser cannot choose target, revi
   assert.deepEqual(render.writes, []);
   assert.deepEqual(render.releases, []);
 });
-test('existing federation prevents an Anthropic API-key switch', async () => {
-  const { render, setup } = fixture('anthropic');
-  render.federated = true;
-  const result = await setup.release(
-    {
-      provider: 'anthropic',
+test('rejects legacy key submissions and keys disguised as provider IDs before any request', async () => {
+  for (const provider of ['anthropic', 'gemini', 'openrouter'] as const) {
+    const { render, setup } = fixture(provider);
+    const revision = (await setup.status()).revision;
+    const input = {
+      provider,
       mode: 'api-key',
+      fields: { [provider.toUpperCase() + '_API_KEY']: secret },
+      revision,
       confirmed: true,
-      fields: { ANTHROPIC_API_KEY: secret },
-      revision: (await setup.status()).revision,
-    },
-    yes,
-  );
-  assert.equal(result.code, 502);
-  assert.deepEqual(render.writes, []);
+    };
+    assert.equal((await setup.release(input, yes)).code, 400);
+    assert.equal((await setup.release({ ...input, mode: 'existing' }, yes)).code, 400);
+    assert.deepEqual(render.reads, []);
+    assert.deepEqual(render.writes, []);
+  }
+  const { render, setup } = fixture();
+  for (const key of ['sk-proj-abc', 'sk-ant-abc', 'rnd-fixture', 'rbk_secret']) {
+    assert.equal(
+      (
+        await setup.release(
+          {
+            ...openai,
+            fields: { ...openai.fields, OPENAI_SERVICE_ACCOUNT_ID: key },
+            revision: (await setup.status()).revision,
+          },
+          yes,
+        )
+      ).code,
+      400,
+    );
+  }
+  assert.deepEqual(render.reads, []);
 });
 test('partial save, authorization loss and uncertain release never retry a mutation or return secrets', async () => {
   for (const failure of ['write', 'revoked', 'release']) {

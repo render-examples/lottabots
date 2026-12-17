@@ -1,29 +1,44 @@
 import type { ModelProvider } from './model-settings.ts';
 
-export type CredentialMode = 'api-key' | 'workload-identity' | 'existing';
-type Fields = Record<string, string>;
-export const workflowFields: Record<ModelProvider, Partial<Record<CredentialMode, Fields>>> = {
+export const workflowFields: Partial<Record<ModelProvider, Record<string, string>>> = {
   openai: {
-    'workload-identity': {
-      OPENAI_IDENTITY_PROVIDER_ID: 'Identity provider ID',
-      OPENAI_SERVICE_ACCOUNT_ID: 'Service account ID',
-    },
+    OPENAI_IDENTITY_PROVIDER_ID: 'Identity provider ID',
+    OPENAI_SERVICE_ACCOUNT_ID: 'Service account user ID',
   },
   anthropic: {
-    'api-key': { ANTHROPIC_API_KEY: 'API key' },
-    'workload-identity': {
-      ANTHROPIC_FEDERATION_RULE_ID: 'Federation rule ID',
-      ANTHROPIC_ORGANIZATION_ID: 'Organization ID',
-      ANTHROPIC_SERVICE_ACCOUNT_ID: 'Service account ID',
-      ANTHROPIC_WORKSPACE_ID: 'Anthropic workspace ID',
-    },
+    ANTHROPIC_FEDERATION_RULE_ID: 'Federation rule ID',
+    ANTHROPIC_ORGANIZATION_ID: 'Organization ID',
+    ANTHROPIC_SERVICE_ACCOUNT_ID: 'Service account ID',
+    ANTHROPIC_WORKSPACE_ID: 'Anthropic workspace ID',
   },
-  gemini: { 'api-key': { GEMINI_API_KEY: 'API key' } },
-  openrouter: { 'api-key': { OPENROUTER_API_KEY: 'API key' } },
+};
+export const providerIdPattern = '^[a-zA-Z0-9][a-zA-Z0-9_-]{1,159}$';
+export function validProviderId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    new RegExp(providerIdPattern).test(value) &&
+    !/^(sk-|sk_|rnd-|rbk_|AIza|Bearer|eyJ)/i.test(value)
+  );
+}
+export type ConnectionStatus =
+  | 'checking'
+  | 'verified'
+  | 'missing'
+  | 'rejected'
+  | 'unavailable'
+  | 'uncertain';
+export type WorkflowIdentity = {
+  workflowId: string;
+  workspaceId: string;
+  environmentId?: string;
+  suggestedEnvironmentId?: string;
 };
 export type WorkflowSetupState = {
   commit: string;
   slug: string;
   revision: string;
   status: 'idle' | 'saving' | 'building' | 'registering' | 'ready' | 'failed' | 'uncertain';
+  identity?: WorkflowIdentity;
+  connection?: ConnectionStatus;
+  subject?: string;
 };

@@ -52,7 +52,7 @@ function KeyPermissions() {
       </dl>
       <p>
         Only grant the last permission if you want to manage bot credentials. Keep your Render key
-        out of model provider fields.
+        in the Dashboard.
       </p>
     </details>
   );
@@ -201,10 +201,7 @@ function TaskSetup({ info }: { info: Owner }) {
   return (
     <section className="owner-card">
       <h2 aria-live="polite">Bot tasks are off</h2>
-      <p>
-        The Workflow runs your bots on Render. After you release it, you decide when your team can
-        start running tasks.
-      </p>
+      <p>Connect a provider, test it, then decide when your team can run bots.</p>
       {info.canManageTasks && <KeyPermissions />}
       {info.canManageTasks && info.provider ? (
         <WorkflowSetup

@@ -259,7 +259,7 @@ export function TeamSetup({
                       ? 'You’ll need a qualified model in the shared tool catalog before enabling tasks.'
                       : provider === 'openai'
                         ? 'Connect OpenAI with workload identity later in Bot tasks.'
-                        : 'Add your Anthropic API key or workload identity later in Bot tasks.'}
+                        : 'Connect Anthropic with workload identity later in Bot tasks. You can also use an API key in Render.'}
                   </small>
                 </>
               )}

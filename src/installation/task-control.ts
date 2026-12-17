@@ -85,7 +85,10 @@ export async function teamTaskControl(
         return json(res, 409, { error: 'Turn off bot tasks and wait for pending changes first.' });
       changing = true;
       try {
-        const result = await setup.release(input, authorize);
+        const result =
+          input.action === 'test'
+            ? await setup.test(input, authorize)
+            : await setup.release(input, authorize);
         return json(res, result.code, result.body);
       } finally {
         changing = false;

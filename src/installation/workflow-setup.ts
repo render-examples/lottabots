@@ -3,7 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { equal } from '../session.ts';
 import { ownerId as workspaceId } from '../credentials/validation.ts';
 import { isRecord, record } from '../../shared/contracts/validation.ts';
-import { workflowFields, type WorkflowSetupState } from '../../shared/contracts/workflow-setup.ts';
+import { beginCheck, pollCheck } from './connection-check.ts';
+import {
+  validProviderId,
+  workflowFields,
+  type WorkflowSetupState,
+} from '../../shared/contracts/workflow-setup.ts';
 import type { ModelProvider } from '../../shared/contracts/model-settings.ts';
 
 function variables(provider: ModelProvider, input: Record<string, unknown>) {
@@ -15,15 +20,15 @@ function variables(provider: ModelProvider, input: Record<string, unknown>) {
       (k) => !['mode', 'provider', 'fields', 'confirmed', 'revision'].includes(k),
     ) ||
     !isRecord(fields) ||
-    (mode !== 'api-key' && mode !== 'workload-identity' && mode !== 'existing')
+    (mode !== 'workload-identity' && mode !== 'existing')
   )
     return;
-  const schema = mode === 'existing' ? {} : workflowFields[provider][mode];
+  const schema = mode === 'existing' ? {} : workflowFields[provider];
   if (!schema || Object.keys(schema).length !== Object.keys(fields).length) return;
   const updates: [string, string][] = [];
   for (const key of Object.keys(schema)) {
     const value = fields[key];
-    if (typeof value !== 'string' || !/^[!-~]{1,2048}$/.test(value)) return;
+    if (!validProviderId(value)) return;
     updates.push([key, value]);
   }
   if (provider === 'anthropic' && mode !== 'existing') updates.push(['MODEL_AUTH_MODE', mode]);
@@ -129,13 +134,21 @@ function workflowApi(env: NodeJS.ProcessEnv, request: typeof fetch) {
     )
       throw Error();
     if (env.GUIDED_TEAM_SETUP === 'true') {
-      // A matching name alone cannot authorize sending provider secrets to a Workflow.
+      // A matching name alone cannot authorize changing or testing a Workflow.
       const bridge = record(
         await read(await api('services/' + workflow.id + '/env-vars/BRIDGE_SECRET')),
       );
       if (!env.BRIDGE_SECRET || !equal(bridge.value, env.BRIDGE_SECRET)) throw Error();
     }
-    return { id: workflow.id, owner: workflow.ownerId };
+    const environmentId = workflow.environmentId;
+    return {
+      id: workflow.id,
+      owner: workflow.ownerId,
+      environmentId:
+        typeof environmentId === 'string' && /^evm-[a-z0-9]+$/.test(environmentId)
+          ? environmentId
+          : undefined,
+    };
   }
   return { api, read, target, commit, slug };
 }
@@ -164,12 +177,51 @@ export function createWorkflowSetup(
     revision: randomUUID(),
     status: 'idle',
   };
+  let check: Awaited<ReturnType<typeof beginCheck>> | undefined;
+  // The Blueprint places both services together. Some Workflow responses omit
+  // environmentId, so offer the web service's environment as an editable hint.
+  async function suggestedEnvironment() {
+    const id = env.RENDER_SERVICE_ID;
+    if (env.GUIDED_TEAM_SETUP !== 'true' || !id || !/^srv-[a-z0-9]+$/.test(id)) return;
+    const service = record(await read(await api('services/' + id)));
+    if (service.id !== id || service.ownerId !== ownerId) return;
+    const candidate = service.environmentId;
+    if (typeof candidate === 'string' && /^evm-[a-z0-9]{20}$/.test(candidate)) return candidate;
+  }
+  async function identity() {
+    const linked = await target();
+    if (linked.owner !== ownerId) throw Error();
+    const suggestion = linked.environmentId
+      ? undefined
+      : await suggestedEnvironment().catch(() => undefined);
+    return {
+      workflowId: linked.id,
+      workspaceId: workspaceId(ownerId),
+      environmentId: linked.environmentId,
+      ...(suggestion ? { suggestedEnvironmentId: suggestion } : {}),
+    };
+  }
   const pending = () => ['saving', 'building', 'registering'].includes(state.status);
   return {
     get canEnable() {
-      return state.status === 'idle' || state.status === 'ready';
+      return (
+        state.connection !== 'checking' && (state.status === 'idle' || state.status === 'ready')
+      );
     },
     async status() {
+      const snapshot = state;
+      if (!state.identity && env.GUIDED_TEAM_SETUP === 'true') {
+        const linked = await identity();
+        if (state === snapshot) state = { ...state, identity: linked };
+      }
+      const active = check;
+      if (active) {
+        const outcome = await pollCheck(client, active);
+        if (check === active && outcome.connection !== 'checking') {
+          check = undefined;
+          state = { ...state, ...outcome };
+        }
+      }
       const previous = current;
       if (previous && state.status !== 'saving' && pending()) {
         const next = version(
@@ -184,23 +236,71 @@ export function createWorkflowSetup(
       }
       return state;
     },
+    async test(input: Record<string, unknown>, authorize: () => Promise<boolean>) {
+      if (
+        (provider !== 'anthropic' && provider !== 'openai') ||
+        input.action !== 'test' ||
+        Object.keys(input).some((k) => k !== 'action' && k !== 'revision')
+      )
+        return { code: 400, body: { error: 'Invalid connection check.' } };
+      if (
+        state.revision !== input.revision ||
+        state.connection === 'checking' ||
+        pending() ||
+        (state.status !== 'idle' && state.status !== 'ready')
+      )
+        return { code: 409, body: { error: 'Check the current release before testing.' } };
+      const previous = state;
+      state = { ...state, revision: randomUUID(), connection: 'checking', subject: undefined };
+      let submitted = false;
+      try {
+        const linked = await identity();
+        if (
+          (current && current.workflowId !== linked.workflowId) ||
+          (previous.identity && previous.identity.workflowId !== linked.workflowId) ||
+          !(await authorize())
+        )
+          throw Error();
+        submitted = true;
+        check = await beginCheck(client, linked, provider);
+        state = { ...state, identity: linked };
+        return { code: 202, body: state };
+      } catch {
+        state = { ...state, connection: submitted ? 'uncertain' : 'unavailable' };
+        return {
+          code: 502,
+          body: {
+            error: submitted
+              ? 'Check the run in Render before testing again.'
+              : 'Could not verify the linked Workflow.',
+          },
+        };
+      }
+    },
     async release(input: Record<string, unknown>, authorize: () => Promise<boolean>) {
       const updates = variables(provider, input);
       if (!updates)
         return {
           code: 400,
-          body: { error: 'Check the provider and complete all credential fields.' },
+          body: { error: 'Check the provider and complete all required ID fields.' },
         };
-      if (pending() || input.revision !== state.revision)
+      if (pending() || state.connection === 'checking' || input.revision !== state.revision)
         return {
           code: 409,
           body: { error: 'Workflow setup changed. Check its status before continuing.' },
         };
       const previous = state;
-      state = { ...state, revision: randomUUID(), status: 'saving' };
+      state = {
+        ...state,
+        connection: undefined,
+        subject: undefined,
+        revision: randomUUID(),
+        status: 'saving',
+      };
       let phase: 'lookup' | 'saving' | 'release' = 'lookup';
       try {
         const { id: workflowId } = await target();
+        if (previous.identity && previous.identity.workflowId !== workflowId) throw Error();
         const path = 'services/' + workflowId + '/env-vars/';
         const ensureSetting = async (name: string, value: string) => {
           const response = await api(path + name);
@@ -212,11 +312,6 @@ export function createWorkflowSetup(
         await ensureSetting('MODEL_PROVIDER', provider);
         if (env.GUIDED_TEAM_SETUP === 'true')
           await ensureSetting('RENDER_WORKSPACE_ID', workspaceId(ownerId));
-        if (provider === 'anthropic' && input.mode === 'api-key') {
-          const federation = await api(path + 'ANTHROPIC_FEDERATION_RULE_ID');
-          await federation.body?.cancel();
-          if (federation.status !== 404) throw Error();
-        }
         for (const [name, value] of updates) {
           if (!(await authorize())) throw Error();
           phase = 'saving';
