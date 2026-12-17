@@ -1,3 +1,4 @@
+import { publicModelId } from '../../shared/contracts/model-directory.ts';
 import { selectableCatalog } from '../providers/catalog.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { RouteContext } from './context.ts';
@@ -10,7 +11,17 @@ export async function modelSettingsRoutes(
   path: string,
 ): Promise<boolean> {
   if (path === '/api/model-catalog' && req.method === 'GET')
-    return json(res, 200, await owned(() => selectableCatalog(store.modelCatalog)));
+    return json(
+      res,
+      200,
+      await owned(() => {
+        const catalog = selectableCatalog(store.modelCatalog);
+        const { provider, model } = store.defaultModel;
+        if (catalog.mode === 'legacy' && !catalog.directory && publicModelId(provider, model))
+          catalog.directory = { provider, ids: [model] };
+        return catalog;
+      }),
+    );
   if (path !== '/api/model-settings') return false;
   if (req.method === 'GET') return json(res, 200, await owned(() => store.modelSettings()));
   if (req.method === 'POST') {

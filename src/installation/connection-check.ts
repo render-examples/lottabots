@@ -1,3 +1,4 @@
+import { parseDirectory } from '../../shared/contracts/model-directory.ts';
 import { randomUUID } from 'node:crypto';
 import { record } from '../../shared/contracts/validation.ts';
 import type {
@@ -16,7 +17,7 @@ type Check = WorkflowIdentity & {
   provider: string;
   deadline: number;
 };
-type Outcome = Pick<WorkflowSetupState, 'connection' | 'subject'>;
+type Outcome = Pick<WorkflowSetupState, 'connection' | 'subject' | 'directory'>;
 
 // Fixed, no-retry diagnostic. An owner cannot supply a task, run ID, or arbitrary arguments.
 export async function beginCheck(
@@ -51,8 +52,17 @@ export async function pollCheck(client: Client, check: Check): Promise<Outcome> 
   const connection = result.status;
   if (connection !== 'verified' && connection !== 'rejected' && connection !== 'missing')
     return { connection: 'unavailable' };
+  const outcome: Outcome = { connection };
+  if (connection === 'verified' && result.directory != null) {
+    try {
+      const directory = parseDirectory(result.directory);
+      if (directory.provider === check.provider) outcome.directory = directory;
+    } catch {
+      /* Ignore an invalid optional catalogue from a mixed-version release. */
+    }
+  }
   const subject = result.subject;
-  if (subject === undefined || subject === null) return { connection };
+  if (subject === undefined || subject === null) return outcome;
   if (
     typeof subject !== 'string' ||
     !/^workspace:tea-[a-z0-9]+:environment:(default|evm-[a-z0-9]+):service:wfl-[a-z0-9]+$/.test(
@@ -62,5 +72,5 @@ export async function pollCheck(client: Client, check: Check): Promise<Outcome> 
     !subject.endsWith(':service:' + check.workflowId)
   )
     return { connection: 'unavailable' };
-  return { connection, subject };
+  return { ...outcome, subject };
 }

@@ -151,7 +151,7 @@ export function WorkflowSetup({
         setChoice(undefined);
         setSaved(result.provider);
         await Promise.all(
-          ['team-invitations', 'workspace', 'model-settings'].map((key) =>
+          ['team-invitations', 'workspace', 'model-settings', 'model-catalog'].map((key) =>
             client.invalidateQueries({ queryKey: [key] }),
           ),
         );
@@ -198,7 +198,7 @@ export function WorkflowSetup({
         )}
       </div>
       <p>
-        Testing starts a short Workflow run to check authentication. It sends no model prompt and
+        Testing runs a short Workflow to verify access and list models. It sends no model prompt and
         starts no sandbox.
       </p>
     </div>
@@ -280,7 +280,11 @@ export function WorkflowSetup({
                 <CircleCheck size={20} aria-hidden="true" /> Connected to{' '}
                 {PROVIDER_LABELS[provider]}
               </h3>
-              <p>{results.verified}</p>
+              <p>
+                {state.directory
+                  ? 'Authentication verified. Choose your team’s default model next.'
+                  : results.verified}
+              </p>
             </div>
             {children}
           </div>

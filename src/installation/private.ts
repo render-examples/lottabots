@@ -30,7 +30,7 @@ export function installerServer(settings: Installation, secret: string) {
       }
       pending++;
       try {
-        json(res, 200, await administer(settings, await data(req, 4096)));
+        json(res, 200, await administer(settings, await data(req, 65536)));
       } catch {
         json(res, 400, { error: 'Team operation unavailable' });
       } finally {

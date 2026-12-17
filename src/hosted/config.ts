@@ -146,7 +146,8 @@ export function hostedConfig(env = process.env) {
             const model = deploymentModel(env);
             return {
               modelProvider: model.provider,
-              model: model.model,
+              model: settings.model ?? model.model,
+              modelDirectory: settings.directory,
               workflowSetup: createWorkflowSetup(env, model.provider, fetch, !pinnedProvider),
             };
           },

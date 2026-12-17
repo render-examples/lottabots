@@ -186,13 +186,24 @@ export async function administer(settings: Installation, raw: unknown) {
       const current = deploymentSettings(input.current);
       const next = deploymentSettings({ ...current, provider: input.provider });
       const updated = await client.query(
-        `UPDATE team_owner SET deployment=jsonb_set(deployment, '{provider}', to_jsonb($1::text))
+        `UPDATE team_owner SET deployment=jsonb_set(deployment - 'model' - 'directory', '{provider}', to_jsonb($1::text))
          WHERE singleton AND NOT tasks_enabled
          AND deployment->>'provider'=$2 AND deployment->>'workspaceId'=$3`,
         [next.provider, current.provider, current.workspaceId],
       );
       if (updated.rowCount !== 1) throw Error('Installation changed');
       return { owner: true, provider: next.provider };
+    }
+    if (input.action === 'enable-model') {
+      const deployment = deploymentSettings(input.deployment);
+      if (!deployment.directory) throw Error('Missing model choice');
+      const saved = await client.query(
+        `UPDATE team_owner SET deployment=$1::jsonb,tasks_enabled=true WHERE singleton AND NOT tasks_enabled
+        AND deployment->>'provider'=$2 AND deployment->>'workspaceId'=$3`,
+        [deployment, deployment.provider, deployment.workspaceId],
+      );
+      if (saved.rowCount !== 1) throw Error('Installation changed');
+      return { owner: true, enabled: true };
     }
     if (input.action === 'set-tasks') {
       if (typeof input.enabled !== 'boolean') throw Error('Invalid task setting');

@@ -208,6 +208,9 @@ export function createWorkflowSetup(
   }
   const pending = () => ['saving', 'building', 'registering'].includes(state.status);
   return {
+    get currentState() {
+      return state;
+    },
     get revision() {
       return state.revision;
     },
@@ -325,7 +328,13 @@ export function createWorkflowSetup(
       )
         return { code: 409, body: { error: 'Check the current release before testing.' } };
       const previous = state;
-      state = { ...state, revision: randomUUID(), connection: 'checking', subject: undefined };
+      state = {
+        ...state,
+        revision: randomUUID(),
+        connection: 'checking',
+        directory: undefined,
+        subject: undefined,
+      };
       let submitted = false;
       try {
         const linked = await identity();
@@ -366,6 +375,7 @@ export function createWorkflowSetup(
       const previous = state;
       state = {
         ...state,
+        directory: undefined,
         connection: undefined,
         subject: undefined,
         revision: randomUUID(),

@@ -78,6 +78,7 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 2. **[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots)** or [make a private copy](https://github.com/render-examples/render-bots/generate) and connect its [Blueprint](render.yaml). Enter the key once as `RENDER_API_KEY` for `render-bots-tasks`. [Review the plan](docs/install.md#1-deploy-a-private-copy) before applying.
 3. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment, open the web app and choose a model provider. The wizard detects your Render workspace. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
 4. **Connect your provider.** In **Team setup → Model providers**, follow the workload identity guide for OpenAI or Anthropic. Select **Save IDs and release**, then **Test connection**. If you use an API key for Anthropic, Gemini or OpenRouter, add it directly to the Workflow in Render. [Verify access](docs/install.md#4-connect-your-model-provider) before enabling tasks.
+5. **Choose a model.** Select **Continue to bot tasks**, choose your team default and confirm usage charges. Select **Enable bot tasks**, then **Open Personal** to review and send a first message.
 
 **[Follow the installation guide →](docs/install.md)**
 

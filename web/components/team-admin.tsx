@@ -1,3 +1,7 @@
+import { RefreshModels } from './refresh-models';
+import { SelectField } from './select-field';
+import { useModelCatalog } from './model-settings';
+import { publicModelId } from '../../shared/contracts/model-directory';
 import { PERSONAL_FIRST_PROMPT } from '../features/onboarding/actions';
 import type { TeamSetupTab } from '../lib/team-setup';
 import { WorkflowSetup, useWorkflowStatus } from './workflow-setup';
@@ -112,6 +116,7 @@ function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void
               : 'Your provider is managed in Render.'}{' '}
             Turn off bot tasks before changing the connection.
           </p>
+          {info.canManageTasks && !info.local && <RefreshModels />}
           <button className="button provider-link" onClick={openTasks}>
             Manage bot tasks <ArrowRight size={16} />
           </button>
@@ -156,15 +161,42 @@ function TaskSetup({
     workflow.data?.connection === 'verified';
   const request = usePrivateApi(),
     client = useQueryClient();
+  const state = workflow.data;
+  const choose = !!state?.canSwitch && !info.enabled;
+  const catalog = useModelCatalog(choose);
+  const [choice, setChoice] = useState({ revision: '', id: '' });
+  const model = choice.revision === state?.revision ? choice.id : '';
+  const qualified =
+    catalog.data?.mode === 'legacy' &&
+    (info.provider === 'gemini' || info.provider === 'openrouter')
+      ? []
+      : catalog.data?.mode === 'shared-v1'
+        ? catalog.data.models
+            .filter((m) => m.provider === info.provider && !m.intensity)
+            .map((m) => m.model)
+        : undefined;
+  const ids =
+    state?.directory?.ids.filter((id) => !qualified || qualified.includes(id)) ?? qualified;
+  const needsModel =
+    choose &&
+    (!model ||
+      !info.provider ||
+      !publicModelId(info.provider, model) ||
+      !!(ids && !ids.includes(model)) ||
+      !catalog.data);
   const [confirmed, setConfirmed] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   async function change(enabled: boolean) {
-    if (busy || (enabled && !confirmed)) return;
+    if (busy || (enabled && (!confirmed || needsModel))) return;
     setBusy(true);
     setError('');
     try {
-      await request('/api/team/tasks', { enabled, confirmed });
+      await request('/api/team/tasks', {
+        enabled,
+        confirmed,
+        ...(enabled && choose ? { model, revision: state?.revision } : {}),
+      });
       setConfirmed(false);
     } catch (e) {
       setError(
@@ -172,7 +204,7 @@ function TaskSetup({
       );
     } finally {
       await Promise.all(
-        ['team-invitations', 'workspace'].map((key) =>
+        ['team-invitations', 'workspace', 'model-settings', 'model-catalog'].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),
         ),
       );
@@ -267,7 +299,7 @@ function TaskSetup({
       <button
         type="button"
         className="button primary"
-        disabled={!confirmed || busy}
+        disabled={!confirmed || busy || needsModel || workflow.isLoading}
         onClick={() => void change(true)}
       >
         {busy ? 'Enabling…' : 'Enable bot tasks'}
@@ -298,6 +330,71 @@ function TaskSetup({
           </button>
           .
         </p>
+      )}
+      {choose && state && (
+        <div className="owner-action">
+          {catalog.isLoading ? (
+            <p role="status">Loading models…</p>
+          ) : ids?.length ? (
+            <>
+              <SelectField
+                label="Team default model"
+                disabled={busy}
+                value={model}
+                options={[
+                  { value: '', label: 'Choose a model', disabled: true },
+                  ...ids.map((id) => ({ value: id, label: id })),
+                ]}
+                onChange={(id) => {
+                  setConfirmed(false);
+                  setChoice({ revision: state.revision, id });
+                }}
+              />
+              <p>
+                Bots use this model unless someone chooses another in Settings. Model access and
+                pricing depend on your provider.
+              </p>
+            </>
+          ) : qualified ? (
+            <p role="alert">
+              This provider needs a model that passed the shared tool checks. Set MODEL_TOOL_PROFILE
+              to shared-v1 and configure MODEL_CATALOG_FILE on the web service in Render.
+            </p>
+          ) : (
+            <>
+              <label>
+                Team default model ID
+                <input
+                  className="input"
+                  type="text"
+                  disabled={busy}
+                  maxLength={120}
+                  value={model}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setConfirmed(false);
+                    setChoice({ revision: state.revision, id: e.target.value.trim() });
+                  }}
+                />
+              </label>
+              <p>
+                {verified
+                  ? 'The Workflow returned no model list. Check model listing permissions or enter the model ID from your provider.'
+                  : 'Test the connection to load models, or enter a model ID from your provider.'}{' '}
+                Never enter an API key.
+              </p>
+              {model && needsModel && <p role="alert">Enter a valid model ID for this provider.</p>}
+            </>
+          )}
+          {catalog.isError && (
+            <p role="alert">
+              Couldn’t load the model catalog.{' '}
+              <button type="button" className="underline" onClick={() => void catalog.refetch()}>
+                Try again
+              </button>
+            </p>
+          )}
+        </div>
       )}
       {activation}
     </section>

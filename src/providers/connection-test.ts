@@ -1,3 +1,4 @@
+import { discoverModels } from './model-directory.ts';
 import { createModelCredentials, validateModelAuthConfig } from './credentials.ts';
 import { providerEnvironment } from './configuration.ts';
 import { inspectProjectedIdentity } from './identity-diagnostics.ts';
@@ -6,7 +7,7 @@ import { isModelProvider } from '../../shared/contracts/model-settings.ts';
 import { record } from '../../shared/contracts/validation.ts';
 
 // Only the Workflow receives model credentials. Never return an upstream error,
-// a token, or any of the provider's response body to the coordinator.
+// a token or raw provider response. Only validated public model IDs leave the worker.
 export async function testProviderConnection(input: unknown, options: CredentialOptions = {}) {
   const { provider, nonce, workflowId, workspaceId } = record(input);
   const source = options.env ?? process.env;
@@ -76,7 +77,9 @@ export async function testProviderConnection(input: unknown, options: Credential
       await response.body?.cancel();
       if (!response.ok) throw Error();
     }
-    return { ...result, status: 'verified', subject };
+    // Listing models is a separate permission. Failure must not undo a successful authentication check.
+    const directory = await discoverModels(provider, headers, options.fetch).catch(() => undefined);
+    return { ...result, status: 'verified', subject, ...(directory ? { directory } : {}) };
   } catch {
     return { ...result, status: 'rejected', subject };
   } finally {

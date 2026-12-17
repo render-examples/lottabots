@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MODEL_OPTIONS,MODEL_INTENSITIES} from '../shared/contracts/model-options.ts';
-import {MODEL_PROVIDERS,normalizeModelSelection,type ModelSelection} from '../shared/contracts/model-settings.ts';
+import {MODEL_INTENSITIES} from '../shared/contracts/model-options.ts';
+import {DEFAULT_MODELS,MODEL_PROVIDERS,normalizeModelSelection,type ModelSelection} from '../shared/contracts/model-settings.ts';
 import {modelChoices} from '../shared/contracts/model-choices.ts';
 import {parseModelCatalog} from '../shared/contracts/model-catalog.ts';
 import {createModelClient} from '../src/providers/model.ts';
@@ -14,18 +14,16 @@ import {recoveryModelConfiguration,initialRecovery} from '../src/recovery/servic
 import {codingModelGateway} from '../src/coding/model-gateway.ts';
 const env={MODEL_PROVIDER:'anthropic',ANTHROPIC_API_KEY:'fixture',GEMINI_API_KEY:'fixture',OPENROUTER_API_KEY:'fixture',OPENAI_IDENTITY_PROVIDER_ID:'idp',OPENAI_SERVICE_ACCOUNT_ID:'svc',OPENAI_IDENTITY_TOKEN_FILE:'/fixture'};
 const credentials={getHeaders:async()=>({Authorization:'fixture'}),invalidate(){}};
-test('each provider has 3–5 named model choices and unsupported intensity is rejected',()=>{
-  for(const provider of MODEL_PROVIDERS){
-    const choices=MODEL_OPTIONS[provider];assert.ok(choices.length>=3&&choices.length<=5);assert.equal(new Set(choices.map(c=>c.model)).size,choices.length);
-    for(const choice of choices){assert.ok(choice.label&&choice.description);for(const intensity of choice.intensities)assert.deepEqual(normalizeModelSelection({provider,model:choice.model,intensity}),{provider,model:choice.model,intensity});}
-  }
+test('the legacy picker uses only the discovered provider IDs and rejects unsupported intensity',()=>{
   for(const value of [{provider:'anthropic',model:'claude-haiku-4-5',intensity:'high'},{provider:'openai',model:'custom-unknown',intensity:'low'},{provider:'gemini',model:'gemini-3.8-flash',intensity:'max'},{provider:'openai',model:'gpt-6.1-sol',intensity:null}])assert.throws(()=>normalizeModelSelection(value),/intensity/);
   assert.deepEqual(normalizeModelSelection({provider:'openai',model:'old-model'}),{provider:'openai',model:'old-model'});
-  const legacy={mode:'legacy' as const,models:[]};assert.equal(modelChoices('openai',legacy).filter(m=>m.selections.length).length,5);
+  const legacy={mode:'legacy' as const,models:[],directory:{provider:'anthropic' as const,ids:['claude-haiku-4-5','claude-future']}};
+  assert.deepEqual(modelChoices('openai',legacy),[]);
+  assert.deepEqual(modelChoices('anthropic',legacy).map(m=>m.model),legacy.directory.ids);
   assert.equal(modelChoices('anthropic',legacy).find(m=>m.model==='claude-haiku-4-5')?.selections.length,1);
 });
 for(const provider of MODEL_PROVIDERS)for(const intensity of MODEL_INTENSITIES)test(`${provider} sends exact ${intensity} intensity to its provider transport`,async()=>{
-  const selection:ModelSelection={provider,model:MODEL_OPTIONS[provider][0].model,intensity};
+  const selection:ModelSelection={provider,model:DEFAULT_MODELS[provider],intensity};
   let body:Record<string,unknown>|undefined;
   const client=createModelClient({selection,env,credentials,fetch:async(_url,init)=>{body=record(JSON.parse(String(init?.body)));return new Response('{}',{status:429});}});
   await assert.rejects(client({system:'Test',messages:[{role:'user',content:[{type:'text',text:'Hello'}]}],tools:[]}),ModelRequestError);
@@ -49,7 +47,7 @@ test('qualification and recovery bind the exact intensity without promoting othe
 test('legacy coding gateway overrides guest effort with the saved task intensity',async()=>{
   for(const agent of ['codex','claude_code'] as const){
     const provider=agent==='codex'?'openai':'anthropic';
-    const selection:ModelSelection={provider,model:MODEL_OPTIONS[provider][0].model,intensity:'low'};
+    const selection:ModelSelection={provider,model:DEFAULT_MODELS[provider],intensity:'low'};
     let sent:Record<string,unknown>={};
     const gateway=codingModelGateway({agent,selection,authorize:async()=>{},credentials,env:{...env,MODEL_PROVIDER:provider,MODEL_AUTH_MODE:'workload-identity',ANTHROPIC_FEDERATION_RULE_ID:'rule',ANTHROPIC_ORGANIZATION_ID:'org',ANTHROPIC_SERVICE_ACCOUNT_ID:'svc',ANTHROPIC_IDENTITY_TOKEN_FILE:'/fixture'},fetch:async(_url,init)=>{sent=record(JSON.parse(String(init?.body)));return new Response('{}');}});
     await gateway.request({id:1,path:provider==='openai'?'/v1/responses':'/v1/messages',body:JSON.stringify(provider==='openai'?{reasoning:{effort:'high'}}:{output_config:{effort:'high'},thinking:{type:'disabled'}})});

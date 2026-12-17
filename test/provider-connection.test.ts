@@ -56,6 +56,11 @@ for (const provider of ['openai', 'anthropic'] as const) {
           );
         },
         fetch: async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+          if(String(url).includes('/v1/models')){
+            assert.equal(init?.redirect,'error');
+            assert.equal(new Headers(init?.headers).get('authorization'),'Bearer '+secret);
+            return Response.json({data:[{id:provider==='openai'?'gpt-next':'claude-next',privateInfo:secret}]});
+          }
           calls++;
           assert.equal(
             String(url),
@@ -73,6 +78,7 @@ for (const provider of ['openai', 'anthropic'] as const) {
         nonce: input.nonce,
         status: 'verified',
         subject: sub,
+        directory:{provider,ids:[provider==='openai'?'gpt-next':'claude-next']},
       });
       reject = true;
       assert.deepEqual(await testProviderConnection(input, opts), {

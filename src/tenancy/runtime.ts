@@ -192,7 +192,8 @@ export async function createTenantApp(
         await prior.close();
       }
       const assertMembership = () => tenancy.assertMembership(scope);
-      const initialProvider = config.modelProvider;
+      const initialProvider = config.modelProvider,
+        initialModel = config.model;
       const app = await createWorkspaceApp(
         {
           ...config,
@@ -249,7 +250,8 @@ export async function createTenantApp(
         throw new Error('Runtime is stopping');
       }
       // A workspace may have opened across an owner changing the installation default.
-      if (control && initialProvider !== config.modelProvider)
+      if (control) app.lab.store.modelCatalog.directory = config.modelDirectory;
+      if (control && (initialProvider !== config.modelProvider || initialModel !== config.model))
         app.lab.store.defaultModel = normalizeModelSelection({
           provider: config.modelProvider,
           model: config.model,

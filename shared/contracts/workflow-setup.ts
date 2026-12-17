@@ -42,5 +42,6 @@ export type WorkflowSetupState = {
   status: 'idle' | 'saving' | 'building' | 'registering' | 'ready' | 'failed' | 'uncertain';
   identity?: WorkflowIdentity;
   connection?: ConnectionStatus;
+  directory?: import('./model-directory.ts').ModelDirectory;
   subject?: string;
 };

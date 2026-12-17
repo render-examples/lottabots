@@ -5,6 +5,7 @@ import { data, json } from '../http/primitives.ts';
 import { record } from '../../shared/contracts/validation.ts';
 import type { TeamClient } from './client.ts';
 import { normalizeModelSelection } from '../../shared/contracts/model-settings.ts';
+import { deploymentSettings } from './deployment.ts';
 import { loadModelCatalog, qualifiedSelection } from '../providers/catalog.ts';
 import type { RuntimeConfig, WorkspaceApp } from '../runtime-types.ts';
 
@@ -39,7 +40,7 @@ async function busy(apps: Iterable<WorkspaceApp>) {
 export async function teamTaskControl(
   service: TeamClient,
   workspaces: () => Iterable<WorkspaceApp>,
-  config: Pick<RuntimeConfig, 'modelProvider' | 'model'>,
+  config: Pick<RuntimeConfig, 'modelProvider' | 'model' | 'modelDirectory'>,
   setup?: RuntimeConfig['workflowSetup'],
 ) {
   const catalog = loadModelCatalog();
@@ -48,6 +49,16 @@ export async function teamTaskControl(
     if (enabled === next) return;
     enabled = next;
     for (const { lab } of workspaces()) lab.store.changes.publish('access');
+  }
+  function publishDirectory(directory: RuntimeConfig['modelDirectory']) {
+    config.modelDirectory = directory;
+    for (const { lab } of workspaces()) lab.store.modelCatalog.directory = directory;
+  }
+  function applyChoice(choice: ReturnType<typeof deploymentSettings>) {
+    const model = normalizeModelSelection({ provider: choice.provider, model: choice.model });
+    config.model = model.model;
+    publishDirectory(choice.directory);
+    for (const { lab } of workspaces()) lab.store.defaultModel = model;
   }
   let changing = false;
   return {
@@ -71,7 +82,16 @@ export async function teamTaskControl(
         return json(res, 403, { error: 'Only the installation owner can manage the Workflow.' });
       if (req.method === 'GET') {
         try {
-          return json(res, 200, setup ? await setup.status() : null);
+          const state = await setup?.status();
+          if (
+            enabled &&
+            state?.connection === 'verified' &&
+            state.directory &&
+            state.provider === config.modelProvider &&
+            state === setup?.currentState
+          )
+            publishDirectory(state.directory);
+          return json(res, 200, state ?? null);
         } catch {
           return json(res, 502, {
             error: 'Could not check the Workflow. Check its status in Render.',
@@ -81,6 +101,11 @@ export async function teamTaskControl(
       if (req.method !== 'POST' || !setup)
         return json(res, 403, { error: 'Workflow setup is unavailable.' });
       const input = record(await data(req, 16384).catch(() => null));
+      // A read-only check can refresh the menu without stopping bots or changing the default.
+      if (enabled && !changing && input.action === 'test') {
+        const result = await setup.test(input, authorize);
+        return json(res, result.code, result.body);
+      }
       if (enabled || changing)
         return json(res, 409, { error: 'Turn off bot tasks and wait for pending changes first.' });
       changing = true;
@@ -104,6 +129,7 @@ export async function teamTaskControl(
             }
           });
           if (result.model) {
+            publishDirectory(undefined);
             config.modelProvider = result.model.provider;
             config.model = result.model.model;
             for (const { lab } of workspaces()) {
@@ -140,10 +166,35 @@ export async function teamTaskControl(
         return json(res, 409, {
           error: 'Wait for a successful Workflow release before enabling bot tasks.',
         });
+      let choice: ReturnType<typeof deploymentSettings> | undefined;
+      const state = setup?.currentState;
+      if (next && state?.canSwitch) {
+        try {
+          if (
+            !state.identity ||
+            state.provider !== config.modelProvider ||
+            input.revision !== state.revision
+          )
+            throw Error();
+          choice = deploymentSettings({
+            workspaceId: state.identity.workspaceId,
+            provider: state.provider,
+            model: input.model,
+            directory: state.directory ?? { provider: state.provider, ids: [input.model] },
+          });
+        } catch {
+          return json(res, 409, {
+            error: 'Choose a model from the current provider and confirm again.',
+          });
+        }
+      }
       if (next) {
         try {
           qualifiedSelection(
-            normalizeModelSelection({ provider: config.modelProvider, model: config.model }),
+            normalizeModelSelection({
+              provider: config.modelProvider,
+              model: choice?.model ?? config.model,
+            }),
             catalog,
           );
         } catch {
@@ -161,14 +212,32 @@ export async function teamTaskControl(
             error:
               'Finish or cancel outstanding tasks and stop active sandboxes before turning tasks off.',
           });
-        const result = await service({ action: 'set-tasks', scope, enabled: next });
+        const result = choice
+          ? await service({ action: 'enable-model', scope, deployment: choice })
+          : await service({ action: 'set-tasks', scope, enabled: next });
         if (result.owner !== true) return denied();
         if (result.enabled !== next) throw Error('Task setting not confirmed');
+        if (choice) applyChoice(choice);
         setEnabled(next);
         return json(res, 200, { enabled });
       } catch {
         // A lost response can follow a commit. Never repeat the write.
-        setEnabled(await readEnabled(service).catch(() => false));
+        try {
+          const actual = await readEnabled(service);
+          if (actual && choice) {
+            const stored = deploymentSettings((await service({ action: 'status' })).deployment);
+            if (
+              stored.provider !== choice.provider ||
+              stored.model !== choice.model ||
+              stored.workspaceId !== choice.workspaceId
+            )
+              throw Error();
+            applyChoice(stored);
+          }
+          setEnabled(actual);
+        } catch {
+          setEnabled(false);
+        }
         return json(res, 503, {
           error: 'Could not confirm the change. Refresh Team setup before trying again.',
         });

@@ -125,7 +125,11 @@ The web service signs its HTTPS address for each run. The Workflow verifies that
 
 For Anthropic workload identity, use `MODEL_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The app sets the auth mode for you. Remove federation settings in the Dashboard before switching to an API key. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
 
-Guided installations use the saved team default. If overriding a [default model ID](../shared/contracts/model-settings.ts), set the same model ID on both services. Check availability with your provider. Members can choose from eligible models in **Settings → AI defaults**.
+**Test connection** asks the Workflow to list models using the connected account. Only model IDs return to the app. A listing does not guarantee billing access or support for every tool. OpenAI and Anthropic show text model candidates. Gemini and OpenRouter also require matching shared tool evidence.
+
+If the list is unavailable, enter the model ID from your provider in **Bot tasks**. The app saves the selected ID and available choices when you enable tasks. Members can override the default in **Settings → AI defaults** or on individual bots.
+
+To check for new models while bots are running, open **Team setup → Model providers → Refresh models**. This starts one short Workflow run. It updates the menu for the current server session and leaves the saved default and existing tasks alone. A restart restores the list saved at activation. Older installations need an updated Workflow release for discovery.
 
 ### Shared tools for Gemini and OpenRouter
 
@@ -139,7 +143,7 @@ A ready release confirms task registration. Verify your provider and the Workflo
 
 For a separate Claude Sonnet 5.5 keyboard check, run `diagnose-computer-protocol` with `["desktop-input"]`. This makes one billable model request for a simulated browser address bar. The result reports whether the model requested a URL paste followed by a separate Return keypress. The check starts no sandbox and executes no desktop actions.
 
-After authentication succeeds, select **Continue to bot tasks**. You can also open **Team setup → Bot tasks** directly. Confirm that you verified the Workflow and accept usage charges. Select **Enable bot tasks**. This changes access for everyone on the team immediately and saves your choice in Postgres. No Blueprint edit or redeploy is needed. The app checks that the default model is eligible. It does not test provider credentials or start a run.
+After authentication succeeds, select **Continue to bot tasks**. You can also open **Team setup → Bot tasks** directly. Choose your **Team default model**. Confirm that you verified the Workflow and accept usage charges. Select **Enable bot tasks**. This changes access for everyone on the team immediately and saves your choice in Postgres. No Blueprint edit or redeploy is needed. The app checks that the default model is eligible. It does not test provider credentials or start a run.
 
 ![The owner checks the usage confirmation and selects Enable bot tasks.](media/enable-tasks.png)
 
