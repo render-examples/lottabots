@@ -55,6 +55,9 @@ export type PeopleConversation = Omit<PeopleConversationSummary, 'bots'> & {
   /** Newest persisted conversation row the client can acknowledge. */
   readTargetId?: string;
 };
+/** Only responses to explicit cursor requests can omit a prefix already present on the client. */
+export type PeopleConversationPage = PeopleConversation & { deltaFrom?: string };
+export const PEOPLE_HISTORY_LIMIT = 500;
 export type PeopleConversationList = { conversations: PeopleConversationSummary[] };
 export type PeopleConversationCandidate = {
   bot: MultiplayerBot;

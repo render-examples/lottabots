@@ -7,11 +7,14 @@ export type IdentitySession = Partial<IdentityContext> & {
   subject: string;
   expiresAt: number;
 };
-export type AuthorizeIdentity = (identity: {
-  issuer: string;
-  subject: string;
-  displayName?: string;
-}) => Promise<unknown>;
+export type AuthorizeIdentity = (
+  identity: {
+    issuer: string;
+    subject: string;
+    displayName?: string;
+  },
+  options?: { returning: boolean; includeCompany: boolean },
+) => Promise<unknown>;
 export type IdentityOptions = {
   fetch?: ConnectionFetch;
   onSessionEnd?: (id: string) => void;

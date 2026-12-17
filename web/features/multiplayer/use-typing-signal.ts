@@ -10,14 +10,17 @@ export const TYPING_REFRESH_MS = 3000;
  * best-effort: a lost request only shortens or delays the indicator, and the
  * server expires anything this page fails to clear.
  */
-export function useTypingSignal(runtime: AssistantRuntime, conversationId: string, enabled: boolean) {
+export function useTypingSignal(
+  runtime: AssistantRuntime,
+  conversationId: string,
+  enabled: boolean,
+) {
   const { scope } = usePrivateSession();
   useEffect(() => {
     if (!enabled) return;
     const path = `/api/multiplayer/conversations/${encodeURIComponent(conversationId)}/typing`;
     let active = false,
-      sentAt = 0,
-      last = runtime.thread.composer.getState().text;
+      sentAt = 0;
     const send = (next: boolean) => {
       active = next;
       sentAt = Date.now();
@@ -26,11 +29,11 @@ export function useTypingSignal(runtime: AssistantRuntime, conversationId: strin
     const stop = () => {
       if (active) send(false);
     };
-    const unsubscribe = runtime.thread.composer.subscribe(() => {
-      const text = runtime.thread.composer.getState().text;
-      if (text === last) return;
-      last = text;
-      if (!text.trim()) stop();
+    const unsubscribe = runtime.thread.composer.unstable_on('textChange', ({ text, origin }) => {
+      // The message handler clears typing on commit. A failed send restores
+      // the draft, which starts a new signal. Erasing a draft still needs a stop.
+      if (origin === 'send') active = false;
+      else if (!text.trim()) stop();
       else if (!active || Date.now() - sentAt >= TYPING_REFRESH_MS) send(true);
     });
     window.addEventListener('pagehide', stop);

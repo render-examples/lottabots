@@ -1,4 +1,5 @@
 import { NOTIFICATION_TABLES } from '../notifications/schema.ts';
+import { membershipChannel } from './activity.ts';
 import type { Client } from 'pg';
 import { record } from '../../shared/contracts/validation.ts';
 type IdentityInput = { issuer: string; subject: string; displayName?: string };
@@ -132,6 +133,7 @@ export async function revokeMembership(
       "UPDATE tasks SET json=json||jsonb_build_object('status','cancelled','result','Bot Hub access was revoked.','attemptId',null,'executionId',null,'finishedAt',$2::bigint) WHERE workspace_id=$1 AND json->>'status' IN ('queued','dispatching','running')",
       [workspaceId, Date.now()],
     );
+    await client.query("SELECT pg_notify($1,'')", [membershipChannel(schema)]);
     return { userId, workspaceId, ...result.rows[0] };
   });
 }

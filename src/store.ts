@@ -1,3 +1,5 @@
+import { WorkspaceChanges, noteChange } from './storage/live-changes.ts';
+import type { WorkspaceTopic } from '../shared/contracts/live-changes.ts';
 import { createProjectDriveTables } from './project-drives/schema.ts';
 import { createWorkspaceFeatureTables } from './catalog/schema.ts';
 import { createNotificationTables } from './notifications/schema.ts';
@@ -68,6 +70,7 @@ export function text(value: unknown, name: string, max = 8000) {
 // One relay owns a database. Short transactions serialize its state changes;
 // remote dispatches and desktop commands must never hold this connection open.
 export class Store {
+  readonly changes = new WorkspaceChanges();
   defaultModel = deploymentModel();
   modelCatalog = loadModelCatalog();
   async modelSettings() {
@@ -78,7 +81,7 @@ export class Store {
   }
   declare ownership: Ownership;
   declare client: pg.Client | null;
-  declare scope: AsyncLocalStorage<{ active: boolean }>;
+  declare scope: AsyncLocalStorage<{ active: boolean; changes: Set<WorkspaceTopic> }>;
   declare tail: Promise<void>;
   declare protected _failure: Error | null | undefined;
   declare protected _closed: boolean | undefined;
@@ -226,7 +229,7 @@ export class Store {
       release = resolve;
     });
     await previous;
-    const scope = { active: true };
+    const scope = { active: true, changes: new Set<WorkspaceTopic>() };
     try {
       if (this.failure)
         throw new Error(
@@ -235,6 +238,8 @@ export class Store {
       await this.client!.query('BEGIN');
       const result = await this.scope.run(scope, fn);
       await this.client!.query('COMMIT');
+      scope.active = false;
+      for (const change of scope.changes) this.changes.publish(change);
       return result;
     } catch (error) {
       await this.client!.query('ROLLBACK').catch(() => {});
@@ -248,8 +253,11 @@ export class Store {
     sql: string,
     values: unknown[] = [],
   ): Promise<Row[]> {
-    if (!this.scope.getStore()?.active) return this.transaction(() => this.query<Row>(sql, values));
-    return (await this.client!.query<Row>(sql, values)).rows;
+    const scope = this.scope.getStore();
+    if (!scope?.active) return this.transaction(() => this.query<Row>(sql, values));
+    const result = await this.client!.query<Row>(sql, values);
+    if (result.command !== 'SELECT' && result.rowCount) noteChange(scope.changes, sql);
+    return result.rows;
   }
   async bots(input0 = {}): ReturnType<typeof bots.bots> {
     return bots.bots.call(this, input0);

@@ -1,3 +1,4 @@
+import { repairInterval } from './live-queries.ts';
 import { useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePrivateSession } from '../components/private-session';
@@ -17,7 +18,12 @@ export function useWorkspaceState(selectedId: string | undefined) {
     queryKey: ['workspace'],
     queryFn: ({ signal }) => api<Workspace>('/api/state', undefined, signal),
     refetchInterval: (q) =>
-      workspaceRefreshInterval(q.state.data?.bots, q.state.error, progressConnected.current),
+      workspaceRefreshInterval(
+        q.state.data?.bots,
+        q.state.error,
+        progressConnected.current,
+        repairInterval(session.scope, 0),
+      ),
   });
   const selectedCanonical =
     query.data?.bots.find((b) => b.id === selectedId) || query.data?.bots[0];

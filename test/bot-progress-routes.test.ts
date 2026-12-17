@@ -135,6 +135,7 @@ test('public stream rechecks membership before delivering changed data', async (
   const reader = response.body!.getReader();
   await reader.read();
   f.revoke();
+  await f.store.saveTask({ ...task, status: 'running' });
   const invalid = new TextDecoder().decode((await reader.read()).value);
   assert.match(invalid, /session-invalid/);
   assert.doesNotMatch(invalid, /private prompt/);

@@ -13,6 +13,8 @@ import {
   PEOPLE_MESSAGE_MAX_LENGTH,
   peopleConversationTitle,
   type PeopleConversation,
+  type PeopleConversationPage,
+  PEOPLE_HISTORY_LIMIT,
   type PeopleConversationBot,
   type PeopleConversationCandidate,
   type PeopleConversationCandidates,
@@ -23,6 +25,7 @@ import {
 import { record } from '../../shared/contracts/validation.ts';
 import {
   conversationMessages,
+  conversationTail,
   conversationReadTime,
   deleteConversationMessage,
   directKey,
@@ -230,17 +233,38 @@ export class PeopleConversations {
       if (!existing || !this.member(existing, scope, actor)) throw error;
       id = existing.id;
     }
+    this.tenancy.notifyConversation(
+      [scope.workspaceId, ...others.map((member) => member.scope.workspaceId)],
+      actor.company.id,
+      { kind: 'conversation', id },
+    );
     return this.conversation(scope, id);
   }
 
-  async conversation(scope: Authorization, id: string): Promise<PeopleConversation> {
-    const actor = await this.threads.identity(scope);
-    const row = await this.visible(scope, id, actor);
-    const owner =
-      row.workspace_id === scope.workspaceId
-        ? actor
-        : await this.tenancy.companyWorkspaceOwner(scope, row.workspace_id);
-    const saved = await conversationMessages(this.threads.store(scope), row.id);
+  async conversation(
+    scope: Authorization,
+    id: string,
+    after?: string,
+  ): Promise<PeopleConversationPage> {
+    const { actor, row, owner, tail, saved } = await this.threads
+      .store(scope)
+      .transaction(async () => {
+        const actor = await this.threads.identity(scope);
+        const row = await this.visible(scope, id, actor);
+        const owner =
+          row.workspace_id === scope.workspaceId
+            ? actor
+            : await this.tenancy.companyWorkspaceOwner(scope, row.workspace_id);
+        const store = this.threads.store(scope);
+        // A linked bot can change or lose visibility independently of the
+        // append-only human timeline. Always rebuild that projection.
+        const tail =
+          after && !row.json.bots.length
+            ? await conversationTail(store, row.id, identifierValue(after), PEOPLE_HISTORY_LIMIT)
+            : undefined;
+        const saved = tail ?? (await conversationMessages(store, row.id, PEOPLE_HISTORY_LIMIT));
+        return { actor, row, owner, tail, saved };
+      });
     const messages: PeopleConversationMessage[] = saved.map((message) => {
       const author =
         row.json.members.find((member) => member.id === message.author_user_id) ??
@@ -280,7 +304,8 @@ export class PeopleConversations {
       members: summary.members.map(photo),
       lastAuthor: summary.lastAuthor && photo(summary.lastAuthor),
       ...(typing ? { typing: typing.map(photo) } : {}),
-      readTargetId: saved.at(-1)?.id,
+      ...(tail ? { deltaFrom: after } : {}),
+      readTargetId: saved.at(-1)?.id ?? (tail ? after : undefined),
       messages: messages.map((message) =>
         message.author ? { ...message, author: photo(message.author) } : message,
       ),
@@ -290,7 +315,13 @@ export class PeopleConversations {
     };
   }
 
-  async message(scope: Authorization, id: string, value: unknown): Promise<PeopleConversation> {
+  async message(
+    scope: Authorization,
+    id: string,
+    value: unknown,
+    after?: string,
+  ): Promise<PeopleConversationPage> {
+    if (after) identifierValue(after);
     const input = record(value),
       requestId = identifierValue(input.requestId, 'Request ID'),
       content = boundedText(input.content, 'Message', PEOPLE_MESSAGE_MAX_LENGTH),
@@ -303,28 +334,39 @@ export class PeopleConversations {
       await this.typingStore.clear(sent.id, scope.userId);
       return sent;
     }
-    const conversationId = await this.withConversation(scope, id, async (store, row, actor) => {
-      if (await this.previousMessage(store, row.id, scope.userId, requestId, content))
-        return row.id;
-      const now = nextMessageTime(row);
-      await insertConversationMessage(
-        store,
-        row,
-        scope.userId,
-        requestId,
-        {
-          content,
-          author: actor.user,
-          digest: hash({ content }),
-        },
-        now,
+    const committed = await this.withConversation(
+      scope,
+      id,
+      async (store, row, actor) => {
+        if (await this.previousMessage(store, row.id, scope.userId, requestId, content))
+          return undefined;
+        const now = nextMessageTime(row);
+        await insertConversationMessage(
+          store,
+          row,
+          scope.userId,
+          requestId,
+          {
+            content,
+            author: actor.user,
+            digest: hash({ content }),
+          },
+          now,
+        );
+        await updateConversation(store, row.id, this.touched(row, scope.userId, content, now), now);
+        return { row, now };
+      },
+      false,
+    );
+    // Notify only after commit. Replaying a receipt must not publish again.
+    await this.typingStore.clear(id, scope.userId);
+    if (committed)
+      this.tenancy.notifyConversation(
+        committed.row.member_workspace_ids,
+        committed.row.company_id,
+        { kind: 'conversation', id, updatedAt: committed.now },
       );
-      await updateConversation(store, row.id, this.touched(row, scope.userId, content, now), now);
-      return row.id;
-    });
-    // A sent message ends that person's typing signal without waiting for it to expire.
-    await this.typingStore.clear(conversationId, scope.userId);
-    return this.conversation(scope, id);
+    return this.conversation(scope, id, after);
   }
 
   /** Short-lived and unpersisted: a member's signal that they are composing a message. */
@@ -332,10 +374,18 @@ export class PeopleConversations {
     const active = record(value).active;
     if (typeof active !== 'boolean')
       throw new MultiplayerError('Typing state must be true or false.');
-    const actor = await this.threads.identity(scope);
-    const row = await this.visible(scope, id, actor);
+    const { actor, row } = await this.threads.store(scope).transaction(async () => {
+      const actor = await this.threads.identity(scope);
+      const row = await this.visible(scope, id, actor);
+      return { actor, row };
+    });
     if (active) await this.typingStore.touch(row.id, actor.user);
     else await this.typingStore.clear(row.id, scope.userId);
+    this.tenancy.notifyConversation(
+      row.member_workspace_ids.filter((workspaceId) => workspaceId !== scope.workspaceId),
+      row.company_id,
+      { kind: 'typing', id: row.id, userId: scope.userId, active },
+    );
     return { ok: true };
   }
 
@@ -343,19 +393,25 @@ export class PeopleConversations {
     const input = record(value);
     const target =
       input.readThroughId === undefined ? undefined : identifierValue(input.readThroughId);
-    await this.withConversation(scope, id, async (store, row) => {
-      // Older clients explicitly mark the whole conversation read.
-      const through =
-        target === undefined
-          ? Number(row.updated_at)
-          : await conversationReadTime(store, row.id, target);
-      if (through === undefined) throw new MultiplayerError('Message is no longer available.', 409);
-      if ((row.json.reads?.[scope.userId] ?? 0) >= through) return;
-      await updateConversation(store, row.id, {
-        ...row.json,
-        reads: { ...row.json.reads, [scope.userId]: through },
-      });
-    });
+    await this.withConversation(
+      scope,
+      id,
+      async (store, row) => {
+        // Older clients explicitly mark the whole conversation read.
+        const through =
+          target === undefined
+            ? Number(row.updated_at)
+            : await conversationReadTime(store, row.id, target);
+        if (through === undefined)
+          throw new MultiplayerError('Message is no longer available.', 409);
+        if ((row.json.reads?.[scope.userId] ?? 0) >= through) return;
+        await updateConversation(store, row.id, {
+          ...row.json,
+          reads: { ...row.json.reads, [scope.userId]: through },
+        });
+      },
+      false,
+    );
     return { ok: true };
   }
 
@@ -743,20 +799,24 @@ export class PeopleConversations {
     scope: Authorization,
     id: string,
     fn: (store: Store, row: ConversationRow, actor: CompanyIdentity) => Promise<T>,
+    broadcast = true,
   ): Promise<T> {
-    const actor = await this.threads.identity(scope);
-    const visible = await this.visible(scope, id, actor);
-    const owner =
-      visible.workspace_id === scope.workspaceId
-        ? actor
-        : await this.tenancy.companyWorkspaceOwner(scope, visible.workspace_id);
+    const { visible, owner } = await this.threads.store(scope).transaction(async () => {
+      const actor = await this.threads.identity(scope);
+      const visible = await this.visible(scope, id, actor);
+      const owner =
+        visible.workspace_id === scope.workspaceId
+          ? actor
+          : await this.tenancy.companyWorkspaceOwner(scope, visible.workspace_id);
+      return { visible, owner };
+    });
     if (!owner || owner.company.id !== visible.company_id)
       throw new MultiplayerError(
         'This conversation is read-only because the person who started it left the company.',
         409,
       );
     const store = this.threads.store(owner.scope);
-    return store.transaction(async () => {
+    const result = await store.transaction(async () => {
       const row = await findConversation(store, visible.id, true);
       const current = await this.threads.identity(scope);
       const currentOwner = await this.threads.identity(owner.scope);
@@ -764,6 +824,12 @@ export class PeopleConversations {
         denied();
       return fn(store, row, current);
     });
+    if (broadcast)
+      this.tenancy.notifyConversation(visible.member_workspace_ids, visible.company_id, {
+        kind: 'conversation',
+        id: visible.id,
+      });
+    return result;
   }
 
   private async previousMessage(

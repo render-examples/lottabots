@@ -1,3 +1,4 @@
+import { wakeWorkspace } from './tenancy/activity.ts';
 import {
   assertMultiplayerTool,
   authorizeMultiplayerExecution,
@@ -231,6 +232,7 @@ export class Lab {
     s.event = (kind: string, content) => {
       original(kind, content);
       this.pendingEvents.push({ s, kind, content });
+      wakeWorkspace(this.store);
     };
     return s;
   }

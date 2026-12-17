@@ -237,16 +237,36 @@ export class MultiplayerService extends MultiplayerThreads {
   ): Promise<unknown> {
     return modelTool(this, scope, context);
   }
-  async sweep(): Promise<void> {
-    for (const scope of await this.tenancy.listWorkspaces()) {
-      if (!scope.active) continue;
+  async sweep(targets?: Authorization[], schedule?: (id: string, at: number) => void) {
+    const again: string[] = [];
+    for (const scope of targets ?? (await this.tenancy.listActiveWorkspaces())) {
       try {
-        await this.sweepWorkspace(scope);
-        await this.deliverResults(scope);
+        const store = this.store(scope);
+        const [row] = await store.query<{
+          bots: boolean;
+          expiry: string | null;
+          outgoing: boolean;
+        }>(
+          `SELECT EXISTS (SELECT 1 FROM bots WHERE json->>'multiplayerExecution' IS NOT NULL
+              AND json->>'deletedAt' IS NULL AND json->>'deletingAt' IS NULL) AS bots,
+           (SELECT min(expires_at) FROM multiplayer_threads WHERE workspace_id=$1 AND status IN ('pending','open')) AS expiry,
+           EXISTS (SELECT 1 FROM multiplayer_threads WHERE workspace_id=$1
+              AND json->'sourceBot' IS NOT NULL AND status='open') AS outgoing`,
+          [scope.workspaceId],
+        );
+        if (row.bots) await this.sweepWorkspace(scope);
+        if (row.outgoing) await this.deliverResults(scope);
+        if (row.expiry !== null) {
+          const expiry = Number(row.expiry);
+          if (expiry <= Date.now()) again.push(scope.workspaceId);
+          else schedule?.(scope.workspaceId, expiry);
+        }
       } catch {
-        /* Command-time authorization remains fail closed; a later read-only sweep can reconcile. */
+        // Authorization still fails closed. Recheck unresolved work next sweep.
+        again.push(scope.workspaceId);
       }
     }
+    return again;
   }
   async deliverResults(ownerScope: Authorization): Promise<void> {
     const store = this.store(ownerScope);

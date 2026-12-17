@@ -274,6 +274,27 @@ export async function publishConversationMessage(
 export async function deleteConversationMessage(store: Queries, id: string): Promise<void> {
   await store.query('DELETE FROM multiplayer_conversation_messages WHERE id=$1', [id]);
 }
+// Include the anchor so an unknown, foreign or too-old cursor can safely
+// fall back to the same bounded snapshot as a first visit.
+export async function conversationTail(
+  store: Queries,
+  conversationId: string,
+  after: string,
+  limit: number,
+) {
+  const rows = await store.query<ConversationMessageRow>(
+    `SELECT * FROM multiplayer_conversation_messages
+    WHERE conversation_id=$1 AND json->>'delivered' IS DISTINCT FROM 'false'
+    AND (created_at,id)>=(SELECT created_at,id FROM multiplayer_conversation_messages
+       WHERE conversation_id=$1 AND id=$2 AND json->>'delivered' IS DISTINCT FROM 'false')
+    ORDER BY created_at DESC,id DESC LIMIT $3`,
+    [conversationId, after, limit],
+  );
+  if (rows.at(-1)?.id !== after) return undefined;
+  rows.pop();
+  return rows.reverse();
+}
+
 export async function conversationMessages(
   store: Queries,
   conversationId: string,

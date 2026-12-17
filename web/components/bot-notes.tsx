@@ -1,3 +1,4 @@
+import {repairInterval} from '../lib/live-queries';
 import {RefreshButton} from './refresh-button'
 import {LoadingLabel} from './loading'
 import {useId,useRef,useState} from 'react'
@@ -19,7 +20,7 @@ export function BotNotes({bot}:{bot:Pick<Bot,'id'|'name'>}){
  const {scope}=usePrivateSession(),client=useQueryClient(),bodyId=useId(),fieldId=useId(),inFlight=useRef(false)
  const [expanded,setExpanded]=useState(true),[deleting,setDeleting]=useState<Pick<SavedNote,'id'|'title'|'version'>|null>(null),[notice,setNotice]=useState('')
  const queryKey=['notes',bot.id],draftKey=['note-draft',bot.id],ticketsKey=['note-requests',bot.id],mutationKey=['note-write',bot.id]
- const query=useQuery({queryKey,queryFn:({signal})=>scope.json<Snapshot>(`/api/bots/${encodeURIComponent(bot.id)}/notes`,undefined,signal),retry:false,refetchInterval:q=>q.state.error?false:10000})
+ const query=useQuery({queryKey,queryFn:({signal})=>scope.json<Snapshot>(`/api/bots/${encodeURIComponent(bot.id)}/notes`,undefined,signal),retry:false,refetchInterval:q=>q.state.error?false:repairInterval(scope,10000)})
  // Drafts stay in this private session's cache; account changes dispose the entire cache.
  const draftQuery=useQuery<Draft|null>({queryKey:draftKey,queryFn:async()=>null,enabled:false,initialData:null,gcTime:Infinity})
  const draft=draftQuery.data,notes=query.data?.notes||[],busy=useIsMutating({mutationKey})>0

@@ -87,7 +87,7 @@ Build the catalog with `npm run models:catalog -- manifest.json catalog.json` us
 
 ## 5. Enable tasks
 
-A ready release confirms task registration. Verify your provider and the Workflow’s access to sandbox group credentials separately. For an optional provider check, run `verify-model-tools` with no arguments on `render-bots-tasks` in the Render Dashboard and look for `ok: true`. This makes a billable model request.
+A ready release confirms task registration. Verify your provider and the Workflow’s access to sandbox group credentials separately. For an optional provider check, run `verify-model-tools` with no arguments on `render-bots-tasks` in the Render Dashboard and look for `ok: true`. To check Claude Sonnet 5.5 computer tools even when another provider is the default, pass `["claude-sonnet-5-5"]` as the input to the same task. Either check makes a billable model request.
 
 In **Team setup → Bot tasks**, confirm that you verified the Workflow and accept usage charges. Select **Enable bot tasks**. This changes access for everyone on the team immediately and saves your choice in Postgres. No Blueprint edit or redeploy is needed. The app checks that the default model is eligible. It does not test provider credentials or start a run.
 
@@ -105,6 +105,10 @@ The browser wizard and invitation links use personal keys. OIDC is a separate, a
 
 ## Operations
 
+The coordinator wakes on committed changes and scheduled deadlines. It also checks one idle workspace every five seconds in rotation to catch missed signals. Postgres membership notifications trigger fresh access checks. No separate message broker is required.
+
+If you put a proxy in front of the app, allow unbuffered server-sent events on `/api/bots/<id>/progress`. Open tabs use this stream to refresh conversations, team access and task settings. They reconcile with the server on reconnect.
+
 To offboard a member, revoke collaboration first and then access to their personal workspace. Use a trusted maintenance shell with `TENANCY_ADMIN_DATABASE_URL` set. Use the member’s `user.id` and `workspaceId` from their signed-in `/api/auth/session` response or the corresponding rows in `tenant_users` and `tenant_workspaces`. For external maintenance, restrict the database allowlist to the operator IP, use `sslmode=verify-full` and remove access when finished.
 
 ```sh
@@ -119,5 +123,7 @@ Back up Postgres before upgrades. Drain active work, stop the coordinator before
 ## Development and release
 
 Run `npm run check` with Node 24 and PostgreSQL 15+ tools available. By default the tests use an isolated loopback database under `.data` on port 55439. Stop it with `npm run db:stop`. Validate the infrastructure with `render blueprints validate render.yaml`.
+
+To measure idle database work, point `TEST_DATABASE_URL` at a disposable loopback Postgres database and run `node scripts/benchmark-idle.ts 24 96`. The benchmark creates synthetic workspaces and counts coordinator commits for 30 seconds after warmup at each size.
 
 Local tests do not establish hosted readiness, real identity provider compatibility or billable sandbox cleanup. Verify those in a separate workspace before public release. Keep this repository private pending release, brand and license review. Third-party notices remain alongside the corresponding assets.

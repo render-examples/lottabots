@@ -4,6 +4,7 @@ import type { Authorization } from '../../shared/contracts/entities.ts';
 import { record } from '../../shared/contracts/validation.ts';
 import pg, { type Client } from 'pg';
 import { TenantTransactions } from './transactions.ts';
+import { membershipChannel, wakeWorkspace } from './activity.ts';
 import { Store } from '../store.ts';
 import { initializeTenantStarterBots } from '../storage/starter-bots.ts';
 import type { ArtifactObjects } from '../storage/artifact-objects.ts';
@@ -30,6 +31,24 @@ export class TenancyStore {
   #client: Client;
   #transactions: TenantTransactions;
   #stores = new Map<string, ScopedStore>();
+  #onActivity?: (id: string | null) => void;
+  observeActivity(listener: (id: string | null) => void) {
+    this.#onActivity = listener;
+    return () => {
+      if (this.#onActivity === listener) this.#onActivity = undefined;
+    };
+  }
+  notifyConversation(
+    ids: readonly string[],
+    companyId: string,
+    update: import('../../shared/contracts/live-changes.ts').ConversationChange,
+  ) {
+    for (const id of ids) this.#stores.get(id)?.changes.publish({ companyId, update });
+  }
+  wake(id: string) {
+    const store = this.#stores.get(id);
+    if (store) wakeWorkspace(store);
+  }
   closed = false;
   failure: Error | null = null;
   constructor(client: Client, config: pg.PoolConfig) {
@@ -40,6 +59,11 @@ export class TenancyStore {
       (error) => {
         this.failure = error;
       },
+      (workspaceId) => {
+        this.wake(workspaceId);
+        this.#onActivity?.(workspaceId);
+      },
+      (workspaceId, topic) => this.#stores.get(workspaceId)?.changes.publish(topic),
     );
     this.closed = false;
     this.failure = null;
@@ -69,6 +93,16 @@ export class TenancyStore {
     try {
       await client.connect();
       await validateTenantDatabase(client, schema);
+      // The ownership connection is dedicated and already fails closed on loss.
+      // No identity, permissions or work payload is accepted from a notification.
+      const channel = membershipChannel(schema);
+      client.on('notification', (event) => {
+        if (event.channel === channel) {
+          store.#onActivity?.(null);
+          for (const workspace of store.#stores.values()) workspace.changes.publish('access');
+        }
+      });
+      await client.query(`LISTEN ${identifier(channel)}`);
       const lock = (
         await client.query<{ acquired: boolean }>(
           "SELECT pg_try_advisory_lock(hashtextextended(current_database() || '.' || current_schema(),0)) AS acquired",
@@ -100,6 +134,17 @@ export class TenancyStore {
       null,
       async () => (await this.#transactions.query<Row>(sql, values)).rows,
     );
+  }
+  // For a verified returning token, resolve the identity again under the current
+  // membership and company locks without running first-login initialization.
+  async resolveActiveSession(claims: { issuer: string; subject: string }, includeCompany: boolean) {
+    return this.#transaction(null, async () => {
+      const scope = await this.resolveIdentity(claims);
+      // companyIdentity also locks and validates the workspace membership/version.
+      if (includeCompany)
+        return { ...scope, companyId: (await this.companyIdentity(scope))?.company.id };
+      return this.assertMembership(scope);
+    });
   }
   async resolveIdentity({ issuer, subject }: { issuer?: string; subject?: string } = {}) {
     if (typeof issuer !== 'string' || typeof subject !== 'string' || !issuer || !subject)
@@ -175,7 +220,14 @@ export class TenancyStore {
     ]);
     return rows.length === 1 ? rows[0] : null;
   }
-  async listActiveWorkspaces() {
+  async listActiveWorkspaces(ids?: string[]) {
+    if (ids) {
+      if (!ids.length) return [];
+      return this.#control(
+        `SELECT ${contextColumns} ${contextJoin} WHERE ${active} AND w.id=ANY($1::text[]) ORDER BY m.workspace_id`,
+        [ids],
+      );
+    }
     return this.#control(
       `SELECT ${contextColumns} ${contextJoin} WHERE ${active} ORDER BY m.workspace_id`,
     );

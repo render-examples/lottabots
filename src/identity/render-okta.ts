@@ -129,7 +129,10 @@ export function createRenderOktaIdentity({
     }
   }, sweepIntervalMs);
   timer.unref();
-  async function authenticate(req: ProxyRequest): Promise<IdentitySession | null> {
+  async function authenticate(
+    req: ProxyRequest,
+    includeCompany = false,
+  ): Promise<(IdentitySession & { companyId?: string }) | null> {
     if (closed) return null;
     let key;
     const startedGeneration = generation;
@@ -210,11 +213,14 @@ export function createRenderOktaIdentity({
       let context;
       try {
         context = record(
-          await authorizeIdentity!({
-            issuer: RENDER_OKTA_ISSUER,
-            subject: entry.subject!,
-            displayName: entry.displayName,
-          }),
+          await authorizeIdentity!(
+            {
+              issuer: RENDER_OKTA_ISSUER,
+              subject: entry.subject!,
+              displayName: entry.displayName,
+            },
+            { returning: !!entry.session, includeCompany },
+          ),
         );
       } catch {
         fail('operator_denied');
@@ -255,7 +261,10 @@ export function createRenderOktaIdentity({
           authorizationVersion: context.authorizationVersion,
           expiresAt: entry.expiresAt,
         };
-      return { ...entry.session };
+      // Company membership belongs to this delivery only. Never cache it with the token.
+      return includeCompany && typeof context.companyId === 'string'
+        ? { ...entry.session, companyId: context.companyId }
+        : { ...entry.session };
     } catch (error) {
       if (key) {
         const entry = sessions.get(key);

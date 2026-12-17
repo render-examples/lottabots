@@ -1,3 +1,4 @@
+import { repairInterval } from './live-queries.ts';
 import { queryOptions } from '@tanstack/react-query';
 import { ApiError } from './api.ts';
 import type { SessionScope } from './session-scope.ts';
@@ -21,7 +22,7 @@ export function scheduleQuery<T>(
     retryDelay: (attempt) => 1000 * 2 ** attempt,
     refetchInterval: (query) => {
       if (query.state.error) return isTemporaryReadFailure(query.state.error) ? 30000 : false;
-      return resource === 'routines' ? 5000 : 3000;
+      return repairInterval(scope, resource === 'routines' ? 5000 : 3000);
     },
   });
 }

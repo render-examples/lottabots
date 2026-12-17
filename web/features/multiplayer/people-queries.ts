@@ -1,3 +1,6 @@
+import { repairInterval, updateConversationList } from '../../lib/live-queries.ts';
+import { conversationCursor, mergeConversationPage } from './conversation-page.ts';
+import type { PeopleConversation } from '../../../shared/contracts/people-conversations.ts';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type { SessionScope } from '../../lib/session-scope';
 import { usePrivateSession } from '../../components/private-session';
@@ -22,17 +25,26 @@ export function usePeopleConversations(enabled = true, { poll = false } = {}) {
         await scope.json<unknown>('/api/multiplayer/conversations', undefined, signal),
       ),
     enabled,
-    refetchInterval: poll ? 4000 : false,
+    refetchInterval: poll ? () => repairInterval(scope, 4000) : false,
     retry: false,
   });
 }
 export function usePeopleConversation(id: string) {
   const { scope } = usePrivateSession();
+  const client = useQueryClient();
+  const queryKey = [...peopleConversationsKey, id];
   return useQuery({
-    queryKey: [...peopleConversationsKey, id],
-    queryFn: async ({ signal }) =>
-      parsePeopleConversation(await scope.json<unknown>(path(id), undefined, signal), id),
-    refetchInterval: 1500,
+    queryKey,
+    queryFn: async ({ signal }) => {
+      const previous = client.getQueryData<PeopleConversation>(queryKey);
+      const cursor = conversationCursor(previous);
+      const url = path(id) + (cursor ? '?after=' + encodeURIComponent(cursor) : '');
+      return mergeConversationPage(await scope.json<unknown>(url, undefined, signal), id, previous);
+    },
+    refetchInterval: (q) =>
+      q.state.data?.bots.length || q.state.data?.typing?.length || q.state.error
+        ? 1500
+        : repairInterval(scope, 1500),
     retry: false,
   });
 }
@@ -54,11 +66,21 @@ async function cacheConversation(
   conversation: ReturnType<typeof parsePeopleConversation>,
 ) {
   const key = [...peopleConversationsKey, conversation.id];
+  const racing = client.isFetching({ queryKey: key, exact: true });
   await client.cancelQueries({ queryKey: key, exact: true });
   scope.assertActive();
+  const current = client.getQueryData<PeopleConversation>(key);
+  if (
+    current &&
+    !current.bots.length &&
+    !conversation.bots.length &&
+    current.updatedAt > conversation.updatedAt
+  )
+    return;
   client.setQueryData(key, conversation);
-  // The confirmed message is already visible. Refresh the sidebar in the background.
-  void client.invalidateQueries({ queryKey: peopleConversationsKey, exact: true });
+  if (racing) void client.invalidateQueries({ queryKey: key, exact: true });
+  if (!updateConversationList(client, conversation))
+    void client.invalidateQueries({ queryKey: peopleConversationsKey, exact: true });
 }
 
 /** Opens the direct conversation with one coworker, creating it on first use. */
@@ -104,8 +126,12 @@ export function useConversationAction(id: string) {
   const { scope } = usePrivateSession(),
     client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ action, body }: { action: string; body: unknown }) =>
-      parsePeopleConversation(await scope.json<unknown>(path(id, action), body), id),
+    mutationFn: async ({ action, body }: { action: string; body: unknown }) => {
+      const previous = client.getQueryData<PeopleConversation>([...peopleConversationsKey, id]);
+      const cursor = action === 'messages' ? conversationCursor(previous) : undefined;
+      const url = path(id, action) + (cursor ? '?after=' + encodeURIComponent(cursor) : '');
+      return mergeConversationPage(await scope.json<unknown>(url, body), id, previous);
+    },
     onSuccess: async (conversation) => {
       scope.assertActive();
       await cacheConversation(client, scope, conversation);
@@ -119,8 +145,20 @@ export function useMarkConversationRead(id: string) {
   return useMutation({
     mutationFn: async (readThroughId: string) =>
       scope.json<unknown>(path(id, 'read'), { readThroughId }),
-    onSuccess: async () => {
+    onSuccess: async (_, target) => {
       scope.assertActive();
+      const key = [...peopleConversationsKey, id];
+      const current = client.getQueryData<PeopleConversation>(key);
+      if (
+        current &&
+        !current.bots.length &&
+        current.readTargetId === target &&
+        client.getQueryState(key)?.status === 'success'
+      ) {
+        const read = { ...current, unread: false };
+        client.setQueryData(key, read);
+        if (updateConversationList(client, read)) return;
+      }
       await client.invalidateQueries({ queryKey: peopleConversationsKey, exact: true });
     },
     retry: false,

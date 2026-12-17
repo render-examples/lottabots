@@ -1,3 +1,4 @@
+import { membershipChannel } from './activity.ts';
 import type { Client } from 'pg';
 import { adminConnection, inSchema } from './schema.ts';
 
@@ -29,6 +30,7 @@ async function maintenance<T>(
     );
     if (owner.rowCount !== 1) throw new Error('Workspace owner does not match');
     const result = await fn(client);
+    await client.query("SELECT pg_notify($1,'')", [membershipChannel(member.schema ?? 'public')]);
     await client.query('COMMIT');
     return result;
   } catch (error) {

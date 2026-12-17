@@ -52,13 +52,18 @@ test('verified first Okta login creates isolated starter bots without compute; r
   assert.equal(record(profiles[0].user).label,'Alex');
   const scope=await f.tenancy.resolveIdentity({issuer,subject:'00u-new-alice'});
   assert.notEqual(scope.workspaceId,f.a.workspaceId);
+  const provision=t.mock.method(f.tenancy,'onboardOktaIdentity');
+  const revalidate=t.mock.method(f.tenancy,'resolveActiveSession');
   const stateResponse=await request('/api/state',alice);assert.equal(stateResponse.status,200);
   const state=record(await stateResponse.json());assert.ok(Array.isArray(state.bots));assert.deepEqual(state.bots.map(bot=>record(bot).name),BOT_DEFAULTS.map(bot=>bot.name));
+  assert.equal(provision.mock.callCount(),0,'an existing token never runs starter setup again');
+  assert.ok(revalidate.mock.callCount()>0,'returning tokens still resolve current membership');
   const bobResponse=await request('/api/auth/session',bob);assert.equal(bobResponse.status,200);
   const bobProfile=record(await bobResponse.json());assert.notEqual(bobProfile.workspaceId,scope.workspaceId);
   const counts=await f.admin.query(`SELECT (SELECT count(*)::int FROM ${f.schema}.tasks) tasks,(SELECT count(*)::int FROM ${f.schema}.desktops) desktops`);
   assert.deepEqual(counts.rows[0],{tasks:0,desktops:0});
   await revokeMembership(f.adminUrl,{schema:f.schema,...scope});
+  assert.equal((await request('/api/auth/session',alice)).status,403,'revocation invalidates warmed sessions');
   assert.equal((await request('/api/auth/session',await uniqueToken('00u-new-alice'))).status,403);
   assert.equal(await count(),4);
   assert.equal((await request('/api/auth/session',bob)).status,200);

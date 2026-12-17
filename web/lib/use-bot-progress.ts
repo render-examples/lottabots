@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { liveQueries } from './live-queries.ts';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { VisibleBotProgress } from './bot-progress.ts';
 import type { SessionScope } from './session-scope.ts';
@@ -30,8 +32,7 @@ export function useBotProgress(
   onRefresh: () => void,
   onUnauthorized: () => void,
 ): { progress: VisibleBotProgress | null; connected: boolean } {
-  // The coordinator reads persisted progress for every open stream, including
-  // idle ones. Stop hidden streams and reauthorize on return.
+  const client = useQueryClient();
   const visible = useSyncExternalStore(observeVisibility, isVisible);
   const [progress, setProgress] = useState<VisibleBotProgress | null>(null);
   const [connectedBot, setConnectedBot] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export function useBotProgress(
     setProgress((previous) => (previous?.botId === botId ? previous : null));
     setConnectedBot(null);
     if (!botId || !visible) return () => controller.abort();
+    const live = liveQueries(scope, client);
     // An empty first snapshot has no task transitions to reconcile.
     let signature = '[]';
     const run = async () => {
@@ -50,16 +52,24 @@ export function useBotProgress(
       while (!signal.aborted) {
         try {
           scope.assertActive();
+          const attempt = AbortSignal.any([signal, AbortSignal.timeout(75000)]);
+          let opened = false;
           const response = await scope.fetch(`/api/bots/${encodeURIComponent(botId)}/progress`, {
             headers: { Accept: 'text/event-stream' },
-            signal,
+            signal: attempt,
           });
+          const enhanced = response.headers.get('X-Workspace-Events') === '1';
+          if (!enhanced) live.disconnect();
           await readBotProgressStream(response, {
-            signal,
+            onChanges: live.apply,
+            signal: attempt,
             assertActive: scope.assertActive,
             onProgress: (snapshot) => {
               if (snapshot.botId !== botId) throw new Error('Bot progress scope changed');
               failures = 0;
+              const reconcile = enhanced && !opened;
+              if (reconcile) live.connect();
+              opened = true;
               setConnectedBot(botId);
               setProgress((previous) => retainBotProgress(previous, snapshot));
               const current = JSON.stringify(
@@ -72,7 +82,7 @@ export function useBotProgress(
               );
               if (signature !== current) {
                 signature = current;
-                callbacks.current.onRefresh();
+                if (!reconcile) callbacks.current.onRefresh();
               }
             },
             onRefresh: () => callbacks.current.onRefresh(),
@@ -85,6 +95,7 @@ export function useBotProgress(
           if (signal.aborted) return;
           setConnectedBot(null);
           scope.assertActive();
+          if (!opened) throw new Error('Empty progress stream');
           // The server rotates healthy streams periodically to rebind session auth.
           await delay(100, signal);
         } catch {
@@ -95,7 +106,9 @@ export function useBotProgress(
           } catch {
             return;
           }
-          if (++failures >= 4) return; // Canonical polling remains the fallback.
+          live.disconnect();
+          // Poll until the read-only stream recovers, including longer deploy gaps.
+          failures = Math.min(failures + 1, 8);
           await delay(250 * 2 ** (failures - 1), signal);
         }
       }
@@ -103,8 +116,9 @@ export function useBotProgress(
     void run().catch(() => {});
     return () => {
       controller.abort();
+      live.close();
     };
-  }, [botId, scope, visible]);
+  }, [botId, scope, visible, client]);
   return {
     progress: progress?.botId === botId ? progress : null,
     connected: connectedBot === botId && !!botId,

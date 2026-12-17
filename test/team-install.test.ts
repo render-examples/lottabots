@@ -1,3 +1,4 @@
+import { revokeMembership } from '../src/tenancy/admin.ts';
 import { fixture } from './workflow-fixture.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -228,6 +229,39 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   };
   await checkState(me.headers, false);
   const tasks = await checkState(other.headers, false);
+  async function memberStream() {
+    const response = await fetch(base + tasks.replace(/tasks$/, 'progress'), {
+      headers: { origin, ...other.headers },
+      signal: AbortSignal.timeout(10000),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('x-workspace-events'), '1');
+    assert.ok(response.body);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    async function frame() {
+      while (!buffer.includes('\n\n')) {
+        const chunk = await reader.read();
+        assert.ok(!chunk.done, 'Stream closed before expected event');
+        buffer += chunk.value;
+      }
+      const end = buffer.indexOf('\n\n');
+      const event = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      return event;
+    }
+    assert.match(await frame(), /^event: progress/);
+    async function assertRevoked() {
+      // Workspace shutdown can close the stream before the access event is flushed.
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        buffer += chunk.value;
+      }
+      assert.ok(buffer === '' || buffer === 'event: session-invalid\ndata: {}\n\n');
+    }
+    return { frame, reader, assertRevoked };
+  }
   const submit = () =>
     request(
       tasks,
@@ -267,7 +301,10 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   assert.equal((await request(control, enable, me.headers)).status, 409);
   render.status = 'ready';
   assert.equal(record(await (await request(wf, undefined, me.headers)).json()).status, 'ready');
+  const live = await memberStream();
   assert.equal((await request(control, enable, me.headers)).status, 200);
+  assert.match(await live.frame(), /^event: changes\ndata: .*"access"/);
+  await live.reader.cancel();
   assert.equal(
     (await request(wf, { ...release, revision: (await setup.status()).revision }, me.headers))
       .status,
@@ -310,6 +347,11 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   );
   assert.equal((await join(stale.invite)).status, 400);
   assert.equal((await admin.query('SELECT 1 FROM ' + schema + '.tenant_users')).rowCount, 2);
+  const revokedStream = await memberStream();
+  assert.ok(typeof other.id === 'string' && typeof other.workspace === 'string');
+  await revokeMembership(url, { schema, userId: other.id, workspaceId: other.workspace });
+  await revokedStream.assertRevoked();
+  assert.ok([401, 403].includes((await request('/api/state', undefined, other.headers)).status));
   await app.close();
   app = await start();
   await app.ready;

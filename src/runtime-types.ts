@@ -69,6 +69,11 @@ export type RuntimeDeps = {
     status: 'pending' | 'running' | 'paused' | 'succeeded' | 'failed' | 'canceled' | 'unknown';
   }>;
   assertMembership?: () => Promise<unknown>;
+  /** Revalidate the session and its tenant membership immediately before sending. */
+  authenticateProgress?: (
+    request: IncomingMessage,
+    includeCompany: boolean,
+  ) => Promise<(OperatorSession & { companyId?: string }) | null>;
   authenticate?: (
     request: IncomingMessage,
   ) => OperatorSession | null | Promise<OperatorSession | null>;

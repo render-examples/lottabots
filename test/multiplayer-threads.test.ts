@@ -117,6 +117,39 @@ async function fixture(t: TestContext) {
   };
 }
 
+test('closed chats stay idle while late messages and queued work still receive cleanup', async (t) => {
+  const f = await fixture(t);
+  try {
+    const thread = await f.service.createThread(f.b, f.owned.id, {
+      requestId: 'settled-thread',
+      prompt: 'Request',
+    });
+    await f.service.cancel(f.b, thread.id, { requestId: 'settled-cancel' });
+    const row = await f.row(thread.id);
+    const botId = row.execution_bot_id;
+    assert.ok((await f.A.bot(botId)).paused);
+    const halt = t.mock.method(f.service, 'haltExecution');
+    await f.service.sweepWorkspace(f.a);
+    assert.equal(halt.mock.callCount(), 0);
+    const message = await f.A.chat(botId, 'bot', 'Late reply');
+    await f.A.query(
+      "UPDATE chats SET json=json || jsonb_build_object('time',$2::bigint) WHERE id=$1",
+      [message.id, Number(row.updated_at) + 1000],
+    );
+    await f.service.sweepWorkspace(f.a);
+    assert.equal((await f.row(thread.id)).json.lastMessage, 'Late reply');
+    const queued = await f.A.createTask(botId, 'late', {
+      requestId: 'late-work',
+      authorization: f.a,
+    });
+    await f.service.sweepWorkspace(f.a);
+    assert.equal((await f.A.task(queued.id)).status, 'cancelled');
+    assert.equal(halt.mock.callCount(), 2);
+  } finally {
+    await f.close();
+  }
+});
+
 test('guest conversations are always visible to owner without exposing owner or sibling history', async (t) => {
   const f = await fixture(t);
   try {

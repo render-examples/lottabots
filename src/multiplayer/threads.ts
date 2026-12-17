@@ -821,8 +821,31 @@ export class MultiplayerThreads extends MultiplayerAccess {
   }
   async sweepWorkspace(scope: Authorization): Promise<void> {
     const store = this.store(scope);
-    const bots = (await store.bots()).filter((bot) => bot.multiplayerExecution);
-    for (const bot of bots) {
+    // Closed conversations keep their execution bot for history. Once paused,
+    // only a new message, pending task or remaining session needs attention.
+    // Missing threads always go through orphan cleanup.
+    const bots = await store.query<{ json: BotRecord; settled: boolean | null }>(
+      `SELECT b.json,
+          (b.json->>'paused'='true' AND t.status IN ('closed','declined','revoked','expired')
+           AND NOT EXISTS (SELECT 1 FROM tasks WHERE bot_id=b.id
+             AND json->>'status' IN ('queued','dispatching','running'))
+           AND coalesce((SELECT (json->>'time')::bigint FROM chats WHERE bot_id=b.id
+                         ORDER BY seq DESC LIMIT 1),0) <= t.updated_at) AS settled
+       FROM bots b LEFT JOIN multiplayer_threads t
+         ON t.workspace_id=b.workspace_id AND t.execution_bot_id=b.id
+       WHERE b.json->>'multiplayerExecution' IS NOT NULL AND b.json->>'deletedAt' IS NULL
+         AND b.json->>'deletingAt' IS NULL ORDER BY b.seq`,
+    );
+    for (const { json: bot, settled } of bots) {
+      if (settled) {
+        const { lab } = await this.workspace(scope);
+        if (
+          ![...lab.sessions.values()].some(
+            (session) => session.botId === bot.id && !session.stopped,
+          )
+        )
+          continue;
+      }
       await store.transaction(async () => {
         const [row] = await store.query<ThreadRow>(
           'SELECT * FROM multiplayer_threads WHERE execution_bot_id=$1 FOR UPDATE',

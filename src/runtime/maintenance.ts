@@ -1,4 +1,5 @@
 import { drainEventQueue } from '../triggers/queue.ts';
+import type { Session } from '../session.ts';
 import type { Lab } from '../lab.ts';
 import { reconcileTaskLiveness } from './task-watchdog.ts';
 type Context = Pick<
@@ -17,13 +18,19 @@ type Context = Pick<
   | 'routines'
   | 'pump'
 >;
+export function sessionNeedsMaintenance(
+  s: Pick<Session, 'stopped' | 'expiresAt' | 'agentBusy' | 'mode'>,
+) {
+  return !s.stopped && (Date.now() > s.expiresAt || (s.agentBusy && s.mode !== 'agent'));
+}
 export async function tick(this: Context): Promise<void> {
   if (this.closing) return;
   await this.reconcileSkillResults();
   await this.reconcileRecoveryPayloads();
   await reconcileTaskLiveness.call(this);
   for (const s of this.sessions.values()) {
-    if (!s.stopped && Date.now() > s.expiresAt) await this.stop(s, !!s.activeTaskId);
+    if (!sessionNeedsMaintenance(s)) continue;
+    if (Date.now() > s.expiresAt) await this.stop(s, !!s.activeTaskId);
     if (!s.stopped && s.agentBusy && s.mode !== 'agent')
       await this.pause(
         s.botId,

@@ -165,6 +165,9 @@ export function createOperatorAuth(
       }
       return false;
     },
+    needsSweep() {
+      return !!(cookies.size || connectorFlows.size || failures.size);
+    },
     sweep() {
       for (const [key, session] of cookies)
         if (session.expiresAt < Date.now()) {

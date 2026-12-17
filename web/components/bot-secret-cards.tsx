@@ -1,3 +1,4 @@
+import {repairInterval} from '../lib/live-queries';
 import {RefreshButton} from './refresh-button'
 import {useRef,useState} from 'react'
 import {useQuery,useQueryClient} from '@tanstack/react-query'
@@ -18,7 +19,7 @@ function SecretPanel({botId,botName,manager}:Props&{manager:boolean}){
  const {scope}=usePrivateSession(),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),locked=useRef(false),cancelled=useRef(false),[expanded,setExpanded]=useState(false)
  const client=useQueryClient()
  const path=`/api/bots/${encodeURIComponent(botId)}/vault`
- const query=useQuery({queryKey:['bot-vault',botId],queryFn:({signal})=>scope.json<VaultState>(path,undefined,signal),retry:false,refetchInterval:5000})
+ const query=useQuery({queryKey:['bot-vault',botId],queryFn:({signal})=>scope.json<VaultState>(path,undefined,signal),retry:false,refetchInterval:()=>repairInterval(scope,5000)})
  async function operate(action:string,input:Record<string,unknown>){
   if(locked.current)return false
   locked.current=true;cancelled.current=false;setBusy(true);setNotice('')

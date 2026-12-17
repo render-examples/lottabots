@@ -33,6 +33,11 @@ export class SlackService {
   private working = false;
   private recovered = false;
   private readonly cursors = new Map<string, string>();
+  private readonly rescan = new Set<string>();
+  invalidate(id: string) {
+    // A reply may have arrived on an already visited page during this pass.
+    if (this.cursors.get(id)) this.rescan.add(id);
+  }
   readonly tenancy: TenancyStore;
   readonly multiplayer: MultiplayerService;
   readonly config: SlackConfig | undefined;
@@ -435,12 +440,70 @@ export class SlackService {
       }
     }
   }
-  async tick() {
-    if (!this.config || !this.accepting() || this.working) return;
+  private async tickWorkspace(scope: Authorization) {
+    const store = this.repository.store(scope);
+    const [work] = await store.query<{ pending: boolean; conversations: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM slack_inbox WHERE status='pending')
+          OR EXISTS (SELECT 1 FROM slack_outbox WHERE status='pending') AS pending,
+        EXISTS (SELECT 1 FROM slack_conversations) AS conversations`,
+    );
+    if (!work.pending && !work.conversations) return null;
+    for (const row of await store.query<SlackInbox>(
+      "SELECT * FROM slack_inbox WHERE status='pending' ORDER BY created_at,id LIMIT 10",
+    )) {
+      if (!this.accepting()) return true;
+      try {
+        await this.process(scope, row);
+      } catch {
+        await store.transaction(async () => {
+          await store.query(
+            "UPDATE slack_inbox SET status='failed' WHERE id=$1 AND status='pending'",
+            [row.id],
+          );
+          const account = await this.repository.account(scope);
+          if (
+            account &&
+            account.preferences.enabled &&
+            account.link_id === row.json.linkId &&
+            account.preferences.version === row.json.version
+          )
+            await this.reply(
+              scope,
+              account,
+              row.json.message,
+              'This request could not be started. Check your bot’s sharing settings and Slack settings in Renderbots, then start a new Slack thread.',
+            );
+        });
+      }
+    }
+    const conversations = await this.results(scope);
+    await this.send(scope);
+    for (const row of conversations)
+      await this.progress.update(`${scope.workspaceId}:${row.id}`, row.json, () =>
+        this.progressStatus(scope, row),
+      );
+
+    // A historical thread alone should not keep polling. Check results once
+    // after each change and keep paging and refreshing progress for live work.
+    if (
+      this.cursors.get(scope.workspaceId) ||
+      this.rescan.delete(scope.workspaceId) ||
+      work.pending
+    )
+      return true;
+    const [tasks] = await store.query<{ live: boolean }>(
+      "SELECT EXISTS (SELECT 1 FROM tasks WHERE json->>'status' IN ('queued','dispatching','running')) AS live",
+    );
+    return tasks.live ? true : null;
+  }
+  async tick(targets?: Authorization[]) {
+    const again: string[] = [];
+    if (!this.config || !this.accepting() || this.working) return again;
     this.working = true;
     this.progress.beginTick();
     try {
-      const scopes = await this.tenancy.listActiveWorkspaces();
+      const scopes =
+        this.recovered && targets ? targets : await this.tenancy.listActiveWorkspaces();
       if (!this.recovered) {
         for (const scope of scopes)
           await this.repository
@@ -449,55 +512,17 @@ export class SlackService {
         this.recovered = true;
       }
       for (const scope of scopes) {
-        if (!this.accepting()) return;
+        if (!this.accepting()) break;
         try {
-          const store = this.repository.store(scope);
-          const [work] = await store.query<{ pending: boolean }>(
-            `SELECT EXISTS (SELECT 1 FROM slack_inbox WHERE status='pending')
-                OR EXISTS (SELECT 1 FROM slack_conversations)
-                OR EXISTS (SELECT 1 FROM slack_outbox WHERE status='pending') AS pending`,
-          );
-          if (!work.pending) continue;
-          for (const row of await store.query<SlackInbox>(
-            "SELECT * FROM slack_inbox WHERE status='pending' ORDER BY created_at,id LIMIT 10",
-          )) {
-            if (!this.accepting()) return;
-            try {
-              await this.process(scope, row);
-            } catch {
-              await store.transaction(async () => {
-                await store.query(
-                  "UPDATE slack_inbox SET status='failed' WHERE id=$1 AND status='pending'",
-                  [row.id],
-                );
-                const account = await this.repository.account(scope);
-                if (
-                  account &&
-                  account.preferences.enabled &&
-                  account.link_id === row.json.linkId &&
-                  account.preferences.version === row.json.version
-                )
-                  await this.reply(
-                    scope,
-                    account,
-                    row.json.message,
-                    'This request could not be started. Check your bot’s sharing settings and Slack settings in Renderbots, then start a new Slack thread.',
-                  );
-              });
-            }
-          }
-          const conversations = await this.results(scope);
-          await this.send(scope);
-          for (const row of conversations)
-            await this.progress.update(`${scope.workspaceId}:${row.id}`, row.json, () =>
-              this.progressStatus(scope, row),
-            );
+          if (await this.tickWorkspace(scope)) again.push(scope.workspaceId);
         } catch {
+          again.push(scope.workspaceId);
           /* Isolate unavailable workspaces; never expose their data. */
         }
       }
     } finally {
       this.working = false;
     }
+    return again;
   }
 }

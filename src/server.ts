@@ -37,7 +37,13 @@ import { tasksRoutes } from './http/tasks.ts';
 import { workersRoutes } from './http/workers.ts';
 import { logWorkerRouteFailure } from './http/worker-failure-log.ts';
 import { Lab } from './lab.ts';
-import type { RuntimeConfig, RuntimeDeps, RuntimeHandle, WorkspaceApp } from './runtime-types.ts';
+import type {
+  OperatorSession,
+  RuntimeConfig,
+  RuntimeDeps,
+  RuntimeHandle,
+  WorkspaceApp,
+} from './runtime-types.ts';
 import { Store } from './store.ts';
 import { TenancyStore } from './tenancy/store.ts';
 
@@ -134,14 +140,17 @@ export async function createApp(
   );
   const { identity, operator, connectorFlows, flowCookie } = auth;
   progressStreams = createBotProgressStreams({
+    changes: store.changes,
     read: (botId) =>
       owned(async () => {
         await store.bot(botId);
         return readBotProgress(store, botId);
       }),
-    authorize: async (request, original) => {
+    authorize: async (request, original, includeCompany) => {
       if (!isReady() || endedSessions.has(original.id)) return false;
-      const current = await operator(request);
+      const current: (OperatorSession & { companyId?: string }) | null = deps.authenticateProgress
+        ? await deps.authenticateProgress(request, includeCompany)
+        : await operator(request);
       if (!current || current.id !== original.id || Date.now() >= current.expiresAt) return false;
       if (
         (['userId', 'workspaceId', 'authorizationVersion'] as const).some(
@@ -150,11 +159,12 @@ export async function createApp(
       )
         return false;
       try {
-        await deps.assertMembership?.();
+        if (!deps.authenticateProgress) await deps.assertMembership?.();
       } catch {
         return false;
       }
-      return isReady() && !endedSessions.has(original.id);
+      if (!isReady() || endedSessions.has(original.id)) return false;
+      return { companyId: current.companyId };
     },
   });
   const routeContext = {
@@ -299,8 +309,21 @@ export async function createApp(
       else res.end();
     }
   };
+  // Tenant auth state is in memory. Expire it independently of database work.
+  let cleanup: NodeJS.Timeout | undefined;
+  const startCleanup = () => {
+    if (!store.tenantScoped || cleanup || !isReady() || !auth.needsSweep()) return;
+    cleanup = setInterval(() => {
+      auth.sweep();
+      if (!auth.needsSweep()) {
+        clearInterval(cleanup);
+        cleanup = undefined;
+      }
+    }, 1000);
+    cleanup.unref();
+  };
   const server = createServer((req, res) => {
-    void handleRequest(req, res);
+    void handleRequest(req, res).finally(startCleanup);
   });
   desktopRelay = createDesktopRelay({
     server,
@@ -328,6 +351,7 @@ export async function createApp(
       accepting = false;
       lab.closing = true;
       const pendingJobs = stopJobs();
+      clearInterval(cleanup);
       notifications.close();
       progressStreams?.close();
       closePromise = (async () => {

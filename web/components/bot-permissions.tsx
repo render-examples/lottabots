@@ -1,3 +1,4 @@
+import {repairInterval} from '../lib/live-queries';
 import {useState} from 'react'
 import {createPortal} from 'react-dom'
 import {useQuery} from '@tanstack/react-query'
@@ -32,7 +33,7 @@ export function BotPermissions({bot,actionsSlot}:{bot:{id:string;name:string};ac
  const query=useQuery({
   queryKey:['workspace-controls',bot.id],
   queryFn:()=>scope.json<WorkspaceControls>(`/api/bots/${bot.id}/workspace-tools`),
-  refetchInterval:5000,
+  refetchInterval:()=>repairInterval(scope,5000),
  })
  return <>
   <div className="bot-settings-section-heading"><h3>Permissions</h3><p>What {bot.name} may do without asking you. Tools &amp; access still limits what it can use.</p></div>

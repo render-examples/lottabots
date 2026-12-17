@@ -1,3 +1,4 @@
+import { membershipChannel } from '../tenancy/activity.ts';
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { adminConnection, inSchema, identifier, migrateTenancy } from '../tenancy/schema.ts';
@@ -157,6 +158,7 @@ export async function administer(settings: Installation, raw: unknown) {
       );
       if (consumed.rowCount !== 1) throw Error('Invalid invitation');
       await member(client, label(input.name), hash(input.subject));
+      await client.query("SELECT pg_notify($1,'')", [membershipChannel(schema)]);
       return { ok: true };
     }
     const scope = tenantContext(input.scope);
@@ -182,6 +184,7 @@ export async function administer(settings: Installation, raw: unknown) {
       await client.query("UPDATE tenant_companies SET name=$1 WHERE id='team'", [
         label(input.name),
       ]);
+      await client.query("SELECT pg_notify($1,'')", [membershipChannel(schema)]);
       return { owner: true };
     }
     if (input.action === 'list') {

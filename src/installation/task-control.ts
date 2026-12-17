@@ -44,6 +44,11 @@ export async function teamTaskControl(
 ) {
   const catalog = loadModelCatalog();
   let enabled = await readEnabled(service);
+  function setEnabled(next: boolean) {
+    if (enabled === next) return;
+    enabled = next;
+    for (const { lab } of workspaces()) lab.store.changes.publish('access');
+  }
   let changing = false;
   return {
     get enabled() {
@@ -125,11 +130,11 @@ export async function teamTaskControl(
         const result = await service({ action: 'set-tasks', scope, enabled: next });
         if (result.owner !== true) return denied();
         if (result.enabled !== next) throw Error('Task setting not confirmed');
-        enabled = next;
+        setEnabled(next);
         return json(res, 200, { enabled });
       } catch {
         // A lost response can follow a commit. Never repeat the write.
-        enabled = await readEnabled(service).catch(() => false);
+        setEnabled(await readEnabled(service).catch(() => false));
         return json(res, 503, {
           error: 'Could not confirm the change. Refresh Team setup before trying again.',
         });

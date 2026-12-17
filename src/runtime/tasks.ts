@@ -474,7 +474,8 @@ export class TaskRuntime {
     message = 'Paused for your control. Send a new task to continue this work.',
   ): Promise<void> {
     this.workspaces.pause(botId);
-    await this.store.saveBot({ ...(await this.store.bot(botId)), paused: true });
+    const bot = await this.store.bot(botId);
+    if (!bot.paused) await this.store.saveBot({ ...bot, paused: true });
     for (const t of (await this.store.tasks(botId)).filter(liveTask))
       await this.store.finishTask(t.id, 'interrupted', message);
   }

@@ -1,3 +1,4 @@
+import { parseLiveChanges, type LiveChange } from '../../shared/contracts/live-changes.ts';
 import {
   BOT_PROGRESS_MAX_BYTES,
   parseBotProgress,
@@ -13,11 +14,13 @@ export async function readBotProgressStream(
     signal,
     assertActive,
     onProgress,
+    onChanges,
     onRefresh,
     onUnauthorized,
   }: {
     signal: AbortSignal;
     assertActive: () => void;
+    onChanges?: (changes: LiveChange[]) => void;
     onProgress: (progress: BotProgress) => void;
     onRefresh: () => void;
     onUnauthorized: () => void;
@@ -70,6 +73,7 @@ export async function readBotProgressStream(
           return;
         }
         if (event === 'refresh') onRefresh();
+        if (event === 'changes' && onChanges) onChanges(parseLiveChanges(JSON.parse(data)));
         if (event === 'progress') {
           const decoded: unknown = JSON.parse(data);
           onProgress(parseBotProgress(decoded));

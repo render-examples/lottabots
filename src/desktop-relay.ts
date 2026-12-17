@@ -164,6 +164,7 @@ export function createDesktopRelay({
           // A fresh guest connection is advertised only after the previous local
           // VNC client was closed and held keys/buttons were released.
           links.set(s.id, link);
+          monitor();
           s.vncReady = true;
           s.manualDraining = false;
           s.listeners.add(link.changed);
@@ -236,40 +237,49 @@ export function createDesktopRelay({
   });
   let checking = false,
     ticks = 0;
-  const timer = setInterval(() => {
-    for (const [key, ticket] of tickets) if (ticket.expiresAt < Date.now()) tickets.delete(key);
-    for (const link of links.values()) if (!valid(link)) finish(link);
-    if (++ticks % 10 === 0)
-      for (const link of links.values()) {
-        if (!link.alive || (link.viewer && !link.viewerAlive)) {
-          finish(link);
-          continue;
-        }
-        link.alive = false;
-        link.guest.ping();
-        if (link.viewer) {
-          link.viewerAlive = false;
-          link.viewer.ping();
-        }
+  let timer: NodeJS.Timeout | undefined;
+  function monitor() {
+    if (timer || closed) return;
+    timer = setInterval(() => {
+      if (!links.size && !tickets.size) {
+        clearInterval(timer);
+        timer = undefined;
+        return;
       }
-    if (checking || closed || !links.size) return;
-    checking = true;
-    void (async () => {
-      try {
-        await assertMembership();
-        for (const link of links.values())
-          if (link.viewer) {
-            const operator = await authenticate(link.request!);
-            if (!operator || identity(operator) !== link.operatorIdentity) finish(link);
+      for (const [key, ticket] of tickets) if (ticket.expiresAt < Date.now()) tickets.delete(key);
+      for (const link of links.values()) if (!valid(link)) finish(link);
+      if (++ticks % 10 === 0)
+        for (const link of links.values()) {
+          if (!link.alive || (link.viewer && !link.viewerAlive)) {
+            finish(link);
+            continue;
           }
-      } catch {
-        for (const link of links.values()) finish(link);
-      } finally {
-        checking = false;
-      }
-    })();
-  }, 1000);
-  timer.unref();
+          link.alive = false;
+          link.guest.ping();
+          if (link.viewer) {
+            link.viewerAlive = false;
+            link.viewer.ping();
+          }
+        }
+      if (checking || closed || !links.size) return;
+      checking = true;
+      void (async () => {
+        try {
+          await assertMembership();
+          for (const link of links.values())
+            if (link.viewer) {
+              const operator = await authenticate(link.request!);
+              if (!operator || identity(operator) !== link.operatorIdentity) finish(link);
+            }
+        } catch {
+          for (const link of links.values()) finish(link);
+        } finally {
+          checking = false;
+        }
+      })();
+    }, 1000);
+    timer.unref();
+  }
   return {
     issue,
     endSession(id: string) {

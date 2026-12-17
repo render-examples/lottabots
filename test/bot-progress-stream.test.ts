@@ -1,3 +1,4 @@
+import { WorkspaceChanges } from '../src/storage/live-changes.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -25,8 +26,9 @@ const snapshot = (text = 'hello'): BotProgress => ({
     },
   ],
 });
-async function fixture(deps: Parameters<typeof createBotProgressStreams>[0]) {
-  const streams = createBotProgressStreams({ activeIntervalMs: 5, idleIntervalMs: 10, ...deps });
+async function fixture(deps: Omit<Parameters<typeof createBotProgressStreams>[0], 'changes'>) {
+  const changes = new WorkspaceChanges();
+  const streams = createBotProgressStreams({ changes, ...deps });
   const server = createServer((request, response) => {
     void streams.serve(request, response, 'bot', session).catch(() => {
       response.writeHead(503);
@@ -39,6 +41,7 @@ async function fixture(deps: Parameters<typeof createBotProgressStreams>[0]) {
   if (!address || typeof address === 'string') throw new Error('Missing listener');
   return {
     streams,
+    changes,
     url: `http://127.0.0.1:${address.port}`,
     async close() {
       streams.close();
@@ -70,8 +73,13 @@ test('progress stream flushes persisted changes promptly and closes on logout', 
     assert.match(response.headers.get('cache-control') ?? '', /no-transform/);
     const reader = response.body!.getReader();
     assert.match(await frame(reader), /hello/);
+    assert.equal(response.headers.get('x-workspace-events'), '1');
+    await new Promise((resolve) => setTimeout(resolve, 175));
+    assert.equal(reads, 1);
     current = snapshot('hello world');
+    for (let i = 0; i < 100; i++) app.changes.publish('progress');
     assert.match(await frame(reader), /hello world/);
+    assert.equal(reads, 2);
     app.streams.endSession(session.id);
     assert.equal((await reader.read()).done, true);
     const stoppedAt = reads;
@@ -92,6 +100,7 @@ test('revoked authorization cannot deliver a newer private snapshot', async () =
     await frame(reader);
     authorized = false;
     current = snapshot('private after revocation');
+    app.changes.publish('progress');
     const invalid = await frame(reader);
     assert.match(invalid, /session-invalid/);
     assert.doesNotMatch(invalid, /private after revocation/);
@@ -174,23 +183,78 @@ test('a backpressured response stops polling until its pending frame drains', as
     writes++;
     return false;
   });
+  const changes = new WorkspaceChanges();
   const streams = createBotProgressStreams({
     read: async () => {
       reads++;
       return snapshot(String(reads));
     },
     authorize: async () => true,
-    activeIntervalMs: 1,
+    changes,
   });
   const serving = streams.serve(request, response, 'bot', session);
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.equal(reads, 1);
   assert.equal(writes, 1);
+  changes.publish('progress');
   response.emit('drain');
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => setTimeout(resolve, 150));
   assert.equal(reads, 2);
   assert.equal(writes, 2);
   streams.close();
   await serving;
   assert.equal(reads, 2);
 });
+
+test(
+  'each changes frame uses fresh company access after any progress backpressure',
+  { timeout: 5000 },
+  async (t) => {
+    const { IncomingMessage, ServerResponse } = await import('node:http');
+    const { Socket } = await import('node:net');
+    const request = new IncomingMessage(new Socket());
+    const response = new ServerResponse(request);
+    t.mock.method(response, 'flushHeaders', () => {});
+    const changes = new WorkspaceChanges();
+    let current = snapshot(),
+      companyId = 'first';
+    const frames: string[] = [];
+    const paused = Promise.withResolvers<void>(),
+      received = Promise.withResolvers<void>();
+    t.mock.method(response, 'write', (frame: string) => {
+      frames.push(frame);
+      if (frame.includes('second snapshot')) {
+        paused.resolve();
+        return false;
+      }
+      if (frame.includes('event: changes')) received.resolve();
+      return true;
+    });
+    const streams = createBotProgressStreams({
+      changes,
+      read: async () => current,
+      authorize: async (_req, _session, includeCompany) => (includeCompany ? { companyId } : true),
+    });
+    const serve = streams.serve(request, response, 'bot', session);
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      current = snapshot('second snapshot');
+      changes.publish('progress');
+      changes.publish({
+        companyId: 'first',
+        update: { kind: 'conversation', id: 'previous-company' },
+      });
+      changes.publish({ companyId: 'second', update: { kind: 'conversation', id: 'new-company' } });
+      await paused.promise;
+      companyId = 'second';
+      response.emit('drain');
+      await received.promise;
+      assert.equal(frames.length, 3);
+      assert.match(frames[2], /new-company/);
+      assert.doesNotMatch(frames[2], /previous-company/);
+    } finally {
+      streams.close();
+      await serve;
+    }
+  },
+);

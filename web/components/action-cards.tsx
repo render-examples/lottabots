@@ -1,3 +1,4 @@
+import {repairInterval} from '../lib/live-queries';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePrivateSession } from './private-session';
@@ -18,7 +19,7 @@ export function ActionCards({ bot }: { bot: { id: string; name: string } }) {
   const query = useQuery({
     queryKey: ['workspace-controls', bot.id],
     queryFn: () => scope.json<WorkspaceControls>(`/api/bots/${bot.id}/workspace-tools`),
-    refetchInterval: 5000,
+    refetchInterval: ()=>repairInterval(scope,5000),
   });
   const act = useMutation({
     mutationFn: ({ path, decision }: { path: string; decision: string }) =>

@@ -1,3 +1,4 @@
+import {repairInterval} from '../lib/live-queries';
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
 import {Webhook,Plus,Copy,KeyRound} from 'lucide-react'
@@ -15,7 +16,7 @@ export function BotAutomations({bot}:{bot:{id:string;name:string}}){
  const query=useQuery({
   queryKey:['workspace-controls',bot.id],
   queryFn:()=>scope.json<WorkspaceControls>(`/api/bots/${bot.id}/workspace-tools`),
-  refetchInterval:5000,
+  refetchInterval:()=>repairInterval(scope,5000),
  })
  return <>
   <div className="bot-settings-section-heading"><h3>Automations</h3><p>Start {bot.name} when another service sends an event.</p></div>

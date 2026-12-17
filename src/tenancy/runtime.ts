@@ -1,3 +1,4 @@
+import { tenantMaintenance } from './maintenance.ts';
 import { startMaintenanceJobs } from '../runtime/maintenance-jobs.ts';
 import { OKTA_SIGN_IN_PATH } from '../../shared/contracts/session.ts';
 import {
@@ -109,10 +110,19 @@ export async function createTenantApp(
     onSessionEnd: (id: string) => {
       void endSession(id).catch(() => console.error('Notification session cleanup failed'));
     },
-    authorizeIdentity: (claims: { issuer: string; subject: string; displayName?: string }) =>
-      config.renderOkta?.selfService
-        ? tenancy.onboardOktaIdentity(claims)
-        : tenancy.resolveIdentity(claims),
+    authorizeIdentity: async (
+      claims: { issuer: string; subject: string; displayName?: string },
+      options?: { returning: boolean; includeCompany: boolean },
+    ) => {
+      if (!config.renderOkta) return tenancy.resolveIdentity(claims);
+      if (options?.returning) return tenancy.resolveActiveSession(claims, options.includeCompany);
+      const scope = config.renderOkta.selfService
+        ? await tenancy.onboardOktaIdentity(claims)
+        : await tenancy.resolveIdentity(claims);
+      if (options?.includeCompany)
+        return { ...scope, companyId: (await tenancy.companyIdentity(scope))?.company.id };
+      return tenancy.assertMembership(scope);
+    },
   };
   const proxyIdentity = config.renderOkta
     ? createRenderOktaIdentity({ ...config.renderOkta, ...identityOptions })
@@ -137,19 +147,31 @@ export async function createTenantApp(
   const browserSignOutState = browserSignOut(!!config.secureCookies);
   const validSession = async (
     req: IncomingMessage,
-    { signingIn = false }: { signingIn?: boolean } = {},
-  ): Promise<(OperatorSession & Authorization) | null> => {
+    {
+      signingIn = false,
+      includeCompany = false,
+    }: { signingIn?: boolean; includeCompany?: boolean } = {},
+  ): Promise<(OperatorSession & Authorization & { companyId?: string }) | null> => {
     if (proxyIdentity && !signingIn && browserSignOutState.isSignedOut(req.headers.cookie))
       return null;
     const session = team
       ? team.authenticate(req)
       : await (proxyIdentity
-          ? proxyIdentity.authenticate(req)
+          ? proxyIdentity.authenticate(req, includeCompany)
           : oidcIdentity!.authenticate(req.headers.cookie || ''));
     if (!session) return null;
     try {
       const context = tenantContext(session);
-      await tenancy.assertMembership(context);
+      // Okta revalidates in the resolver after token and userinfo verification.
+      if (!proxyIdentity) {
+        if (includeCompany)
+          return {
+            ...session,
+            ...context,
+            companyId: (await tenancy.companyIdentity(context))?.company.id,
+          };
+        await tenancy.assertMembership(context);
+      }
       return { ...session, ...context };
     } catch {
       identity.revokeUser(session.userId || '');
@@ -214,6 +236,8 @@ export async function createTenantApp(
           },
           multiplayerTools: { execute: (context) => multiplayer.executeTool(scope, context) },
           assertMembership,
+          authenticateProgress: (request, includeCompany) =>
+            validSession(request, { includeCompany }),
           dispatch: async (name: string, ...args: unknown[]) => {
             await assertMembership();
             if (control && !control.canDispatch) throw Error('Team task dispatch is paused');
@@ -472,44 +496,23 @@ export async function createTenantApp(
   });
   // Revocation also clears credentials, cancels tasks and terminates known
   // sandboxes, including when the user is no longer making browser requests.
-  let lastMultiplayerSweep = 0;
-  const stopJobs = startMaintenanceJobs(() => !closing, {
-    'Slack delivery': () => slack.tick(),
+  const maintenance = tenantMaintenance(
+    tenancy,
+    apps,
+    slack,
+    multiplayer,
+    async (app) => {
+      identity.revokeUser(app.scope.userId);
+      apps.delete(app.scope.workspaceId);
+      await app.close();
+    },
+    isReady,
+  );
+  const stopJobs = startMaintenanceJobs(isReady, {
+    'Workspace membership check': maintenance.discover,
+    'Slack delivery': maintenance.slack,
     'Team session cleanup': () => team?.sweep(),
-    'Collaboration maintenance': async () => {
-      if (!isReady() || Date.now() - lastMultiplayerSweep < 5000) return;
-      lastMultiplayerSweep = Date.now();
-      await multiplayer.sweep();
-    },
-    // A slow integration must not block workspace revocation.
-    'Workspace membership check': async () => {
-      // One inventory read replaces one control transaction per idle workspace.
-      // Recheck missing or changed entries under the membership lock before closing.
-      const active = new Map(
-        (await tenancy.listActiveWorkspaces().catch(() => [])).map((scope) => [
-          scope.workspaceId,
-          scope,
-        ]),
-      );
-      for (const [id, app] of apps) {
-        if (closing) return;
-        const member = active.get(id);
-        if (
-          member &&
-          member.userId === app.scope.userId &&
-          member.authorizationVersion === app.scope.authorizationVersion
-        )
-          continue;
-        try {
-          await tenancy.assertMembership(app.scope);
-        } catch {
-          if (apps.get(id) !== app) continue;
-          identity.revokeUser(app.scope.userId);
-          apps.delete(id);
-          await app.close();
-        }
-      }
-    },
+    'Collaboration maintenance': maintenance.collaboration,
   });
   return {
     server,
@@ -540,6 +543,7 @@ export async function createTenantApp(
       if (closePromise !== undefined) return closePromise;
       closing = true;
       accepting = false;
+      maintenance.close();
       const pendingJobs = stopJobs();
       closePromise = (async () => {
         const failures: unknown[] = [];

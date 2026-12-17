@@ -38,10 +38,11 @@ export async function handlePeopleConversations(
       return method(res, 'GET, POST');
     }
     const one = /^\/api\/multiplayer\/conversations\/([^/]+)$/.exec(path);
-    if (one)
-      return req.method === 'GET'
-        ? json(res, 200, await service.conversation(scope, routeId(one[1])))
-        : method(res, 'GET');
+    if (one) {
+      if (req.method !== 'GET') return method(res, 'GET');
+      const after = new URL(req.url ?? path, 'http://localhost').searchParams.get('after');
+      return json(res, 200, await service.conversation(scope, routeId(one[1]), after ?? undefined));
+    }
     const action = /^\/api\/multiplayer\/conversations\/([^/]+)\/(messages|read|typing|bots)$/.exec(
       path,
     );
@@ -51,7 +52,10 @@ export async function handlePeopleConversations(
         return json(res, 200, await service.candidates(scope, id));
       if (req.method !== 'POST') return method(res, action[2] === 'bots' ? 'GET, POST' : 'POST');
       const data = await input(req);
-      if (action[2] === 'messages') return json(res, 200, await service.message(scope, id, data));
+      if (action[2] === 'messages') {
+        const after = new URL(req.url ?? path, 'http://localhost').searchParams.get('after');
+        return json(res, 200, await service.message(scope, id, data, after ?? undefined));
+      }
       if (action[2] === 'read') return json(res, 200, await service.read(scope, id, data));
       if (action[2] === 'typing') return json(res, 200, await service.typing(scope, id, data));
       return json(res, 200, await service.addBot(scope, id, data));
