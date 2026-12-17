@@ -98,8 +98,24 @@ test('template enforces separate setup, private team login and disabled executio
     yaml,
     /tea-[a-z0-9]{20}|onrender\.com|APP_PASSWORD|ANTHROPIC_API_KEY|RENDER_OKTA/,
   );
+  const prompts: string[] = [];
   for (const service of services.map(record)) {
     assert.equal(service.autoDeployTrigger, 'off');
+    assert.ok(Array.isArray(service.envVars));
+    const entries = service.envVars.map(record);
+    for (const entry of entries)
+      if (entry.sync === false) prompts.push(`${service.name}.${entry.key}`);
+    const keys = entries.filter((entry) => entry.key === 'RENDER_API_KEY');
+    if (service.type === 'web')
+      assert.deepEqual(keys, [
+        {
+          key: 'RENDER_API_KEY',
+          fromService: { type: 'workflow', name: target.name, envVarKey: 'RENDER_API_KEY' },
+        },
+      ]);
+    else if (service.type === 'workflow')
+      assert.deepEqual(keys, [{ key: 'RENDER_API_KEY', sync: false }]);
+    else assert.deepEqual(keys, []);
     const config = JSON.stringify(service.envVars);
     if (service.type !== 'pserv')
       assert.doesNotMatch(config, /SETUP_CODE|TENANCY_ADMIN|connectionString/);
@@ -108,7 +124,11 @@ test('template enforces separate setup, private team login and disabled executio
   }
   assert.ok(vars.has('TEAM_SERVICE'));
   assert.ok(vars.has('MODEL_PROVIDER'));
-  assert.match(yaml, /key: MODEL_PROVIDER\s+sync: false/);
+  assert.deepEqual(prompts.sort(), [
+    'render-bots-tasks.MODEL_PROVIDER',
+    'render-bots-tasks.RENDER_API_KEY',
+    'render-bots-tasks.RENDER_WORKSPACE_ID',
+  ]);
   const team = hostedConfig(env).app;
   assert.ok('teamKeys' in team && team.teamKeys);
   for (const patch of [

@@ -77,7 +77,10 @@ projects:
                   name: render-bots-db
                   property: host
               - key: RENDER_API_KEY
-                sync: false
+                fromService:
+                  type: workflow
+                  name: render-bots-tasks
+                  envVarKey: RENDER_API_KEY
               - key: RENDER_WORKSPACE_ID
                 fromService:
                   type: workflow

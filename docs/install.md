@@ -25,16 +25,24 @@ Add your workspace plan, applicable bandwidth, build and storage usage, Workflow
 
 Use a workspace with access to Workflows and Sandboxes and no existing resources named `render-bots`, `render-bots-team`, `render-bots-db`, `render-bots-app` or `render-bots-tasks`. Use a new database. Leave private networking available between the Workflow and Postgres. [Network-isolated environments restrict Workflow connections](https://render.com/docs/workflows#faq).
 
-Before applying, check that the plan **creates** a project, a database, a private service, a Workflow and a web service. Keep the names in the Blueprint. Automatic resource renaming can break the Workflow's database and writer references. Stop if the plan would adopt or modify existing resources. Enter the four inputs below in Render and keep them out of Git.
+Before applying, check that the plan **creates** a project, a database, a private service, a Workflow and a web service. Keep the names in the Blueprint. Automatic resource renaming can break the Workflow's database and writer references. Stop if the plan would adopt or modify existing resources. Enter these three values on **render-bots-tasks**. The web service reads them from the Workflow.
 
-| Service | Input at creation | Purpose |
-| --- | --- | --- |
-| Web | `RENDER_API_KEY` | Read and start Workflow runs, inspect sandboxes and perform cleanup. In-app setup also needs permission to list Workflows, read and edit Workflow environment variables, and create and read Workflow versions. |
-| Workflow | `RENDER_WORKSPACE_ID` | Workspace that owns the installation and its sandboxes |
-| Workflow | `RENDER_API_KEY` | Separate workspace-scoped key for sandbox lifecycle, group and credential inspection, file transfers and execution |
-| Workflow | `MODEL_PROVIDER` | Enter `openai`, `anthropic`, `gemini` or `openrouter`. Check the requirements below before choosing. |
+| Input | What to enter |
+| --- | --- |
+| `RENDER_WORKSPACE_ID` | ID of the Render workspace where you’re deploying |
+| `RENDER_API_KEY` | One [Render API key](https://render.com/docs/api-keys) scoped to that workspace |
+| `MODEL_PROVIDER` | `openai`, `anthropic`, `gemini` or `openrouter`. Check the requirements below before choosing. |
 
-The Blueprint generates separate service credentials. Only the private service receives the database administrator URL. The web service uses the restricted runtime login. The Workflow uses a separate writer login over [Render's private network](https://render.com/docs/private-network). Leave external database access disabled. Keep the private service running for startup checks and invitations.
+For in-app setup and bot tasks, grant **Read & write** for Workflows, Workflow secrets and Sandbox lifecycle and snapshots, **Run** for Workflow tasks, and **Execute** for sandbox execution and file transfer. Add **Manage sandbox credentials** only if you use that feature. Enter your model provider credentials later in **Team setup → Bot tasks**.
+
+The web service and Workflow share the key and its permissions. To use separate keys, replace just the web service’s `RENDER_API_KEY` entry in your copy of `render.yaml` with the following block. Render will prompt for the second key on a new install.
+
+```yaml
+- key: RENDER_API_KEY
+  sync: false
+```
+
+The Blueprint generates separate database credentials. Only the private service receives the database administrator URL. The web service uses the restricted runtime login. The Workflow uses a separate writer login over [Render's private network](https://render.com/docs/private-network). Leave external database access disabled. Keep the private service running for startup checks and invitations.
 
 ## 2. Create the owner account
 
@@ -69,7 +77,7 @@ As the installation owner, open **Team setup → Bot tasks** in your deployed ap
 
 The web service forwards the submitted values to Render over HTTPS. It does not save them to the app database or return stored credentials to the browser. The app updates individual Workflow variables. If a save fails, some values may already have changed. Check **render-bots-tasks → Environment** in the Render Dashboard. If a release is uncertain or the web service restarted, check the Workflow’s release history before requesting another release. Progress tracking lasts for the current web process.
 
-For manual setup, choose **Prefer the Render Dashboard?** and follow the instructions there. This also works for a restricted web API key. The automatic release path requires the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off. To change credentials later, first turn off tasks, then select **Update credentials or release again** if shown.
+For manual setup, choose **Prefer the Render Dashboard?** and follow the instructions there. This also works for a Render key without permission to edit Workflow secrets or create versions. The automatic release path requires the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off. To change credentials later, first turn off tasks, then select **Update credentials or release again** if shown.
 
 The web service signs its HTTPS address for each run. The Workflow verifies that address before sending updates. New Blueprint installations need no `RELAY_URL`. Existing Workflow overrides (`RELAY_URL` or `PUBLIC_URL`) still take precedence. Keep them during upgrades until both services are updated and previous runs have finished. The [manual setup](../MANUAL.md) still requires a callback address.
 
@@ -133,6 +141,8 @@ There is no self-service key reset. The database stores a digest, so an operator
 - **Owner** — Preserve any trusted signed-in session and contact the deployment operator. Back up the database before maintenance. A teammate invitation cannot transfer ownership. The setup code cannot reclaim an existing installation. Avoid resetting the database or deleting the sole owner to regain access.
 
 ### Upgrade an installation
+
+**Upgrading from two Render keys?** The new Blueprint takes the web service’s key from the Workflow. Before syncing, either keep your existing web `RENDER_API_KEY` entry to retain separate keys or verify the Workflow key has the permissions [listed above](#1-deploy-a-private-copy). Retire the old web key only after checking that no other service uses it and the new deployment works.
 
 1. Record the current web, team service and Workflow revisions. Review the changes in your own repository, including database migrations, credentials and any changes to the sandbox image contract. Back up Postgres and verify a restore in isolation.
 2. Finish or cancel active work, stop bot sandboxes and turn off tasks in **Team setup → Bot tasks**. Check the Dashboard for runs whose status is uncertain. Plan for a brief web interruption and fresh sign-ins.
