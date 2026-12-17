@@ -24,4 +24,4 @@ Keep changes focused. Add tests for access boundaries, interruption and replay w
 
 Commit `package-lock.json` with dependency changes. Run `npm audit` and the full checks. For Mermaid, regenerate the browser bundle with `npm run mermaid:generate` and test a diagram in the browser. Review [asset notices](NOTICE.md) before adding or redistributing brand assets.
 
-The history scan ignores five exact fingerprints in the original import. They cover a synthetic Slack test value and base64-encoded documentation and examples. Review each new finding before considering an exception. Never exclude an entire source or test directory.
+The CI history scan uses [five reviewed fingerprints](.github/reviewed-fixtures) only for root commits with matching Git blob IDs. They cover a synthetic Slack test value and base64-encoded documentation and examples. Review each new finding before considering an exception. Never exclude an entire source or test directory.
