@@ -291,6 +291,9 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
     revision: record(await (await request(wf, undefined, me.headers)).json()).revision,
   };
   const diagnostic = { action: 'test', revision: release.revision };
+  const changeProvider = { action: 'select', provider: 'anthropic', revision: release.revision };
+  assert.equal((await request(wf, changeProvider, other.headers)).status, 403);
+  assert.equal((await request(wf, changeProvider, me.headers)).status, 400);
   assert.equal((await request(wf, diagnostic, other.headers)).status, 403);
   assert.equal((await request(wf, diagnostic, { cookie: me.headers.cookie })).status, 403);
   assert.equal(
@@ -317,6 +320,7 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
       .status,
     409,
   );
+  assert.equal((await request(wf, changeProvider, me.headers)).status, 409);
   assert.equal(render.releases.length, 1);
   await checkState(me.headers, true);
   await checkState(other.headers, true);
@@ -469,6 +473,7 @@ test('guided claim stores the verified workspace and chosen provider, including 
   assert.equal(publicConfig.guided, true);
   assert.equal(publicConfig.needsWorkspace, false);
   assert.ok(!JSON.stringify(publicConfig).includes(workspaceId));
+  const ownerKey = issueTeamKey();
   const claim = (provider: string) =>
     fetch(initial.base + '/api/setup', {
       method: 'POST',
@@ -479,7 +484,7 @@ test('guided claim stores the verified workspace and chosen provider, including 
         name: 'Alex',
         provider,
         workspaceId: 'tea-' + '2'.repeat(20),
-        subject: teamIdentity(issueTeamKey()).subject,
+        subject: teamIdentity(ownerKey).subject,
       }),
     });
   assert.equal((await claim('unsupported')).status, 400);
@@ -491,11 +496,45 @@ test('guided claim stores the verified workspace and chosen provider, including 
     installed: true,
     deployment: { provider: 'openai', workspaceId },
   });
+  const request = (path: string, body?: unknown, extra: Record<string, string> = {}) =>
+    fetch(initial.base + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { origin, 'content-type': 'application/json', ...extra },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  const login = await request('/login', { password: ownerKey });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie')!.split(';')[0];
+  const profile = record(await (await request('/api/auth/session', undefined, { cookie })).json());
+  const headers = {
+    cookie,
+    'x-render-bots-session': encodeURIComponent(
+      JSON.stringify([record(profile.user).id, profile.workspaceId, profile.authorizationVersion]),
+    ),
+  };
+  const get = async (path: string) =>
+    record(await (await request(path, undefined, headers)).json());
+  assert.equal(record((await get('/api/model-settings')).effective).provider, 'openai');
+  const setup = initial.current.app.workflowSetup;
+  assert.ok(setup);
+  // Read only the local revision, without fetching a real Render Workflow.
+  const revision = setup.revision;
+  const change = { action: 'select', provider: 'anthropic', revision };
+  const switchTo = (input: unknown) => request('/api/team/workflow', input, headers);
+  assert.equal((await switchTo({ ...change, provider: 'unknown' })).status, 400);
+  assert.equal((await switchTo({ ...change, fields: { key: 'forbidden' } })).status, 400);
+  assert.equal((await switchTo(change)).status, 200);
+  assert.equal((await switchTo({ ...change, provider: 'openai' })).status, 409);
+  assert.equal(record((await get('/api/model-settings')).effective).provider, 'anthropic');
+  const ownerInfo = await get('/api/team/invitations');
+  assert.equal(ownerInfo.enabled, false);
+  assert.equal(ownerInfo.provider, 'anthropic');
   await initial.server.close();
   const restart = await start();
   await restart.server.ready;
   assert.equal(discoveries, 1);
-  assert.equal(restart.current.app.modelProvider, 'openai');
+  assert.equal(restart.current.app.modelProvider, 'anthropic');
+  assert.equal(restart.current.app.model, DEFAULT_MODELS.anthropic);
   assert.ok(restart.current.app.workflowSetup);
   assert.equal(restart.current.app.executionEnabled, false);
 });

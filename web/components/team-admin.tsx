@@ -2,7 +2,7 @@ import { WorkflowSetup } from './workflow-setup';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePrivateApi } from './private-session';
-import { ArrowRight, Users, RefreshCw, Settings2 } from 'lucide-react';
+import { ArrowRight, Users, RefreshCw, Settings2, Bot } from 'lucide-react';
 import { MODEL_PROVIDERS, type ModelProvider } from '../../shared/contracts/model-settings';
 import { Avatar, Logo } from './ui';
 import { PROVIDER_LABELS } from './provider-logo';
@@ -58,7 +58,77 @@ function KeyPermissions() {
   );
 }
 
-function TaskSetup({ info }: { info: Owner }) {
+function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void }) {
+  const manual = (
+    <ol className="owner-steps">
+      <li>
+        <h3>Connect {info.provider ? PROVIDER_LABELS[info.provider] : 'your model provider'}</h3>
+        <p>
+          In the{' '}
+          <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
+            Render Dashboard
+          </a>
+          , open your Workflow’s <strong>Environment</strong> page and add your provider
+          credentials. The app supplies its address automatically.{' '}
+          {info.provider && credentials[info.provider]}
+        </p>
+        {info.provider && (
+          <p>
+            For a manual release, also check that <code>MODEL_PROVIDER</code> is{' '}
+            <code>{info.provider}</code> and <code>RENDER_WORKSPACE_ID</code> matches the ID at the
+            top of Workspace Settings in Render.
+          </p>
+        )}
+        <details>
+          <summary>Other supported providers</summary>
+          {MODEL_PROVIDERS.filter((id) => id !== info.provider).map((id) => (
+            <p key={id}>
+              <strong>{PROVIDER_LABELS[id]}</strong> · {credentials[id]}
+            </p>
+          ))}
+        </details>
+      </li>
+      <li>
+        <h3>Release and check the Workflow</h3>
+        <p>
+          Save your changes and release the Workflow. Verify your provider before enabling tasks.
+          The optional <code>verify-model-tools</code> check makes a billable model request.
+        </p>
+      </li>
+    </ol>
+  );
+  return (
+    <section className="owner-card">
+      <h2>Model providers</h2>
+      {info.enabled ? (
+        <>
+          <p>
+            {info.provider
+              ? PROVIDER_LABELS[info.provider] + ' is the team default.'
+              : 'Your provider is managed in Render.'}{' '}
+            Turn off bot tasks before changing the connection.
+          </p>
+          <button className="button provider-link" onClick={openTasks}>
+            Manage bot tasks <ArrowRight size={16} />
+          </button>
+        </>
+      ) : info.local ? (
+        <p>Open Model providers on your deployed site to connect a Workflow.</p>
+      ) : info.canManageTasks && info.provider ? (
+        <WorkflowSetup manual={manual} fallbackProvider={info.provider}>
+          <button type="button" className="button provider-link" onClick={openTasks}>
+            Go to bot tasks <ArrowRight size={16} />
+          </button>
+        </WorkflowSetup>
+      ) : (
+        manual
+      )}
+      {info.canManageTasks && <KeyPermissions />}
+    </section>
+  );
+}
+
+function TaskSetup({ info, openProviders }: { info: Owner; openProviders: () => void }) {
   const request = usePrivateApi(),
     client = useQueryClient();
   const [confirmed, setConfirmed] = useState(false),
@@ -129,44 +199,6 @@ function TaskSetup({ info }: { info: Owner }) {
         </p>
       </section>
     );
-  const manual = (
-    <ol className="owner-steps">
-      <li>
-        <h3>Connect {info.provider ? PROVIDER_LABELS[info.provider] : 'your model provider'}</h3>
-        <p>
-          In the{' '}
-          <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
-            Render Dashboard
-          </a>
-          , open your Workflow’s <strong>Environment</strong> page and add your provider
-          credentials. The app supplies its address automatically.{' '}
-          {info.provider && credentials[info.provider]}
-        </p>
-        {info.provider && (
-          <p>
-            For a manual release, also check that <code>MODEL_PROVIDER</code> is{' '}
-            <code>{info.provider}</code> and <code>RENDER_WORKSPACE_ID</code> matches the ID at the
-            top of Workspace Settings in Render.
-          </p>
-        )}
-        <details>
-          <summary>Other supported providers</summary>
-          {MODEL_PROVIDERS.filter((id) => id !== info.provider).map((id) => (
-            <p key={id}>
-              <strong>{PROVIDER_LABELS[id]}</strong> · {credentials[id]}
-            </p>
-          ))}
-        </details>
-      </li>
-      <li>
-        <h3>Release and check the Workflow</h3>
-        <p>
-          Save your changes and release the Workflow. Verify your provider before enabling tasks.
-          The optional <code>verify-model-tools</code> check makes a billable model request.
-        </p>
-      </li>
-    </ol>
-  );
   const activation = info.canManageTasks ? (
     <div className="owner-action">
       <label className="team-confirm">
@@ -201,25 +233,14 @@ function TaskSetup({ info }: { info: Owner }) {
   return (
     <section className="owner-card">
       <h2 aria-live="polite">Bot tasks are off</h2>
-      <p>Connect a provider, test it, then decide when your team can run bots.</p>
-      {info.canManageTasks && <KeyPermissions />}
-      {info.canManageTasks && info.provider ? (
-        <WorkflowSetup
-          provider={info.provider}
-          manual={manual}
-          onRelease={() => {
-            setConfirmed(false);
-            setError('');
-          }}
-        >
-          {activation}
-        </WorkflowSetup>
-      ) : (
-        <>
-          {manual}
-          {activation}
-        </>
-      )}
+      <p>
+        Check your team’s {info.provider ? PROVIDER_LABELS[info.provider] : 'model'} connection
+        before enabling tasks.
+      </p>
+      <button className="button provider-link" type="button" onClick={openProviders}>
+        Manage model providers <ArrowRight size={16} />
+      </button>
+      {activation}
     </section>
   );
 }
@@ -246,7 +267,7 @@ export function TeamAdmin({
   team: ReturnType<typeof useInvitations>;
   onClose: () => void;
 }) {
-  const [tasks, setTasks] = useState(false);
+  const [tab, setTab] = useState<'team' | 'providers' | 'tasks'>('team');
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     title.current?.focus();
@@ -289,14 +310,17 @@ export function TeamAdmin({
         ) : (
           <>
             <nav aria-label="Team setup">
-              <button aria-pressed={!tasks} onClick={() => setTasks(false)}>
+              <button aria-pressed={tab === 'team'} onClick={() => setTab('team')}>
                 <Users size={16} /> Teammates
               </button>
-              <button aria-pressed={tasks} onClick={() => setTasks(true)}>
+              <button aria-pressed={tab === 'providers'} onClick={() => setTab('providers')}>
+                <Bot size={16} /> Model providers
+              </button>
+              <button aria-pressed={tab === 'tasks'} onClick={() => setTab('tasks')}>
                 <Settings2 size={16} /> Bot tasks <span>{info.enabled ? 'On' : 'Off'}</span>
               </button>
             </nav>
-            <div hidden={tasks}>
+            <div hidden={tab !== 'team'}>
               <section className="owner-card">
                 <h2>Invite teammates</h2>
                 <TeamInvitations />
@@ -324,7 +348,14 @@ export function TeamAdmin({
                 </ul>
               </section>
             </div>
-            {tasks && <TaskSetup key={String(info.enabled)} info={info} />}
+            {tab === 'providers' && <ProviderSetup info={info} openTasks={() => setTab('tasks')} />}
+            {tab === 'tasks' && (
+              <TaskSetup
+                key={String(info.enabled)}
+                info={info}
+                openProviders={() => setTab('providers')}
+              />
+            )}
             <p className="owner-later">
               You can return to Team setup from the Bot Hub sidebar.{' '}
               <button className="underline" onClick={onClose}>

@@ -4,7 +4,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePrivateApi } from './private-session';
 import { ProviderLogo, PROVIDER_LABELS } from './provider-logo';
 import { ProviderTrust } from './provider-trust';
-import type { ModelProvider } from '../../shared/contracts/model-settings';
+import { SelectField } from './select-field';
+import {
+  MODEL_PROVIDERS,
+  isModelProvider,
+  type ModelProvider,
+} from '../../shared/contracts/model-settings';
 import type { WorkflowSetupState } from '../../shared/contracts/workflow-setup';
 
 const path = '/api/team/workflow';
@@ -22,7 +27,7 @@ const results = {
   checking: 'Testing the connection…',
   verified: 'Authentication verified. Model access and billing are separate.',
   rejected:
-    'Authentication failed. Check the provider IDs, audience and exact subject in your provider settings.',
+    'Authentication failed. Check the connection settings in Render and your provider account.',
   missing:
     'The Workflow is missing provider settings. Check the IDs or environment variables and release again.',
   unavailable:
@@ -46,13 +51,11 @@ function pending(state: WorkflowSetupState) {
 }
 
 export function WorkflowSetup({
-  provider,
+  fallbackProvider,
   children,
   manual,
-  onRelease,
 }: {
-  onRelease: () => void;
-  provider: ModelProvider;
+  fallbackProvider: ModelProvider;
   children: ReactNode;
   manual: ReactNode;
 }) {
@@ -60,6 +63,9 @@ export function WorkflowSetup({
     client = useQueryClient();
   const [saving, setSaving] = useState(false),
     [error, setError] = useState('');
+  const [choice, setChoice] = useState<ModelProvider>();
+  const [saved, setSaved] = useState<ModelProvider>();
+  const [environmentInput, setEnvironmentInput] = useState<string>();
   const [editing, setEditing] = useState(false);
   const query = useQuery({
     queryKey,
@@ -96,6 +102,9 @@ export function WorkflowSetup({
         {children}
       </>
     );
+  const provider = state.provider ?? fallbackProvider;
+  const selected = choice ?? provider;
+  const switching = selected !== provider;
   const busy = pending(state);
   const ready = state.status === 'ready';
   const supported = provider === 'openai' || provider === 'anthropic';
@@ -108,7 +117,7 @@ export function WorkflowSetup({
     if (!state || saving || busy) return;
     setSaving(true);
     setError('');
-    onRelease();
+    setSaved(undefined);
     try {
       await client.cancelQueries({ queryKey });
       const result = await request<WorkflowSetupState>(path, {
@@ -116,6 +125,15 @@ export function WorkflowSetup({
         revision: state.revision,
       });
       client.setQueryData(queryKey, result);
+      if (payload.action === 'select') {
+        setChoice(undefined);
+        setSaved(result.provider);
+        await Promise.all(
+          ['team-invitations', 'workspace', 'model-settings'].map((key) =>
+            client.invalidateQueries({ queryKey: [key] }),
+          ),
+        );
+      }
       setEditing(false);
     } catch (e) {
       setError(
@@ -143,17 +161,71 @@ export function WorkflowSetup({
   );
   return (
     <div className="owner-action workflow-setup">
-      <h3>
-        <ProviderLogo provider={provider} />
-        {verified && !editing ? 'Connected to ' : 'Connect '}
-        {PROVIDER_LABELS[provider]}
-      </h3>
+      {state.canSwitch && (
+        <div className="provider-picker">
+          <SelectField
+            label="Team default"
+            value={selected}
+            disabled={busy || saving || state.status === 'uncertain'}
+            options={MODEL_PROVIDERS.map((id) => ({
+              value: id,
+              label: PROVIDER_LABELS[id],
+              icon: <ProviderLogo provider={id} />,
+            }))}
+            onChange={(value) => {
+              if (isModelProvider(value)) {
+                setChoice(value);
+                setSaved(undefined);
+                setError('');
+              }
+            }}
+          />
+          {switching && (
+            <>
+              <p>
+                Use {PROVIDER_LABELS[selected]} as the team default. Personal and per-bot choices
+                stay the same. You’ll configure and release the Workflow next.
+              </p>
+              <div className="workflow-buttons">
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={saving || busy}
+                  onClick={() => void send({ action: 'select', provider: selected })}
+                >
+                  Use {PROVIDER_LABELS[selected]}
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={saving}
+                  onClick={() => setChoice(undefined)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
+          {saved === provider && (
+            <p role="status">
+              {PROVIDER_LABELS[provider]} is now the team default. Bot tasks are still off.
+            </p>
+          )}
+        </div>
+      )}
+      {!switching && (
+        <h3>
+          <ProviderLogo provider={provider} />
+          {verified && !editing ? 'Connected to ' : 'Connect '}
+          {PROVIDER_LABELS[provider]}
+        </h3>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      {saving ? (
+      {switching ? null : saving ? (
         <p role="status">Sending request…</p>
       ) : (
         <>
@@ -178,7 +250,15 @@ export function WorkflowSetup({
                 <>
                   {supported && (
                     <form method="post" autoComplete="off" onSubmit={release}>
-                      <ProviderTrust provider={provider} state={state} />
+                      <ProviderTrust
+                        key={provider}
+                        provider={provider}
+                        state={state}
+                        environment={
+                          environmentInput ?? state.identity?.suggestedEnvironmentId ?? ''
+                        }
+                        setEnvironment={setEnvironmentInput}
+                      />
                     </form>
                   )}
                   {provider !== 'openai' && (
@@ -222,7 +302,7 @@ export function WorkflowSetup({
                   </div>
                 </>
               )}
-              {supported && (ready || state.status === 'idle') && !editing && (
+              {(ready || state.status === 'idle') && !editing && (
                 <div className="connection-check">
                   <button
                     type="button"
@@ -242,12 +322,11 @@ export function WorkflowSetup({
                   Update connection settings
                 </button>
               )}
-              {!editing && (verified || (ready && !supported)) && children}
-              {!verified && !editing && (supported || !ready) && (
+              {!editing && verified && children}
+              {!verified && !editing && (
                 <details>
                   <summary>Prefer the Render Dashboard?</summary>
                   {manual}
-                  {children}
                 </details>
               )}
             </>

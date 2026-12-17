@@ -258,8 +258,8 @@ export function TeamSetup({
                     {provider === 'gemini' || provider === 'openrouter'
                       ? 'You’ll need a qualified model in the shared tool catalog before enabling tasks.'
                       : provider === 'openai'
-                        ? 'Connect OpenAI with workload identity later in Bot tasks.'
-                        : 'Connect Anthropic with workload identity later in Bot tasks. You can also use an API key in Render.'}
+                        ? 'Connect OpenAI with workload identity in Team setup → Model providers.'
+                        : 'Connect Anthropic with workload identity in Team setup → Model providers. You can also use an API key in Render.'}
                   </small>
                 </>
               )}

@@ -34,6 +34,8 @@ export type WorkflowIdentity = {
   suggestedEnvironmentId?: string;
 };
 export type WorkflowSetupState = {
+  provider: ModelProvider;
+  canSwitch: boolean;
   commit: string;
   slug: string;
   revision: string;

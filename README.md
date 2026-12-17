@@ -77,7 +77,7 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 1. **[Create a Render API key](docs/install.md#render-api-key-permissions)** in the workspace that will run your bots. The web app and Workflow share this key.
 2. **[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots)** or [make a private copy](https://github.com/render-examples/render-bots/generate) and connect its [Blueprint](render.yaml). Enter the key once as `RENDER_API_KEY` for `render-bots-tasks`. [Review the plan](docs/install.md#1-deploy-a-private-copy) before applying.
 3. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment, open the web app and choose a model provider. The wizard detects your Render workspace. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
-4. **Connect your provider.** In **Team setup → Bot tasks**, follow the workload identity guide for OpenAI or Anthropic. Select **Save IDs and release**, then **Test connection**. If you use an API key for Anthropic, Gemini or OpenRouter, add it directly to the Workflow in Render. [Verify access](docs/install.md#4-connect-your-model-provider) before enabling tasks.
+4. **Connect your provider.** In **Team setup → Model providers**, follow the workload identity guide for OpenAI or Anthropic. Select **Save IDs and release**, then **Test connection**. If you use an API key for Anthropic, Gemini or OpenRouter, add it directly to the Workflow in Render. [Verify access](docs/install.md#4-connect-your-model-provider) before enabling tasks.
 
 **[Follow the installation guide →](docs/install.md)**
 
@@ -86,7 +86,7 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 
 ## Choose a model provider
 
-Choose a provider when you create the owner account. You can connect it later in **Team setup → Bot tasks**. The Workflow holds model credentials. Each Hub can choose a default model, and individual bots can override it.
+Choose an initial provider when you create the owner account. In **Team setup → Model providers**, you can change the team default, connect the provider and test authentication while bot tasks are off. The Workflow holds model credentials. Each Hub can choose a default model, and individual bots can override it.
 
 | Provider | Workflow value | What you need |
 | --- | --- | --- |

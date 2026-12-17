@@ -219,3 +219,34 @@ test('missing environment only gets a suggestion from the same workspace and ser
     assert.equal(identity?.suggestedEnvironmentId, ownerId === workspaceId ? envId : undefined);
   }
 });
+
+for (const provider of ['gemini', 'openrouter'] as const) {
+  test(
+    provider + ' checks a Dashboard key without generating a response or exposing it',
+    async () => {
+      const result = await testProviderConnection(
+        { provider, nonce: randomUUID(), workspaceId, workflowId },
+        {
+          env: { MODEL_PROVIDER: provider, [provider.toUpperCase() + '_API_KEY']: secret },
+          fetch: async (url, init) => {
+            assert.equal(
+              String(url),
+              provider === 'gemini'
+                ? 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1'
+                : 'https://openrouter.ai/api/v1/key',
+            );
+            assert.equal(init?.body, undefined);
+            const headers = new Headers(init?.headers);
+            assert.equal(
+              provider === 'gemini' ? headers.get('x-goog-api-key') : headers.get('authorization'),
+              provider === 'gemini' ? secret : 'Bearer ' + secret,
+            );
+            return Response.json({ data: secret });
+          },
+        },
+      );
+      assert.equal(result.status, 'verified');
+      assert.doesNotMatch(JSON.stringify(result), /private-fixture/);
+    },
+  );
+}

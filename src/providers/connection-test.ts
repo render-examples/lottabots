@@ -2,6 +2,7 @@ import { createModelCredentials, validateModelAuthConfig } from './credentials.t
 import { providerEnvironment } from './configuration.ts';
 import { inspectProjectedIdentity } from './identity-diagnostics.ts';
 import { readIdentityToken, type CredentialOptions } from './workload-identity.ts';
+import { isModelProvider } from '../../shared/contracts/model-settings.ts';
 import { record } from '../../shared/contracts/validation.ts';
 
 // Only the Workflow receives model credentials. Never return an upstream error,
@@ -10,7 +11,7 @@ export async function testProviderConnection(input: unknown, options: Credential
   const { provider, nonce, workflowId, workspaceId } = record(input);
   const source = options.env ?? process.env;
   if (
-    (provider !== 'openai' && provider !== 'anthropic') ||
+    !isModelProvider(provider) ||
     typeof nonce !== 'string' ||
     !/^[a-f0-9-]{36}$/.test(nonce) ||
     typeof workflowId !== 'string' ||
@@ -38,6 +39,7 @@ export async function testProviderConnection(input: unknown, options: Credential
   let credentials;
   try {
     if (mode === 'workload-identity') {
+      if (provider !== 'openai' && provider !== 'anthropic') throw Error();
       const claims = await inspectProjectedIdentity({
         ...options,
         readToken,
@@ -59,15 +61,18 @@ export async function testProviderConnection(input: unknown, options: Credential
     const headers = await credentials.getHeaders();
     if (mode === 'api-key') {
       // A local key check alone cannot establish that the provider accepts it.
-      if (provider !== 'anthropic') throw Error();
-      const response = await (options.fetch ?? fetch)(
-        'https://api.anthropic.com/v1/models?limit=1',
-        {
-          headers: { ...headers, 'anthropic-version': '2023-06-01' },
-          redirect: 'error',
-          signal: AbortSignal.timeout(10000),
-        },
-      );
+      if (provider === 'openai') throw Error();
+      const endpoint = {
+        anthropic: 'https://api.anthropic.com/v1/models?limit=1',
+        gemini: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',
+        openrouter: 'https://openrouter.ai/api/v1/key',
+      }[provider];
+      const response = await (options.fetch ?? fetch)(endpoint, {
+        headers:
+          provider === 'anthropic' ? { ...headers, 'anthropic-version': '2023-06-01' } : headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      });
       await response.body?.cancel();
       if (!response.ok) throw Error();
     }

@@ -68,6 +68,7 @@ export function hostedConfig(env = process.env) {
   const bridgeSecret = required(env, 'BRIDGE_SECRET');
   if (bridgeSecret.length < 32) throw new Error('BRIDGE_SECRET requires at least 32 characters');
   const ownerControlsTasks = env.EXECUTION_ENABLED === 'owner';
+  const pinnedProvider = env.MODEL_PROVIDER;
   const guided = ownerControlsTasks && env.GUIDED_TEAM_SETUP === 'true';
   if (
     env.EXECUTION_ENABLED &&
@@ -138,7 +139,7 @@ export function hostedConfig(env = process.env) {
             const settings = deploymentSettings(input);
             if (env.RENDER_WORKSPACE_ID && env.RENDER_WORKSPACE_ID !== settings.workspaceId)
               throw Error('Render workspace differs from the installation');
-            if (env.MODEL_PROVIDER && env.MODEL_PROVIDER !== settings.provider)
+            if (pinnedProvider && pinnedProvider !== settings.provider)
               throw Error('Model provider differs from the installation');
             env.RENDER_WORKSPACE_ID = settings.workspaceId;
             env.MODEL_PROVIDER = settings.provider;
@@ -146,7 +147,7 @@ export function hostedConfig(env = process.env) {
             return {
               modelProvider: model.provider,
               model: model.model,
-              workflowSetup: createWorkflowSetup(env, model.provider),
+              workflowSetup: createWorkflowSetup(env, model.provider, fetch, !pinnedProvider),
             };
           },
         }

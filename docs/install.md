@@ -87,22 +87,24 @@ Each recipient opens their link, enters their name, saves a new personal key and
 
 ## 4. Connect your model provider
 
-As the installation owner, open **Team setup → Bot tasks** in your deployed app. You can skip this step and invite teammates while tasks are off.
+Open **Team setup → Model providers** as the installation owner. To change the default on a guided installation, turn off bot tasks, select a provider under **Team default** and confirm your choice. This saves the default in Postgres and keeps personal and per-bot overrides. Releasing the Workflow is a separate step. You can invite teammates while tasks stay off.
+
+If the web service pins `MODEL_PROVIDER` or the installation predates guided setup, manage the default in Render. Update the private team service before the web app when upgrading.
 
 ### Workload identity for OpenAI and Anthropic
 
-1. Open **Team setup → Bot tasks**. You need a Render Pro workspace or higher and an administrator for your provider. Copy the issuer, audience and exact Workflow subject from the guide. If Render omits the Workflow environment ID, the app suggests its own environment when available. Check that the Workflow is there or paste the correct environment settings URL. Use `default` only for a Workflow outside a project. Avoid wildcard access. See [Render’s OIDC guide](https://render.com/docs/oidc).
-2. In [OpenAI Security](https://platform.openai.com/settings/organization/security/workload-identity-provider), create an identity provider and map the exact subject to a project service account. For Anthropic, create a Developer service account and configure the issuer and federation rule in the [Claude Console](https://platform.claude.com/settings/workload-identity-federation).
-3. Select **I’ve set up trust**. Enter the provider IDs and select **Save IDs and release**. Render supplies the rotating token file. This releases the linked Workflow at the app’s current revision. Team tasks stay off.
+1. Open **Team setup → Model providers**. You need a Render Pro workspace or higher and access to your provider’s security settings. Copy the **Subject**, **Issuer URL** and **Audience** from the guide. If Render omits the Workflow environment ID, the app suggests its own environment when available. Check that the Workflow is there or paste the correct environment settings URL. Use `default` only for a Workflow outside a project. Avoid wildcard access. See [Render’s OIDC guide](https://render.com/docs/oidc).
+2. In [OpenAI Security](https://platform.openai.com/settings/organization/security/workload-identity-provider), create a workload identity provider with the issuer and audience. Map your project service account by matching the `sub` claim to the complete **Subject** value. For Anthropic, ask an admin to create a Developer service account, add the issuer and paste **Subject** into the federation rule’s **Subject pattern** field in the [Claude Console](https://platform.claude.com/settings/workload-identity-federation).
+3. Select **Continue to provider IDs**. Enter the provider IDs and select **Save IDs and release**. Render supplies the rotating token file. This releases the linked Workflow at the app’s current revision. Team tasks stay off.
 4. When the Workflow is ready, select **Test connection**. This starts a short Workflow run that can incur compute charges. It checks token exchange without sending a model prompt or allocating a sandbox. If the provider rejects the mapping, compare the reported subject with the exact subject on the provider side. Check model access separately before enabling tasks.
 
 ### Using a key in the Render Dashboard
 
-For Anthropic, Gemini or OpenRouter, open **Use an API key in Render**. Follow the link to the linked Workflow’s **Environment** page. Set the variables listed below and save them in Render. Return to the app and select **Release with existing settings**. For Anthropic, **Test connection** checks access to the models list. OpenAI requires workload identity.
+For Anthropic, Gemini or OpenRouter, open **Use an API key in Render**. Follow the link to the linked Workflow’s **Environment** page. Set the variables listed below and save them in Render. Return to the app and select **Release with existing settings**. **Test connection** checks model list access for Anthropic and Gemini or key metadata access for OpenRouter. OpenAI requires workload identity.
 
 Provider API keys belong in Render. The app accepts provider IDs only. The web service still has a Render workspace key with permission to manage Workflow secrets. Restrict its scope and access to your installation.
 
-The first in-app release sets `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER` on the Workflow if absent. Existing values must match the installation. For a manual release, set those two variables yourself before releasing.
+The guided release sets the Workflow’s `MODEL_PROVIDER` to the saved team default. It sets `RENDER_WORKSPACE_ID` if missing and stops on a workspace mismatch. For a manual release, set those two variables yourself before releasing.
 
 The web service forwards the submitted values to Render over HTTPS. It does not save them to the app database or return stored credentials to the browser. The app updates individual Workflow variables. If a save fails, some values may already have changed. Check **render-bots-tasks → Environment** in the Render Dashboard. If a release is uncertain or the web service restarted, check the Workflow’s release history before requesting another release. Progress tracking lasts for the current web process.
 
@@ -119,7 +121,7 @@ The web service signs its HTTPS address for each run. The Workflow verifies that
 
 For Anthropic workload identity, use `MODEL_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The app sets the auth mode for you. Remove federation settings in the Dashboard before switching to an API key. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
 
-The web service inherits the default provider from the Workflow. If overriding a [default model ID](../shared/contracts/model-settings.ts), set the same model ID on both services. Check availability with your provider. Members can choose from eligible models in **Settings → AI defaults**.
+Guided installations use the saved team default. If overriding a [default model ID](../shared/contracts/model-settings.ts), set the same model ID on both services. Check availability with your provider. Members can choose from eligible models in **Settings → AI defaults**.
 
 ### Shared tools for Gemini and OpenRouter
 

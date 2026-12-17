@@ -62,6 +62,37 @@ test('guided setup discovers its own workspace, binds releases and fills only ab
   assert.equal((await release()).code, 200);
   assert.deepEqual(writes, ['RENDER_WORKSPACE_ID', 'MODEL_PROVIDER']);
   assert.equal(releases, 2);
+  const editable = createWorkflowSetup(
+    { ...env, RENDER_WORKSPACE_ID: ownerId },
+    'openai',
+    transport,
+    true,
+  );
+  assert.ok(editable);
+  const select = {
+    action: 'select',
+    provider: 'anthropic',
+    revision: (await editable.status()).revision,
+  };
+  assert.equal((await editable.select(select, async () => false)).code, 409);
+  assert.equal((await editable.status()).provider, 'openai');
+  assert.equal(
+    (await editable.select({ ...select, revision: editable.revision }, async () => true)).code,
+    200,
+  );
+  assert.equal((await editable.status()).provider, 'anthropic');
+  assert.equal(settings.get('MODEL_PROVIDER'), 'openai');
+  assert.equal(
+    (
+      await editable.release(
+        { ...existing, provider: 'anthropic', revision: editable.revision },
+        yes,
+      )
+    ).code,
+    200,
+  );
+  assert.equal(settings.get('MODEL_PROVIDER'), 'anthropic');
+  assert.equal(releases, 3);
 });
 test('guided lookup follows the Blueprint slug across pages and rejects ambiguous targets', async () => {
   const ownerId = 'tea-' + '1'.repeat(20);

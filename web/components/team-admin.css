@@ -320,3 +320,57 @@
     white-space: normal;
   }
 }
+
+.owner-card .provider-link {
+  margin-top: 12px;
+}
+.owner-card .workflow-setup {
+  margin-top: 14px;
+  padding-top: 0;
+  border-top: 0;
+}
+.provider-picker {
+  margin-bottom: 20px;
+}
+.provider-picker .select-field {
+  width: 100%;
+}
+.subject-panel {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 14px;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.subject-panel .trust-claim {
+  border: 0;
+  padding: 0;
+}
+.subject-panel .trust-claim strong {
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--text);
+}
+.subject-panel p {
+  font-size: 13px;
+}
+.subject-panel .field {
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .owner-screen nav {
+    gap: 8px;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+  .owner-screen nav svg,
+  .owner-screen nav span {
+    display: none;
+  }
+  .owner-screen nav button {
+    white-space: normal;
+    line-height: 1.25;
+  }
+}

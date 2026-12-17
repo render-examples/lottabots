@@ -46,11 +46,14 @@ function environmentFrom(value: string) {
 export function ProviderTrust({
   provider,
   state,
+  environment,
+  setEnvironment,
 }: {
   provider: 'openai' | 'anthropic';
   state: WorkflowSetupState;
+  environment: string;
+  setEnvironment: (value: string) => void;
 }) {
-  const [environment, setEnvironment] = useState(state.identity?.suggestedEnvironmentId ?? '');
   const [step, setStep] = useState(1);
   const identity = state.identity;
   const openai = provider === 'openai';
@@ -70,20 +73,94 @@ export function ProviderTrust({
     : 'https://platform.claude.com/settings/workload-identity-federation';
   return (
     <>
-      <p>
-        Use a short-lived identity from Render. You’ll need a Pro workspace or higher and admin
-        access to {openai ? 'OpenAI' : 'Anthropic'}.
-      </p>
       <div className="trust-guide">
         <h4>1. Allow this Workflow in {openai ? 'OpenAI' : 'Anthropic'}</h4>
         {step === 1 ? (
           <>
+            {identity ? (
+              <>
+                <div className="subject-panel">
+                  {subject ? (
+                    <>
+                      <CopyClaim label="Subject" value={subject} />
+                      <p>
+                        {openai ? (
+                          <>
+                            In the service account mapping, match the <code>sub</code> claim to this
+                            entire value.
+                          </>
+                        ) : (
+                          <>
+                            Paste this value into <strong>Subject pattern</strong> in the federation
+                            rule. It gives access only to this Workflow.
+                          </>
+                        )}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <strong>Workflow subject</strong>
+                      <p>
+                        Open{' '}
+                        <a
+                          href={'https://dashboard.render.com/wf/' + identity.workflowId}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {state.slug} in Render
+                        </a>
+                        , click the environment name at the top, then paste that page’s URL below to
+                        get the subject.
+                      </p>
+                    </>
+                  )}
+                  {!identity.environmentId && !state.subject && (
+                    <label className="field">
+                      Render environment URL or ID
+                      <input
+                        type="text"
+                        value={environment}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="https://dashboard.render.com/project/…"
+                        onChange={(event) => setEnvironment(event.target.value)}
+                      />
+                      {environment && !envId ? (
+                        <small>Enter an environment URL, an evm- ID or default.</small>
+                      ) : envId && envId === identity.suggestedEnvironmentId ? (
+                        <small>
+                          Suggested from this app. If the Workflow is in another environment, paste
+                          its URL here.
+                        </small>
+                      ) : !envId ? (
+                        <small>Use default only for a Workflow outside a project.</small>
+                      ) : null}
+                    </label>
+                  )}
+                </div>
+                <CopyClaim
+                  label="Issuer URL"
+                  value={'https://oidc.render.com/' + identity.workspaceId}
+                />
+                <CopyClaim
+                  label="Audience"
+                  value={openai ? 'api.openai.com' : 'api.anthropic.com'}
+                />
+              </>
+            ) : (
+              <a href="https://render.com/docs/oidc" target="_blank" rel="noopener noreferrer">
+                Find your Workflow subject and issuer in Render
+              </a>
+            )}
             <p>
               {openai ? (
-                'Create an identity provider, then map the exact subject to a project service account.'
+                <>
+                  In OpenAI Security, create a workload identity provider with the issuer and
+                  audience above. Add a mapping for your project service account using the subject.
+                </>
               ) : (
                 <>
-                  Create a{' '}
+                  Ask an Anthropic admin to create a{' '}
                   <a
                     href="https://platform.claude.com/settings/service-accounts"
                     target="_blank"
@@ -91,8 +168,8 @@ export function ProviderTrust({
                   >
                     Developer service account
                   </a>
-                  . Add a custom OIDC issuer, then create a rule for that account using this exact
-                  subject.
+                  , add the issuer and create a federation rule. You can also use an API key in
+                  Render below.
                 </>
               )}
             </p>
@@ -105,49 +182,12 @@ export function ProviderTrust({
               Open {openai ? 'OpenAI security settings' : 'Claude Console'}{' '}
               <ExternalLink size={14} />
             </a>
-            {identity ? (
-              <>
-                <CopyClaim
-                  label="Issuer URL"
-                  value={'https://oidc.render.com/' + identity.workspaceId}
-                />
-                <CopyClaim
-                  label="Audience"
-                  value={openai ? 'api.openai.com' : 'api.anthropic.com'}
-                />
-                {subject ? <CopyClaim label="Subject" value={subject} /> : null}
-                {!identity.environmentId && !state.subject && (
-                  <label className="field">
-                    Render environment URL or ID
-                    <input
-                      type="text"
-                      value={environment}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="evm-…"
-                      onChange={(event) => setEnvironment(event.target.value)}
-                    />
-                    <small>
-                      {environment && !envId
-                        ? 'Enter an environment URL, an evm- ID or default.'
-                        : envId && envId === identity.suggestedEnvironmentId
-                          ? 'Suggested from this app. If the Workflow is in another environment, paste its URL here.'
-                          : 'Paste the URL of the Workflow’s environment settings. Use default only for a Workflow outside a project.'}
-                    </small>
-                  </label>
-                )}
-              </>
-            ) : (
-              <p>
-                Follow the{' '}
-                <a href="https://render.com/docs/oidc" target="_blank" rel="noopener noreferrer">
-                  Render identity guide
-                </a>{' '}
-                for your issuer and exact subject.
-              </p>
-            )}
+            <small>
+              Requires Render Pro or higher and access to{' '}
+              {openai ? 'OpenAI organization security' : 'Anthropic admin'} settings.
+            </small>
             <button className="button" type="button" onClick={() => setStep(2)}>
-              I’ve set up trust
+              Continue to provider IDs
             </button>
           </>
         ) : (

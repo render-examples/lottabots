@@ -9,7 +9,8 @@ import {
   workflowFields,
   type WorkflowSetupState,
 } from '../../shared/contracts/workflow-setup.ts';
-import type { ModelProvider } from '../../shared/contracts/model-settings.ts';
+import { deploymentModel } from '../providers/configuration.ts';
+import { isModelProvider, type ModelProvider } from '../../shared/contracts/model-settings.ts';
 
 function variables(provider: ModelProvider, input: Record<string, unknown>) {
   const { mode, fields } = input;
@@ -163,6 +164,7 @@ export function createWorkflowSetup(
   env: NodeJS.ProcessEnv,
   provider: ModelProvider,
   request: typeof fetch = fetch,
+  editable = false,
 ) {
   const client = workflowApi(env, request);
   const ownerId = env.RENDER_WORKSPACE_ID;
@@ -170,8 +172,11 @@ export function createWorkflowSetup(
   const { api, read, target, commit } = client;
 
   // This process owns the installation lock. Keep only release metadata between requests.
+  const canSwitch = editable && env.GUIDED_TEAM_SETUP === 'true';
   let current: Version | undefined;
   let state: WorkflowSetupState = {
+    provider,
+    canSwitch,
     commit,
     slug: client.slug,
     revision: randomUUID(),
@@ -203,6 +208,9 @@ export function createWorkflowSetup(
   }
   const pending = () => ['saving', 'building', 'registering'].includes(state.status);
   return {
+    get revision() {
+      return state.revision;
+    },
     get canEnable() {
       return (
         state.connection !== 'checking' && (state.status === 'idle' || state.status === 'ready')
@@ -236,9 +244,59 @@ export function createWorkflowSetup(
       }
       return state;
     },
+    async select(
+      input: Record<string, unknown>,
+      save: (previous: ModelProvider, next: ModelProvider, workspace: string) => Promise<boolean>,
+    ) {
+      const next = input.provider;
+      if (
+        !canSwitch ||
+        !isModelProvider(next) ||
+        input.action !== 'select' ||
+        Object.keys(input).some((k) => !['action', 'provider', 'revision'].includes(k))
+      )
+        return { code: 400, body: { error: 'Choose a supported provider for this installation.' } };
+      if (
+        input.revision !== state.revision ||
+        next === provider ||
+        pending() ||
+        state.connection === 'checking' ||
+        state.status === 'uncertain'
+      )
+        return {
+          code: 409,
+          body: { error: 'Check the current provider and release before switching.' },
+        };
+      const previous = state;
+      state = { ...state, revision: randomUUID(), status: 'saving' };
+      try {
+        const model = deploymentModel({ ...env, MODEL_PROVIDER: next });
+        if (!(await save(provider, next, workspaceId(ownerId)))) throw Error();
+        provider = next;
+        current = undefined;
+        state = {
+          provider,
+          canSwitch,
+          commit,
+          slug: client.slug,
+          revision: state.revision,
+          status: 'idle',
+          identity: previous.identity,
+        };
+        return { code: 200, body: state, model };
+      } catch {
+        state = { ...previous, revision: state.revision };
+        return {
+          code: 409,
+          body: {
+            error:
+              'Could not confirm the provider change. Refresh Team setup and check the private team service.',
+          },
+        };
+      }
+    },
     async test(input: Record<string, unknown>, authorize: () => Promise<boolean>) {
       if (
-        (provider !== 'anthropic' && provider !== 'openai') ||
         input.action !== 'test' ||
         Object.keys(input).some((k) => k !== 'action' && k !== 'revision')
       )
@@ -307,9 +365,20 @@ export function createWorkflowSetup(
           if (response.status === 404 && env.GUIDED_TEAM_SETUP === 'true') {
             await response.body?.cancel();
             updates.unshift([name, value]);
-          } else if (record(await read(response)).value !== value) throw Error();
+          } else {
+            const prior = record(await read(response)).value;
+            if (prior === value) return;
+            if (!canSwitch || name !== 'MODEL_PROVIDER' || !isModelProvider(prior)) throw Error();
+            updates.unshift([name, value]);
+          }
         };
         await ensureSetting('MODEL_PROVIDER', provider);
+        // Keep a previous provider's global mode (e.g. Anthropic API key)
+        // from selecting an incompatible transport after a default change.
+        if (canSwitch && provider !== 'anthropic') {
+          const key = provider.toUpperCase() + '_AUTH_MODE';
+          await ensureSetting(key, provider === 'openai' ? 'workload-identity' : 'api-key');
+        }
         if (env.GUIDED_TEAM_SETUP === 'true')
           await ensureSetting('RENDER_WORKSPACE_ID', workspaceId(ownerId));
         for (const [name, value] of updates) {

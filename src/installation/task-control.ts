@@ -39,7 +39,7 @@ async function busy(apps: Iterable<WorkspaceApp>) {
 export async function teamTaskControl(
   service: TeamClient,
   workspaces: () => Iterable<WorkspaceApp>,
-  deployment: { provider?: string; model?: string },
+  config: Pick<RuntimeConfig, 'modelProvider' | 'model'>,
   setup?: RuntimeConfig['workflowSetup'],
 ) {
   const catalog = loadModelCatalog();
@@ -85,6 +85,34 @@ export async function teamTaskControl(
         return json(res, 409, { error: 'Turn off bot tasks and wait for pending changes first.' });
       changing = true;
       try {
+        if (input.action === 'select') {
+          const result = await setup.select(input, async (previous, next, workspaceId) => {
+            if (!isReady() || previous !== config.modelProvider) return false;
+            try {
+              const saved = await service({
+                action: 'set-provider',
+                scope,
+                current: { provider: previous, workspaceId },
+                provider: next,
+              });
+              return saved.owner === true && saved.provider === next;
+            } catch {
+              // Reconcile a lost acknowledgement with one read. Never repeat the write.
+              const status = await service({ action: 'status' });
+              const actual = record(status.deployment);
+              return actual.workspaceId === workspaceId && actual.provider === next;
+            }
+          });
+          if (result.model) {
+            config.modelProvider = result.model.provider;
+            config.model = result.model.model;
+            for (const { lab } of workspaces()) {
+              lab.store.defaultModel = result.model;
+              lab.store.changes.publish('access');
+            }
+          }
+          return json(res, result.code, result.body);
+        }
         const result =
           input.action === 'test'
             ? await setup.test(input, authorize)
@@ -114,7 +142,10 @@ export async function teamTaskControl(
         });
       if (next) {
         try {
-          qualifiedSelection(normalizeModelSelection(deployment), catalog);
+          qualifiedSelection(
+            normalizeModelSelection({ provider: config.modelProvider, model: config.model }),
+            catalog,
+          );
         } catch {
           return json(res, 409, {
             error:

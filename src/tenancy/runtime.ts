@@ -1,3 +1,4 @@
+import { normalizeModelSelection } from '../../shared/contracts/model-settings.ts';
 import { tenantMaintenance } from './maintenance.ts';
 import { startMaintenanceJobs } from '../runtime/maintenance-jobs.ts';
 import { OKTA_SIGN_IN_PATH } from '../../shared/contracts/session.ts';
@@ -86,15 +87,7 @@ export async function createTenantApp(
     config.teamService &&
     config.teamKeys &&
     hostedOrigin(appOrigin)
-      ? await teamTaskControl(
-          config.teamService,
-          () => apps.values(),
-          {
-            provider: config.modelProvider,
-            model: config.model,
-          },
-          config.workflowSetup,
-        )
+      ? await teamTaskControl(config.teamService, () => apps.values(), config, config.workflowSetup)
       : undefined;
   const execution = () => control?.enabled ?? config.executionEnabled;
   const configured = () => control?.enabled ?? config.agentConfigured;
@@ -199,6 +192,7 @@ export async function createTenantApp(
         await prior.close();
       }
       const assertMembership = () => tenancy.assertMembership(scope);
+      const initialProvider = config.modelProvider;
       const app = await createWorkspaceApp(
         {
           ...config,
@@ -254,6 +248,12 @@ export async function createTenantApp(
         await app.close();
         throw new Error('Runtime is stopping');
       }
+      // A workspace may have opened across an owner changing the installation default.
+      if (control && initialProvider !== config.modelProvider)
+        app.lab.store.defaultModel = normalizeModelSelection({
+          provider: config.modelProvider,
+          model: config.model,
+        });
       const scoped = Object.assign(app, { scope });
       if (accepting) scoped.activate();
       apps.set(id, scoped);
