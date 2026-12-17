@@ -6,21 +6,26 @@ For a new installation, use the Render Dashboard and the browser wizard. No term
 
 ## What runs in your account
 
-| Component | Purpose | When it costs money |
-| --- | --- | --- |
-| Node 24 web service, 1 CPU and 2 GB RAM | Serves the UI, checks membership and coordinates tasks | While provisioned |
-| Starter private service | Verifies the setup code, provisions the database and manages invitations | While provisioned |
-| 1 GB deployment disk | Keeps web deployments sequential | While allocated |
-| Postgres 18, 0.5 CPU, 1 GB RAM and 15 GB storage | Stores accounts, files, chat and durable task results | While provisioned |
-| Render Workflow | Runs the agent and communicates with the model | During runs |
-| Render Sandboxes | Give each bot an isolated computer | According to sandbox usage |
-| OpenAI, Anthropic, Gemini or OpenRouter | Your chosen models | According to your provider usage |
+The default Blueprint costs about **$55.75 per month** in fixed resources if left running for a full month. The estimate uses [Render list prices](https://render.com/pricing) checked on December 17, 2026. Confirm your workspace's current prices before applying the plan.
 
-Review [Render pricing](https://render.com/pricing) and your model account limits before deployment. Disabling execution does not stop charges for provisioned resources. There is no organization-wide spending cap in this build. The template targets one workspace in Oregon.
+| Resource in Oregon | Monthly estimate |
+| --- | ---: |
+| Web app, 1 CPU and 2 GB RAM | $25.00 |
+| Private team service, Starter | $7.00 |
+| Deployment disk, 1 GB × $0.25 | $0.25 |
+| Postgres 18, 0.5 CPU and 1 GB RAM | $19.00 |
+| Postgres storage, 15 GB × $0.30 | $4.50 |
+| **Fixed resources** | **$55.75** |
+
+Add your workspace plan, applicable bandwidth, build and storage usage, Workflow runs, sandboxes and model calls. The app has no team-wide spending cap. Disabling execution stops new tasks while fixed resources continue to incur charges.
 
 ## 1. Deploy a private copy
 
-Create a private copy of this repository. In the Render Dashboard, create a Blueprint from your copy's [render.yaml](../render.yaml). Use a new database for each installation. Keep credentials out of Git.
+[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots) starts the GitHub copy flow. Choose a private repository you control. Alternatively, [create a copy on GitHub](https://github.com/render-examples/render-bots/generate), then select **New → Blueprint** in the Render Dashboard and connect your copy's [render.yaml](../render.yaml).
+
+Use a workspace with access to Workflows and Sandboxes and no existing resources named `render-bots`, `render-bots-team`, `render-bots-db`, `render-bots-app` or `render-bots-tasks`. Use a new database. Leave private networking available between the Workflow and Postgres. [Network-isolated environments restrict Workflow connections](https://render.com/docs/workflows#faq).
+
+Before applying, check that the plan **creates** a project, a database, a private service, a Workflow and a web service. Keep the names in the Blueprint. Automatic resource renaming can break the Workflow's database and writer references. Stop if the plan would adopt or modify existing resources. Enter the four inputs below in Render and keep them out of Git.
 
 | Service | Input at creation | Purpose |
 | --- | --- | --- |
@@ -118,9 +123,36 @@ node scripts/tenancy.ts revoke-company --schema bots_private --user-id "$USER_ID
 node scripts/tenancy.ts revoke --schema bots_private --user-id "$USER_ID" --workspace-id "$WORKSPACE_ID"
 ```
 
-Check active work and reconcile any remaining sandbox IDs. Sessions are held in memory and disappear on restart. A lost key requires operator intervention. Creating another account does not restore the old workspace.
+Check active work and reconcile any remaining sandbox IDs. Sessions are held in memory and disappear on restart.
 
-Back up Postgres before upgrades. Drain active work, stop the coordinator before explicit tenant migrations and release compatible web and Workflow revisions separately. Preserve deployment ordering, the coordinator lock and the bridge secret. Restore into an isolated environment with execution disabled. Do not start a previous binary against an incompatible schema.
+### Lost or exposed sign-in keys
+
+There is no self-service key reset. The database stores a digest, so an operator cannot retrieve the original key.
+
+- **Member** — Check your password manager first. If the key is lost or exposed, have the operator revoke access using the steps above. The owner can invite you again. The new key opens a separate workspace. Preserve the old data if you need to recover it.
+- **Owner** — Preserve any trusted signed-in session and contact the deployment operator. Back up the database before maintenance. A teammate invitation cannot transfer ownership. The setup code cannot reclaim an existing installation. Avoid resetting the database or deleting the sole owner to regain access.
+
+### Upgrade an installation
+
+1. Record the current web, team service and Workflow revisions. Review the changes in your own repository, including database migrations, credentials and any changes to the sandbox image contract. Back up Postgres and verify a restore in isolation.
+2. Finish or cancel active work, stop bot sandboxes and turn off tasks in **Team setup → Bot tasks**. Check the Dashboard for runs whose status is uncertain. Plan for a brief web interruption and fresh sign-ins.
+3. Automatic deploys are off in the supplied Blueprint. Review any Blueprint sync before approving it. Preserve the deployment disk, database, generated credentials and single coordinator. For schema changes, stop the coordinator and follow that release's migration instructions before starting incompatible code.
+4. Deploy the private team service and web app from the selected revision. Wait for `/healthz`, sign in and release the matching Workflow from **Team setup**. Verify provider access, enable tasks and run a small test before inviting more people. Check that the sandbox terminates when stopped.
+5. If verification fails, pause tasks and inspect the failing service. Restore previous revisions only when compatible with the database and Workflow contracts. Test recovery against an isolated copy before restoring production.
+
+### Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| The plan says the Workflow depends on a missing database or private service | Check for automatic suffixes. Plan again with the original names in an empty workspace. Confirm all five actions are creates before applying. |
+| Setup loads but `/healthz` fails | Before the owner claims the installation, check `/setup-health`. After the claim, inspect the private service and web logs for database role, migration or ownership errors. |
+| Workflow release is unavailable | Check that the repository, Workflow name and build commands match the Blueprint, automatic deploys are off and the web key has permission to manage this Workflow. Use the Dashboard fallback if needed. |
+| A run cannot persist results | Check same-region private networking, `RESULT_PRIVATE_HOST` and writer provisioning. Keep the database closed to public traffic. |
+| Desktop startup fails after upgrading a custom image | Rebuild the image with the new runtime and CLI pins. Replace any snapshot based on the old image before running more tasks. |
+
+### Remove a test installation
+
+Stop active work and check sandbox termination in Render. Export data you need to keep. In the Dashboard, identify resources by their project and IDs, then remove only the test installation's Workflow, web service and disk, private service and database. Check for remaining billable resources and revoke dedicated test credentials. Removing the GitHub repository alone leaves infrastructure running.
 
 ## Development and release
 
@@ -128,4 +160,4 @@ Run `npm run check` with Node 24 and PostgreSQL 15+ tools available. By default 
 
 To measure idle database work, point `TEST_DATABASE_URL` at a disposable loopback Postgres database and run `node scripts/benchmark-idle.ts 24 96`. The benchmark creates synthetic workspaces and counts coordinator commits for 30 seconds after warmup at each size.
 
-Local tests do not establish hosted readiness, real identity provider compatibility or billable sandbox cleanup. Verify those in a separate workspace before public release. Keep this repository private pending release, brand and license review. Third-party notices remain alongside the corresponding assets.
+Local tests do not establish hosted readiness, real identity provider compatibility or billable sandbox cleanup. Verify these in a separate workspace before rolling out an upgrade to your team.

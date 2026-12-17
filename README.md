@@ -6,13 +6,19 @@
 </h1>
 
 <p align="center">
-  <strong><a href="docs/install.md">Deploy on Render</a></strong> &nbsp; · &nbsp;
+  <a href="https://render.com/deploy-template/api/github/start?template_repo=render-bots"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"></a>
+</p>
+
+<p align="center">
+  <strong><a href="docs/install.md">Installation guide</a></strong> &nbsp; · &nbsp;
   <a href="#take-a-tour">Take a tour</a> &nbsp; · &nbsp;
   <a href="#choose-a-model-provider">Model providers</a> &nbsp; · &nbsp;
   <a href="MANUAL.md">OIDC setup</a>
 </p>
 
 Give each teammate a private space to build and run AI agents. Each bot has its own instructions, files and [Render Sandbox](https://render.com/docs/sandboxes). Share a bot with coworkers while keeping your personal conversations private.
+
+**Budget about $55.75/month** for the default infrastructure in Oregon, plus usage and any workspace subscription. [Check the breakdown](docs/install.md#what-runs-in-your-account) before creating services.
 
 ![A teammate asks Personal to draft release notes, then asks for a shorter version that leads with the bug fix.](docs/media/workspace.png)
 
@@ -64,14 +70,14 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 
 ## Deploy on Render
 
-1. **[Create a private copy](https://github.com/render-examples/render-bots/generate)** and connect its [Blueprint](render.yaml) in the Render Dashboard. Have your workspace ID, separate Render API keys for the web service and Workflow, and a provider choice ready.
+1. **[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots)** to create your own GitHub copy, or [create a private copy manually](https://github.com/render-examples/render-bots/generate) and connect its [Blueprint](render.yaml) in the Dashboard. Use a fresh workspace, keep the resource names unchanged and [review the plan](docs/install.md#1-deploy-a-private-copy). Have your workspace ID, two separate Render API keys and a provider choice ready.
 2. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment, open the web app and follow the wizard. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
 3. **Connect your provider.** In **Team setup → Bot tasks**, enter your provider credentials and select **Save and release Workflow**. If the Workflow already has credentials, you can reuse them. The app supplies its address automatically and shows release progress. Once the Workflow is ready, verify your provider and select **Enable bot tasks**.
 
 **[Follow the installation guide →](docs/install.md)**
 
 > [!IMPORTANT]
-> The web service, private team service, deployment disk and Postgres database incur charges while provisioned. Workflow runs, sandboxes and model calls add usage costs. [Review the resources and costs](docs/install.md#what-runs-in-your-account) before deploying.
+> Tasks start disabled. Enabling them lets every member incur Workflow, sandbox and model charges. Turning tasks off leaves fixed infrastructure running. See [how to stop charges](docs/install.md#remove-a-test-installation).
 
 ## Choose a model provider
 
@@ -98,4 +104,4 @@ Gemini and OpenRouter require a [shared tool catalog with current test evidence]
 
 The default setup uses personal keys. Teammates need neither a Render account nor a Google OAuth app. If your organization already uses an identity provider, choose [administrator-provisioned OIDC](MANUAL.md) before creating accounts.
 
-[Operations and backups](docs/install.md#operations) · [Development and testing](docs/install.md#development-and-release)
+[Recover access](docs/install.md#lost-or-exposed-sign-in-keys) · [Upgrades](docs/install.md#upgrade-an-installation) · [Troubleshooting](docs/install.md#troubleshooting) · [Operations and backups](docs/install.md#operations) · [Development and testing](docs/install.md#development-and-release)
