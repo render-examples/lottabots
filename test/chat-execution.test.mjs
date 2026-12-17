@@ -144,14 +144,15 @@ test('computer tools appear only after explicit startup and readiness; bundled c
     request:async(op,input)=>{
       if(op==='action'){
         actions.push(input.action.action);
-        const pending=lab.taskAction(task.id,input);
-        // Wait for the DB authorization, then acknowledge the fake guest command.
-        for(let i=0;i<100;i++){
-          await new Promise(r=>setImmediate(r));
-          const s=lab.desktop('scout'),cmd=s.next();
-          if(cmd){s.ack(cmd.id,{jpeg:'YWJj'});break;}
-        }
-        return pending;
+        // Poll like the guest. Database authorization can outlast any fixed number of ticks.
+        const desktop=lab.desktop('scout');
+        const acknowledge=desktop.waitNext().then(cmd=>{
+          assert.ok(cmd, 'Expected an authorized desktop command');
+          assert.equal(cmd.action.action,'screenshot');
+          desktop.ack(cmd.id,{jpeg:'YWJj'});
+        });
+        const [result]=await Promise.all([lab.taskAction(task.id,input),acknowledge]);
+        return result;
       }
       return lab[methods[op]](task.id,input);
     },
