@@ -87,7 +87,7 @@ Each recipient opens their link, enters their name, saves a new personal key and
 
 ## 4. Connect your model provider
 
-Open **Team setup → Model providers** as the installation owner. To change the default on a guided installation, turn off bot tasks, select a provider under **Team default** and confirm your choice. This saves the default in Postgres and keeps personal and per-bot overrides. Releasing the Workflow is a separate step. You can invite teammates while tasks stay off.
+As the installation owner, select **Set up a model provider** below the chat box while replies are off, or open **Team setup → Model providers** from the sidebar at any time. You can also bookmark `/?setup=providers` on your Bot Hub. To change the default on a guided installation, turn off bot tasks, select a provider under **Team default** and confirm your choice. This saves the default in Postgres and keeps personal and per-bot overrides. Releasing the Workflow is a separate step. You can invite teammates while tasks stay off.
 
 If the web service pins `MODEL_PROVIDER` or the installation predates guided setup, manage the default in Render. Update the private team service before the web app when upgrading.
 

@@ -1,3 +1,4 @@
+import type { TeamSetupTab } from '../lib/team-setup';
 import { WorkflowSetup } from './workflow-setup';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -262,12 +263,15 @@ export function TeamSetupButton({ compact, onClick }: { compact: boolean; onClic
 
 export function TeamAdmin({
   team,
+  tab,
+  setTab,
   onClose,
 }: {
   team: ReturnType<typeof useInvitations>;
+  tab: TeamSetupTab;
+  setTab: (tab: TeamSetupTab) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<'team' | 'providers' | 'tasks'>('team');
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     title.current?.focus();

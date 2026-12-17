@@ -36,7 +36,7 @@ import { InspectorPanel } from './inspector-panel';
 import { BotSchedule } from './bot-schedule';
 import { RecentActivity } from './recent-activity';
 import { LoadingLabel } from './loading';
-import { useSearch, useNavigate } from '@tanstack/react-router';
+import { Link, useSearch, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Chat, ReplySnapshot } from '../lib/api';
@@ -181,7 +181,7 @@ export function WorkspacePage() {
     guided,
   ]);
   const [message, setMessage] = useState(''),
-    [dialog, setDialog] = useState<
+    [localDialog, setDialog] = useState<
       | 'new'
       | 'settings'
       | 'model'
@@ -194,6 +194,8 @@ export function WorkspacePage() {
       | null
     >(session.teamSetup ? 'team' : null),
     [artifact, setArtifact] = useState<string | null>(null);
+  const setup = session.scope.identity.teamInvitations ? search.setup : undefined;
+  const dialog = setup ? 'team' : localDialog;
   const activeDialog = useRef(dialog),
     activeCollaboration = useRef(collaboration);
   activeDialog.current = dialog;
@@ -315,7 +317,24 @@ export function WorkspacePage() {
     return operation.mutateAsync({ path, body, botId: avatarBot?.id });
   }
   const data = view;
-  if (dialog === 'team') return <TeamAdmin onClose={() => setDialog(null)} team={team} />;
+  if (dialog === 'team')
+    return (
+      <TeamAdmin
+        team={team}
+        tab={setup ?? 'team'}
+        setTab={(tab) =>
+          void navigate({ search: (previous) => ({ ...previous, setup: tab }), replace: true })
+        }
+        onClose={() => {
+          setDialog(null);
+          if (setup)
+            void navigate({
+              search: (previous) => ({ ...previous, setup: undefined }),
+              replace: true,
+            });
+        }}
+      />
+    );
   const teamButton = team.data?.owner && (
     <TeamSetupButton
       compact={!!data?.bots.length && !panels.leftOpen && !roster}
@@ -343,6 +362,27 @@ export function WorkspacePage() {
         )}
       </div>
     );
+  const disabledNotice = (!data.agentConfigured || data.executionEnabled === false) && (
+    <div role="status" className="bot-setup-notice">
+      {team.data?.owner && team.data.canManageTasks && !team.data.local ? (
+        <>
+          <span>Bot replies are off.</span>
+          <Link from="/" to="/" search={(previous) => ({ ...previous, setup: 'providers' })}>
+            Set up a model provider
+          </Link>
+          <Link from="/" to="/" search={(previous) => ({ ...previous, setup: 'tasks' })}>
+            Manage bot tasks
+          </Link>
+        </>
+      ) : team.data?.owner && team.data.local ? (
+        'Bot replies are off in this local preview. Open your deployed Bot Hub to run tasks.'
+      ) : team.data?.owner === false ? (
+        'Bot replies are off. Ask your team owner to connect a model provider and enable bot tasks.'
+      ) : (
+        'Bot replies are off. Contact the administrator of this installation to enable them.'
+      )}
+    </div>
+  );
   const preferences = dialog === 'preferences' && (
     <SettingsDialog
       accountName={session.scope.identity.user.label}
@@ -412,6 +452,7 @@ export function WorkspacePage() {
     ));
   const collaborationHub = collaboration && (
     <MultiplayerHub
+      disabledNotice={disabledNotice}
       guideReturn={guidePanel && <div className="onboarding-shared-slot">{guidePanel}</div>}
       executionEnabled={data.agentConfigured && data.executionEnabled !== false}
       ownedBotIds={data.bots.map((item) => item.id)}
@@ -484,6 +525,7 @@ export function WorkspacePage() {
                 />
               </nav>
               {teamButton}
+              {!collaboration && disabledNotice}
             </>
           }
         />
@@ -974,21 +1016,9 @@ export function WorkspacePage() {
                   This bot is being deleted. Use its sidebar menu to finish cleanup.
                 </div>
               )}
-              {data.executionEnabled === false && (
-                <div role="status" className="notice">
-                  Bot tasks are off. You can manage bots and files.
-                  {team.data?.owner && (
-                    <>
-                      {' '}
-                      <button className="underline" onClick={() => setDialog('team')}>
-                        Team setup
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
               <div className="chat-workspace">
                 <Conversation
+                  disabledNotice={disabledNotice}
                   guide={guidePanel}
                   key={bot.id}
                   readable={

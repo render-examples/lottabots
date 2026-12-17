@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
+import { teamSetupTab, type TeamSetupTab } from '../lib/team-setup';
 import { PrivateSession } from '../components/private-session';
 import { deferred } from '../components/deferred';
 import {
@@ -13,7 +14,10 @@ const WorkspacePage = deferred(
 
 export const Route = createFileRoute('/')({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>): { bot?: string } & MultiplayerViewSearch => ({
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { bot?: string; setup?: TeamSetupTab } & MultiplayerViewSearch => ({
+    setup: teamSetupTab(search.setup),
     bot: typeof search.bot === 'string' ? search.bot : undefined,
     ...parseMultiplayerViewSearch(search),
   }),

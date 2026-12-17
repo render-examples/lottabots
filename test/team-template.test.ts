@@ -13,6 +13,15 @@ import { testTenancy } from './helpers/model-database.ts';
 import { provisionIdentity, revokeMembership } from '../src/tenancy/admin.ts';
 import { createApp } from '../src/server.ts';
 
+import { teamSetupTab } from '../web/lib/team-setup.ts';
+
+test('setup links only accept a single known team setup tab', () => {
+  for (const tab of ['providers', 'tasks', 'team']) assert.equal(teamSetupTab(tab), tab);
+  for (const invalid of [undefined, null, '', 'unknown', ['providers'], { tab: 'tasks' }]) {
+    assert.equal(teamSetupTab(invalid), undefined);
+  }
+});
+
 const origin = 'https://hub.example';
 const env = {
   MULTI_USER: 'true',

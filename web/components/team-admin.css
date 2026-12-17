@@ -374,3 +374,29 @@
     line-height: 1.25;
   }
 }
+
+.bot-setup-notice {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.bot-setup-notice a {
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bot-setup-notice a:hover {
+  color: var(--text-secondary);
+}
+.multiplayer-main > .bot-setup-notice {
+  padding: 8px 24px;
+}
+.empty-workspace-collaboration .bot-setup-notice {
+  justify-content: center;
+}
