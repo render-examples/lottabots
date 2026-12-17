@@ -72,7 +72,7 @@ const command = async (sandboxId: string, source: string) => {
 const authorizationDenied = (result: Record<string, unknown>) =>
   typeof result.exitCode === 'number' &&
   result.exitCode !== 0 &&
-  // CLI 2.36.0 command/wrapper.go maps HTTP 401/403 to these user-facing messages.
+  // The CLI maps HTTP 401/403 to these user-facing messages.
   /unauthorized|forbidden|\b40[13]\b|your token is expired; run `render login` to get a new one|you are not allowed to take this action/i.test(
     String(result.stdout) + String(result.stderr),
   );

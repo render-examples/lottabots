@@ -2,22 +2,20 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 if [ -f /opt/render-bots-image.json ]; then
-  python3 -c 'import json; m=json.load(open("/opt/render-bots-image.json")); assert m["contractVersion"] == 1 and m["nodeVersion"] == "24.18.0" and m["architecture"] == "amd64"'
-  test "$(/opt/bot-node/bin/node --version)" = v24.18.0
+  python3 -c 'import json; m=json.load(open("/opt/render-bots-image.json")); assert m["contractVersion"] == 1 and m["nodeVersion"] == "24.24.0" and m["architecture"] == "amd64"'
+  test "$(/opt/bot-node/bin/node --version)" = v24.24.0
   for command in git curl python3 runuser timeout pkill; do command -v "$command" >/dev/null; done
 else
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends ca-certificates curl xz-utils git procps python3 python3-venv
 # Pin the tool runtime; check the official distribution checksum before unpacking.
-NODE_VERSION=24.18.0
+NODE_VERSION=24.24.0
 install -d /opt/bot-node
 curl --fail --silent --show-error --max-time 90 "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" -o /tmp/bot-node.tar.xz
-curl --fail --silent --show-error --max-time 30 "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" -o /tmp/bot-node-shasums
-expected=$(awk '/ node-v24.18.0-linux-x64.tar.xz$/{print $1}' /tmp/bot-node-shasums)
-test ${#expected} -eq 64
+expected=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 printf '%s  /tmp/bot-node.tar.xz\n' "$expected" | sha256sum --check --status
 tar -xJf /tmp/bot-node.tar.xz -C /opt/bot-node --strip-components=1
-rm -f /tmp/bot-node.tar.xz /tmp/bot-node-shasums
+rm -f /tmp/bot-node.tar.xz
 fi
 /opt/bot-node/bin/node /opt/render-cli.ts --install-render-bots-cli
 id bot >/dev/null 2>&1 || useradd -m -s /bin/bash bot

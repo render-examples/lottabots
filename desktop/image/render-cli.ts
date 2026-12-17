@@ -18,10 +18,10 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export const CLI_VERSION = '2.36.0';
+export const CLI_VERSION = '2.44.0';
 export const CLI_PLACEHOLDER = 'render-bots-broker-placeholder';
-const archiveHash = '97c83ceae5e99c8bc2d342a71c18c0af39841bc8af3429d01ca9a629aca66d0e';
-const binaryHash = '1268711d26900a37ed332a74be30e7f1141da7b323eb77018044969c24f33db0';
+const archiveHash = '7c4c81b8a5291176d9cebd5c716bf06dab31e258559eb60abded8844ddd3754d';
+const binaryHash = '0ae7b459d76c9f08861efa27841ed67ad61a51bee62d7144a0e812bca52da5ce';
 const binary = '/opt/render-cli/render';
 const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
