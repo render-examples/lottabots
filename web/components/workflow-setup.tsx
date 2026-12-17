@@ -75,7 +75,14 @@ export function WorkflowSetup({
   manual,
 }: {
   fallbackProvider: ModelProvider;
-  additional?: { provider: ModelProvider; locked: boolean; onSaved: () => void };
+  additional?: {
+    provider: ModelProvider;
+    locked: boolean;
+    saved: boolean;
+    pending: boolean;
+    error?: string;
+    connect: () => void;
+  };
   children: ReactNode;
   manual: ReactNode;
 }) {
@@ -126,12 +133,16 @@ export function WorkflowSetup({
   const provider = additional?.provider ?? state.provider ?? fallbackProvider;
   const selected = choice ?? provider;
   const switching = selected !== provider;
-  const busy = workflowPending(state);
+  const busy = workflowPending(state) || !!additional?.pending;
   const autoChecking = (client.getQueryState(queryKey)?.dataUpdateCount ?? 0) < pollLimit;
-  const phase = state.connection === 'checking' ? results.checking : messages[state.status];
+  const phase = additional?.pending
+    ? 'Verifying access and saving models…'
+    : state.connection === 'checking'
+      ? results.checking
+      : messages[state.status];
   const ready = state.status === 'ready' && (state.target ?? state.provider) === provider;
   const supported = provider === 'openai' || provider === 'anthropic';
-  const verified = state.connection === 'verified';
+  const verified = !additional && state.connection === 'verified';
   const connected = verified && !editing && !busy && !saving;
   const showForm = !busy && (editing || (!ready && !verified));
   const environment = state.identity
@@ -142,11 +153,9 @@ export function WorkflowSetup({
     setSaving(
       payload.action === 'test'
         ? results.checking
-        : payload.action === 'publish-provider'
-          ? 'Saving provider…'
-          : payload.action === 'select'
-            ? 'Updating team default…'
-            : 'Saving settings and starting the release…',
+        : payload.action === 'select'
+          ? 'Updating team default…'
+          : 'Saving settings and starting the release…',
     );
     setError('');
     setSaved(undefined);
@@ -158,11 +167,6 @@ export function WorkflowSetup({
         revision: state.revision,
       });
       client.setQueryData(queryKey, result);
-      if (payload.action === 'publish-provider' && additional) {
-        await client.invalidateQueries({ queryKey: ['model-catalog'] });
-        additional.onSaved();
-        return;
-      }
       if (payload.action === 'select') {
         setChoice(undefined);
         setSaved(result.provider);
@@ -202,10 +206,14 @@ export function WorkflowSetup({
       <div className="workflow-buttons">
         <button
           type="button"
-          className={ready && !verified ? 'button primary' : 'button'}
-          onClick={() => void send({ action: 'test' })}
+          className={additional || (ready && !verified) ? 'button primary' : 'button'}
+          onClick={additional ? additional.connect : () => void send({ action: 'test' })}
         >
-          Test connection
+          {additional
+            ? additional.saved
+              ? 'Refresh models'
+              : 'Connect ' + PROVIDER_LABELS[provider]
+            : 'Test connection'}
         </button>
         {!showForm && !additional?.locked && (
           <button type="button" className="button" onClick={() => setEditing(true)}>
@@ -214,8 +222,9 @@ export function WorkflowSetup({
         )}
       </div>
       <p>
-        Testing runs a short Workflow to verify access and list models. It sends no model prompt and
-        starts no sandbox.
+        {additional
+          ? 'Verifies access and saves available models for everyone on your team.'
+          : 'Testing runs a short Workflow to verify access and list models. It sends no model prompt and starts no sandbox.'}
       </p>
     </div>
   );
@@ -280,12 +289,12 @@ export function WorkflowSetup({
       {!switching && !connected && (
         <h3>
           <ProviderLogo provider={provider} />
-          Connect {PROVIDER_LABELS[provider]}
+          {additional?.saved ? 'Manage' : 'Connect'} {PROVIDER_LABELS[provider]}
         </h3>
       )}
-      {error && (
+      {(error || additional?.error) && (
         <p role="alert" className="error">
-          {error}
+          {error || additional?.error}
         </p>
       )}
       {switching ? null : connected ? (
@@ -297,26 +306,12 @@ export function WorkflowSetup({
                 {PROVIDER_LABELS[provider]}
               </h3>
               <p>
-                {additional
-                  ? state.directory
-                    ? 'Authentication verified. Adding this provider makes its eligible models available to teammates.'
-                    : 'No model list returned. Check model listing permissions before adding this provider.'
-                  : state.directory
-                    ? 'Authentication verified. Choose your team’s default model next.'
-                    : results.verified}
+                {state.directory
+                  ? 'Authentication verified. Choose your team’s default model next.'
+                  : results.verified}
               </p>
             </div>
-            {additional
-              ? state.directory && (
-                  <button
-                    type="button"
-                    className="button primary"
-                    onClick={() => void send({ action: 'publish-provider' })}
-                  >
-                    Save {PROVIDER_LABELS[provider]} connection
-                  </button>
-                )
-              : children}
+            {children}
           </div>
           <details className="connection-options">
             <summary>Connection settings</summary>
@@ -326,12 +321,12 @@ export function WorkflowSetup({
       ) : saving || busy ? (
         <div className="workflow-progress">
           <div role="status" aria-atomic="true">
-            {saving || query.isFetching || autoChecking ? (
+            {saving || additional?.pending || query.isFetching || autoChecking ? (
               <LoadingLabel>{saving || phase}</LoadingLabel>
             ) : (
               phase
             )}
-            {!saving && (
+            {!saving && !additional?.pending && (
               <small>
                 {autoChecking
                   ? 'This page updates automatically.'
@@ -339,7 +334,7 @@ export function WorkflowSetup({
               </small>
             )}
           </div>
-          {!saving && !autoChecking && (
+          {!saving && !additional?.pending && !autoChecking && (
             <button
               type="button"
               className="button"
@@ -353,7 +348,7 @@ export function WorkflowSetup({
       ) : (
         <>
           {state.status !== 'idle' && <p role="status">{messages[state.status]}</p>}
-          {state.connection && <p role="status">{results[state.connection]}</p>}
+          {state.connection && !additional && <p role="status">{results[state.connection]}</p>}
           {state.subject && !verified && (
             <p>
               Workflow subject <code>{state.subject}</code>
@@ -361,8 +356,8 @@ export function WorkflowSetup({
           )}
           {additional?.locked && (
             <p>
-              If {PROVIDER_LABELS[provider]} is already configured on the Workflow, test the
-              connection below.
+              If the Workflow already has your {PROVIDER_LABELS[provider]} credentials, you’re ready
+              to connect.
               {supported && ' To set up workload identity here, turn off bot tasks first.'}
             </p>
           )}
@@ -404,7 +399,7 @@ export function WorkflowSetup({
                   </p>
                   <p>
                     {additional?.locked
-                      ? 'Save and release the Workflow in Render, then return here to test the connection.'
+                      ? 'Save and release the Workflow in Render, then return here to connect.'
                       : 'Save the variables in Render, then return here and release with existing settings.'}{' '}
                     Keep the key out of Bot Hub.
                   </p>

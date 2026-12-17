@@ -1,0 +1,47 @@
+import type { ModelProvider } from '../../shared/contracts/model-settings.ts';
+import type { WorkflowSetupState } from '../../shared/contracts/workflow-setup.ts';
+
+type Operation = 'test' | 'publish-provider';
+type Request = (payload?: {
+  action: Operation;
+  revision: string;
+  provider: ModelProvider;
+}) => Promise<WorkflowSetupState>;
+
+// One explicit owner action, one dispatch. Only read the status while the check is pending.
+export async function syncProvider(
+  provider: ModelProvider,
+  initial: WorkflowSetupState,
+  request: Request,
+  pause: () => Promise<void>,
+) {
+  let state = await request({ action: 'test', provider, revision: initial.revision });
+  const revision = state.revision;
+  for (let poll = 0; state.connection === 'checking' && poll < 60; poll++) {
+    await pause();
+    state = await request();
+  }
+  if (
+    state.revision !== revision ||
+    state.provider !== initial.provider ||
+    state.target !== provider
+  )
+    throw Error('Another provider check started. Check the latest list before continuing.');
+  if (state.connection === 'missing')
+    throw Error(
+      'Missing credentials. Check the Workflow settings in Render and release your changes.',
+    );
+  if (state.connection === 'rejected')
+    throw Error('Authentication failed. Check this provider’s credentials in Render.');
+  if (state.connection !== 'verified')
+    throw Error(
+      'Couldn’t confirm the check. Review the Workflow run in Render before trying again.',
+    );
+  if (state.directory?.provider !== provider)
+    throw Error(
+      'Authentication passed, but no model list came back. Check model listing permissions.',
+    );
+  // The coordinator validates the owner and revision and reads IDs only from the verified run.
+  if (initial.canSwitch) await request({ action: 'publish-provider', provider, revision });
+  return state;
+}

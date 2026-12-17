@@ -89,7 +89,7 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 
 Choose an initial provider when you create the owner account. In **Team setup → Model providers**, you can change the team default, connect the provider and test authentication while bot tasks are off. The Workflow holds model credentials.
 
-**Want OpenAI and Claude on the same team?** Keep OpenAI as your team default. In **Team setup → Model providers → Additional providers**, choose **Add** next to Anthropic. [Connect and verify Anthropic](docs/install.md#connect-another-provider), then choose Claude in **Bot settings → AI model** for just one bot. Use **Settings → AI defaults** to change your own Hub default.
+**Want OpenAI and Claude on the same team?** Keep OpenAI as your team default. In **Team settings → Model providers**, choose **Add** next to Anthropic. [Connect and verify Anthropic](docs/install.md#connect-another-provider), then choose Claude in **Bot settings → AI model** for just one bot. Use **Settings → AI defaults** to change your own Hub default.
 
 | Provider | Workflow value | What you need |
 | --- | --- | --- |

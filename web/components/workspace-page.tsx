@@ -366,6 +366,7 @@ export function WorkspacePage() {
   }
   const teamButton = team.data?.owner && (
     <TeamSetupButton
+      enabled={team.data.enabled}
       compact={!!data?.bots.length && !panels.leftOpen && !roster}
       onClick={() => {
         setRoster(false);

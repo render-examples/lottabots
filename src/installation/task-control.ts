@@ -120,7 +120,7 @@ export async function teamTaskControl(
           !state.identity ||
           state.connection !== 'verified' ||
           !directory ||
-          directory.provider === config.modelProvider ||
+          (directory.provider === config.modelProvider && !enabled) ||
           state.target !== directory.provider ||
           input.provider !== directory.provider ||
           input.revision !== state.revision ||

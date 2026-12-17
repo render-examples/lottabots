@@ -88,7 +88,7 @@ Each recipient opens their link, enters their name, saves a new personal key and
 
 ## 4. Connect your model provider
 
-As the installation owner, select **Set up a model provider** below the chat box while replies are off, or open **Team setup → Model providers** from the sidebar at any time. You can also bookmark `/?setup=providers` on your Bot Hub. To change the default on a guided installation, turn off bot tasks, select a provider under **Team default** and confirm your choice. This saves the default in Postgres and keeps personal and per-bot overrides. Releasing the Workflow is a separate step. You can invite teammates while tasks stay off.
+As the installation owner, select **Set up a model provider** below the chat box while replies are off, or open **Team setup → Model providers** from the sidebar. Once bot tasks are enabled, the sidebar entry becomes **Team settings**. You can also bookmark `/?setup=providers` on your Bot Hub. To change the default on a guided installation, turn off bot tasks, select a provider under **Team default** and confirm your choice. This saves the default in Postgres and keeps personal and per-bot overrides. Releasing the Workflow is a separate step. You can invite teammates while tasks stay off.
 
 If the web service pins `MODEL_PROVIDER` or the installation predates guided setup, manage the default in Render. Update the private team service before the web app when upgrading.
 
@@ -116,12 +116,12 @@ The web service forwards the submitted values to Render over HTTPS. It does not 
 
 You can keep OpenAI as the team default and use Claude for individual bots. Each provider has its own credentials and model list.
 
-1. Open **Team setup → Model providers → Additional providers** and click **Add** next to Anthropic. Leave **Team default** unchanged.
+1. Open **Team settings → Model providers** and click **Add** next to Anthropic. Leave **Team default** unchanged.
 2. If the released Workflow already has Anthropic credentials, skip to the connection test. For a new API key, open the linked Workflow’s **Environment** in Render. Set `ANTHROPIC_AUTH_MODE=api-key` and `ANTHROPIC_API_KEY`. Keep `MODEL_PROVIDER`, the global auth mode and your OpenAI credentials unchanged. Save and release the Workflow in Render. For workload identity, turn off bot tasks before saving IDs and releasing from the app.
-3. Return to the app and click **Test connection**, then **Save Anthropic connection**. If you turned tasks off, re-enable them under **Bot tasks**.
+3. Return to the app and click **Connect Anthropic**. The app tests the credentials and saves the available models in one step. Expand the model count to see what your bots can choose. If you turned tasks off, re-enable them under **Bot tasks**.
 4. Choose **Anthropic** and a Claude model in **Bot settings → AI model** for one bot, or **Settings → AI defaults** for your Hub. Other teammates keep their defaults.
 
-Use **Manage** beside an additional provider to test again and save an updated list. Gemini and OpenRouter still require qualified models in the shared tool catalog.
+Use **Refresh** beside a connected provider to check for new models. Gemini and OpenRouter still require qualified models in the shared tool catalog.
 
 For manual setup, choose **Prefer the Render Dashboard?** and follow the instructions there. This also works for a Render key without permission to edit Workflow secrets or create versions. The automatic release path requires the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off. To change credentials later, first turn off tasks, then open **Model providers → Connection settings → Update connection settings** if connected.
 
@@ -142,7 +142,7 @@ The picker shows up to 12 general-purpose models per provider. It filters known 
 
 If the list is unavailable, enter the model ID from your provider in **Bot tasks**. The app saves the selected ID and available choices when you enable tasks. Members can override the default in **Settings → AI defaults** or on individual bots.
 
-To check for new models while bots are running, open **Team setup → Model providers → Refresh models**. This starts one short Workflow run. It updates the menu for the current server session and leaves the saved default and existing tasks alone. A restart restores the list saved at activation. Older installations need an updated Workflow release for discovery.
+Open **Team settings → Model providers** and click **Refresh** next to the provider. This starts one short Workflow run. Guided installations save the verified list across restarts. Expand the model count to review the same shortlist shown in Bot settings. The team default and running tasks stay unchanged. Older installations need an updated Workflow release for discovery.
 
 ### Shared tools for Gemini and OpenRouter
 

@@ -1,4 +1,4 @@
-import { RefreshModels } from './refresh-models';
+import { ProviderRow, useProviderSync } from './refresh-models';
 import { SelectField } from './select-field';
 import { useModelCatalog } from './model-settings';
 import { modelShortlist } from '../../shared/contracts/model-shortlist';
@@ -69,15 +69,29 @@ function KeyPermissions() {
 
 function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void }) {
   const [extra, setExtra] = useState<ModelProvider>();
-  const [saved, setSaved] = useState<ModelProvider>();
+  const sync = useProviderSync();
   const managed = !!info.provider && info.canManageTasks && !info.local;
   const workflow = useWorkflowStatus(managed);
   const catalog = useModelCatalog(managed);
   const defaultId = info.provider;
+  const state = workflow.data;
+  const disabled = sync.isPending || workflowPending(state);
+  const connect = (provider: ModelProvider) => {
+    if (!state || disabled) return;
+    sync.mutate(
+      { provider, state, adding: provider !== defaultId && !catalog.data?.directories?.[provider] },
+      { onSuccess: () => setExtra(undefined) },
+    );
+  };
   if (managed && defaultId && extra && extra !== defaultId && workflow.data?.canSwitch) {
     return (
       <section className="owner-card">
-        <button className="underline" type="button" onClick={() => setExtra(undefined)}>
+        <button
+          className="underline"
+          disabled={disabled}
+          type="button"
+          onClick={() => setExtra(undefined)}
+        >
           Back to providers
         </button>
         <p>
@@ -90,10 +104,10 @@ function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void
           additional={{
             provider: extra,
             locked: info.enabled,
-            onSaved: () => {
-              setSaved(extra);
-              setExtra(undefined);
-            },
+            saved: !!catalog.data?.directories?.[extra],
+            pending: sync.isPending,
+            error: sync.error?.message,
+            connect: () => connect(extra),
           }}
         >
           {null}
@@ -150,15 +164,10 @@ function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void
       {info.enabled ? (
         <>
           <p>
-            {info.provider
-              ? PROVIDER_LABELS[info.provider] + ' is the team default.'
-              : 'Your provider is managed in Render.'}{' '}
-            Choose a provider for each bot in Bot settings → AI model.
+            {managed
+              ? 'Choose a model for each bot in Bot settings → AI model. Bots without an override use your Hub or team default.'
+              : 'Your provider is managed in Render.'}
           </p>
-          {info.canManageTasks && !info.local && <RefreshModels />}
-          <button className="button provider-link" onClick={openTasks}>
-            Manage bot tasks <ArrowRight size={16} />
-          </button>
         </>
       ) : info.local ? (
         <p>Open Model providers on your deployed site to connect a Workflow.</p>
@@ -171,41 +180,66 @@ function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void
       ) : (
         manual
       )}
-      {managed && defaultId && workflow.data?.canSwitch && (
-        <div className="other-providers">
-          <h3>Additional providers</h3>
-          <p>Connect another provider without changing your team default.</p>
-          {saved && (
-            <p role="status">
-              {PROVIDER_LABELS[saved]} saved. Choose it in Settings → AI defaults or Bot settings →
-              AI model.
-            </p>
-          )}
-          {MODEL_PROVIDERS.filter((id) => id !== defaultId).map((id) => {
-            const connected = !!catalog.data?.directories?.[id];
-            return (
-              <div key={id} className="provider-row">
-                <span>
-                  <ProviderLogo provider={id} />
-                  {PROVIDER_LABELS[id]}
-                </span>
-                <button
-                  type="button"
-                  className="button small"
-                  disabled={workflowPending(workflow.data)}
-                  aria-label={(connected ? 'Manage ' : 'Add ') + PROVIDER_LABELS[id]}
-                  onClick={() => {
-                    setSaved(undefined);
-                    setExtra(id);
-                  }}
-                >
-                  {connected ? 'Manage' : 'Add'}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {managed &&
+        defaultId &&
+        (catalog.isError || workflow.isError ? (
+          <p role="alert">
+            Couldn’t load your providers.{' '}
+            <button
+              className="underline"
+              onClick={() => {
+                void catalog.refetch();
+                void workflow.refetch();
+              }}
+            >
+              Try again
+            </button>
+          </p>
+        ) : !catalog.data || workflow.isPending ? (
+          <p role="status">Loading providers…</p>
+        ) : state ? (
+          <div className="provider-list">
+            {!info.enabled && state.canSwitch && <h3>Additional providers</h3>}
+            {sync.isSuccess && sync.data && (
+              <p className="provider-notice" role="status">
+                <CircleCheck size={16} />
+                {PROVIDER_LABELS[sync.data]}{' '}
+                {sync.variables.adding
+                  ? 'connected. Models saved for your team.'
+                  : 'models refreshed.'}{' '}
+                {new Date(sync.submittedAt).toLocaleTimeString()}
+              </p>
+            )}
+            <ul>
+              {[defaultId, ...MODEL_PROVIDERS.filter((id) => id !== defaultId)].map((id) => {
+                const primary = id === defaultId;
+                if (primary ? !info.enabled : !state.canSwitch) return null;
+                return (
+                  <ProviderRow
+                    key={id}
+                    provider={id}
+                    primary={primary}
+                    connected={primary || !!catalog.data?.directories?.[id]}
+                    catalog={catalog.data}
+                    disabled={disabled}
+                    sync={sync}
+                    refresh={() => connect(id)}
+                    onSetup={
+                      primary
+                        ? undefined
+                        : () => {
+                            sync.reset();
+                            setExtra(id);
+                          }
+                    }
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        ) : (
+          <p>Check the Workflow configuration in Render to manage providers.</p>
+        ))}
       {info.canManageTasks && <KeyPermissions />}
     </section>
   );
@@ -485,17 +519,26 @@ function TaskSetup({
   );
 }
 
-export function TeamSetupButton({ compact, onClick }: { compact: boolean; onClick: () => void }) {
+export function TeamSetupButton({
+  enabled,
+  compact,
+  onClick,
+}: {
+  enabled: boolean;
+  compact: boolean;
+  onClick: () => void;
+}) {
+  const title = enabled ? 'Team settings' : 'Team setup';
   return (
     <button
       type="button"
       className="owner-entry"
-      aria-label="Team setup"
-      title="Team setup"
+      aria-label={title}
+      title={title}
       onClick={onClick}
     >
       <Users size={17} aria-hidden="true" />
-      {!compact && 'Team setup'}
+      {!compact && title}
     </button>
   );
 }
@@ -518,6 +561,7 @@ export function TeamAdmin({
     title.current?.focus();
   }, []);
   const info = team.data;
+  const adminLabel = info?.owner && info.enabled ? 'Team settings' : 'Team setup';
   return (
     <div className="owner-screen">
       <header>
@@ -529,7 +573,7 @@ export function TeamAdmin({
       <main>
         <div className="owner-heading">
           <div>
-            <p className="label">Team setup</p>
+            <p className="label">{adminLabel}</p>
             <h1 ref={title} tabIndex={-1}>
               {info?.owner ? info.team : 'Team setup'}
             </h1>
@@ -554,7 +598,7 @@ export function TeamAdmin({
           <p>This page is only available to the team owner.</p>
         ) : (
           <>
-            <nav aria-label="Team setup">
+            <nav aria-label={adminLabel}>
               <button aria-pressed={tab === 'team'} onClick={() => setTab('team')}>
                 <Users size={16} /> Teammates
               </button>
@@ -604,7 +648,7 @@ export function TeamAdmin({
                 openProviders={() => setTab('providers')}
               />
             )}
-            {!(info.enabled && tab === 'tasks') && (
+            {!info.enabled && (
               <p className="owner-later">
                 You can return to Team setup from the Bot Hub sidebar.{' '}
                 <button className="underline" onClick={onClose}>
