@@ -1,4 +1,9 @@
-import { parseDirectory, type ModelDirectory } from './model-directory.ts';
+import {
+  parseDirectories,
+  type ModelDirectories,
+  parseDirectory,
+  type ModelDirectory,
+} from './model-directory.ts';
 import { isRecord } from './validation.ts';
 import { normalizeModelSelection, type ModelSelection } from './model-settings.ts';
 import { parseExecutionProfile, type ExecutionProfile } from './execution-profile.ts';
@@ -11,6 +16,7 @@ export type ModelCatalog = {
   mode: 'legacy' | 'shared-v1';
   models: QualifiedModel[];
   directory?: ModelDirectory;
+  directories?: ModelDirectories;
 };
 export function parseModelCatalog(value: unknown): ModelCatalog {
   if (
@@ -46,6 +52,9 @@ export function parseModelCatalog(value: unknown): ModelCatalog {
   )
     throw new Error('Duplicate model catalogue selection');
   return {
+    ...(value.directories === undefined
+      ? {}
+      : { directories: parseDirectories(value.directories) }),
     ...(value.directory === undefined ? {} : { directory: parseDirectory(value.directory) }),
     mode: value.mode === 'shared-v1' ? 'shared-v1' : 'legacy',
     models,

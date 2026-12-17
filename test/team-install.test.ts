@@ -535,7 +535,14 @@ test('guided claim stores the verified workspace and chosen provider, including 
   const save=(value:unknown)=>teamClient(host,secret)({action:'enable-model',scope,deployment:value});
   await assert.rejects(save({...deployment,model:'claude-missing'}));
   await assert.rejects(save({...deployment,workspaceId:'tea-'+'9'.repeat(20)}));
+  const secondary={provider:'openai',ids:['gpt-first']};
+  const saveDirectory=(id:string)=>teamClient(host, secret)({action:'save-directory',scope,current:{workspaceId:id,provider:'anthropic'},directory:secondary});
+  await assert.rejects(saveDirectory('tea-'+'9'.repeat(20)));
+  assert.deepEqual(await saveDirectory(workspaceId),{owner:true,provider:'openai'});
   assert.deepEqual(await save(deployment),{owner:true,enabled:true});
+  assert.deepEqual(record(record((await teamClient(host,secret)({action:'status'})).deployment).directories).openai,secondary);
+  secondary.ids=['gpt-updated'];
+  assert.deepEqual(await saveDirectory(workspaceId),{owner:true,provider:'openai'});
   await assert.rejects(save({...deployment,model:'claude-first'}));
   await initial.server.close();
   const restart = await start();
@@ -545,6 +552,8 @@ test('guided claim stores the verified workspace and chosen provider, including 
   assert.equal(restart.current.app.model, deployment.model);
   assert.ok('modelDirectory' in restart.current.app);
   assert.deepEqual(restart.current.app.modelDirectory,directory);
+  assert.ok('modelDirectories' in restart.current.app);
+  assert.deepEqual(restart.current.app.modelDirectories,{anthropic:directory,openai:secondary});
   assert.deepEqual(await teamClient(host,secret)({action:'read-tasks'}),{enabled:true});
   assert.ok(restart.current.app.workflowSetup);
   assert.equal(restart.current.app.executionEnabled, false);

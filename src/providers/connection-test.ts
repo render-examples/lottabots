@@ -24,7 +24,7 @@ export async function testProviderConnection(input: unknown, options: Credential
   )
     throw Error('Invalid connection check');
   const result = { provider, nonce };
-  if (source.MODEL_PROVIDER !== provider) return { ...result, status: 'missing' };
+  // A task can use any separately configured provider, independently of the team default.
   const env = providerEnvironment(provider, source);
   let mode;
   try {

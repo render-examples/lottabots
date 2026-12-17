@@ -112,6 +112,17 @@ The guided release sets the Workflow’s `MODEL_PROVIDER` to the saved team defa
 
 The web service forwards the submitted values to Render over HTTPS. It does not save them to the app database or return stored credentials to the browser. The app updates individual Workflow variables. If a save fails, some values may already have changed. Check **render-bots-tasks → Environment** in the Render Dashboard. If a release is uncertain or the web service restarted, check the Workflow’s release history before requesting another release. Progress tracking lasts for the current web process.
 
+### Connect another provider
+
+You can keep OpenAI as the team default and use Claude for individual bots. Each provider has its own credentials and model list.
+
+1. Open **Team setup → Model providers → Additional providers** and click **Add** next to Anthropic. Leave **Team default** unchanged.
+2. If the released Workflow already has Anthropic credentials, skip to the connection test. For a new API key, open the linked Workflow’s **Environment** in Render. Set `ANTHROPIC_AUTH_MODE=api-key` and `ANTHROPIC_API_KEY`. Keep `MODEL_PROVIDER`, the global auth mode and your OpenAI credentials unchanged. Save and release the Workflow in Render. For workload identity, turn off bot tasks before saving IDs and releasing from the app.
+3. Return to the app and click **Test connection**, then **Save Anthropic connection**. If you turned tasks off, re-enable them under **Bot tasks**.
+4. Choose **Anthropic** and a Claude model in **Bot settings → AI model** for one bot, or **Settings → AI defaults** for your Hub. Other teammates keep their defaults.
+
+Use **Manage** beside an additional provider to test again and save an updated list. Gemini and OpenRouter still require qualified models in the shared tool catalog.
+
 For manual setup, choose **Prefer the Render Dashboard?** and follow the instructions there. This also works for a Render key without permission to edit Workflow secrets or create versions. The automatic release path requires the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off. To change credentials later, first turn off tasks, then open **Model providers → Connection settings → Update connection settings** if connected.
 
 The web service signs its HTTPS address for each run. The Workflow verifies that address before sending updates. New Blueprint installations need no `RELAY_URL`. Existing Workflow overrides (`RELAY_URL` or `PUBLIC_URL`) still take precedence. Keep them during upgrades until both services are updated and previous runs have finished. The [manual setup](../MANUAL.md) still requires a callback address.
@@ -119,11 +130,11 @@ The web service signs its HTTPS address for each run. The Workflow verifies that
 | `MODEL_PROVIDER` | Workflow credentials | Model override | Requirements |
 | --- | --- | --- | --- |
 | `openai` | `OPENAI_IDENTITY_PROVIDER_ID`, `OPENAI_SERVICE_ACCOUNT_ID` | `OPENAI_MODEL` | Workload identity only. Set up trust for the Workflow service account. |
-| `anthropic` | `ANTHROPIC_API_KEY` and `MODEL_AUTH_MODE=api-key`, or workload identity | `ANTHROPIC_MODEL` | For workload identity use the federation settings below. |
+| `anthropic` | `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_MODE=api-key`, or workload identity | `ANTHROPIC_MODEL` | For workload identity use the federation settings below. |
 | `gemini` | `GEMINI_API_KEY` | `GEMINI_MODEL` | Requires a qualified model in the shared tool catalog. |
 | `openrouter` | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` | Requires a qualified model and upstream route. Use an explicit `publisher/model` ID. |
 
-For Anthropic workload identity, use `MODEL_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The app sets the auth mode for you. Remove federation settings in the Dashboard before switching to an API key. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
+For Anthropic workload identity, use `ANTHROPIC_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The app sets the auth mode for you. Remove federation settings in the Dashboard before switching to an API key. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
 
 **Test connection** asks the Workflow to list models using the connected account. Only model IDs return to the app. A listing does not guarantee billing access or support for every tool. OpenAI and Anthropic show text model candidates. Gemini and OpenRouter also require matching shared tool evidence.
 

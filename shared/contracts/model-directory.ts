@@ -1,5 +1,5 @@
 import { isModelProvider, normalizeModelSelection, type ModelProvider } from './model-settings.ts';
-import { record } from './validation.ts';
+import { isRecord, record } from './validation.ts';
 
 export type ModelDirectory = { provider: ModelProvider; ids: string[] };
 export const maxDirectorySize = 512;
@@ -40,4 +40,16 @@ export function parseDirectory(raw: unknown): ModelDirectory {
       return id;
     }),
   };
+}
+
+export type ModelDirectories = Partial<Record<ModelProvider, ModelDirectory>>;
+export function parseDirectories(raw: unknown): ModelDirectories {
+  if (!isRecord(raw)) throw Error('Invalid provider directories');
+  const directories: ModelDirectories = {};
+  for (const [key, value] of Object.entries(raw)) {
+    const directory = parseDirectory(value);
+    if (key !== directory.provider) throw Error('Mismatched provider directory');
+    directories[directory.provider] = directory;
+  }
+  return directories;
 }

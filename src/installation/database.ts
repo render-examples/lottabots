@@ -8,6 +8,7 @@ import { provisionRecoveryPayloadWriter } from '../results/journal-schema.ts';
 import { tenantContext } from '../tenancy/capability.ts';
 import { record } from '../../shared/contracts/validation.ts';
 import { equal } from '../session.ts';
+import { parseDirectory } from '../../shared/contracts/model-directory.ts';
 import { deploymentSettings } from './deployment.ts';
 
 export type Installation = {
@@ -182,11 +183,27 @@ export async function administer(settings: Installation, raw: unknown) {
     )
       return { owner: false };
     if (input.action === 'authorize-tasks') return { owner: true };
+    if (input.action === 'save-directory') {
+      const current = deploymentSettings(input.current);
+      const directory = parseDirectory(input.directory);
+      const result = await client.query(
+        `UPDATE team_owner SET deployment=jsonb_set(deployment,'{directories}',
+          COALESCE(deployment->'directories','{}'::jsonb) || $1::jsonb)
+         WHERE singleton AND deployment->>'provider'=$2 AND deployment->>'workspaceId'=$3`,
+        [{ [directory.provider]: directory }, current.provider, current.workspaceId],
+      );
+      if (result.rowCount !== 1) throw Error('Installation changed');
+      return { owner: true, provider: directory.provider };
+    }
     if (input.action === 'set-provider') {
       const current = deploymentSettings(input.current);
       const next = deploymentSettings({ ...current, provider: input.provider });
       const updated = await client.query(
-        `UPDATE team_owner SET deployment=jsonb_set(deployment - 'model' - 'directory', '{provider}', to_jsonb($1::text))
+        `UPDATE team_owner SET deployment=jsonb_set(
+        CASE WHEN deployment ? 'directory' THEN
+          jsonb_set(deployment - 'model' - 'directory','{directories}',
+            jsonb_build_object($2::text,deployment->'directory') || COALESCE(deployment->'directories','{}'::jsonb))
+        ELSE deployment END, '{provider}', to_jsonb($1::text))
          WHERE singleton AND NOT tasks_enabled
          AND deployment->>'provider'=$2 AND deployment->>'workspaceId'=$3`,
         [next.provider, current.provider, current.workspaceId],
@@ -198,7 +215,8 @@ export async function administer(settings: Installation, raw: unknown) {
       const deployment = deploymentSettings(input.deployment);
       if (!deployment.directory) throw Error('Missing model choice');
       const saved = await client.query(
-        `UPDATE team_owner SET deployment=$1::jsonb,tasks_enabled=true WHERE singleton AND NOT tasks_enabled
+        `UPDATE team_owner SET deployment=jsonb_set(deployment || $1::jsonb,'{directories}',
+        COALESCE(deployment->'directories','{}'::jsonb) || jsonb_build_object($2::text,$1::jsonb->'directory')),tasks_enabled=true WHERE singleton AND NOT tasks_enabled
         AND deployment->>'provider'=$2 AND deployment->>'workspaceId'=$3`,
         [deployment, deployment.provider, deployment.workspaceId],
       );

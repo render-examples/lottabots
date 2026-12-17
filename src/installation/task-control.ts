@@ -40,7 +40,7 @@ async function busy(apps: Iterable<WorkspaceApp>) {
 export async function teamTaskControl(
   service: TeamClient,
   workspaces: () => Iterable<WorkspaceApp>,
-  config: Pick<RuntimeConfig, 'modelProvider' | 'model' | 'modelDirectory'>,
+  config: Pick<RuntimeConfig, 'modelProvider' | 'model' | 'modelDirectory' | 'modelDirectories'>,
   setup?: RuntimeConfig['workflowSetup'],
 ) {
   const catalog = loadModelCatalog();
@@ -51,8 +51,14 @@ export async function teamTaskControl(
     for (const { lab } of workspaces()) lab.store.changes.publish('access');
   }
   function publishDirectory(directory: RuntimeConfig['modelDirectory']) {
-    config.modelDirectory = directory;
-    for (const { lab } of workspaces()) lab.store.modelCatalog.directory = directory;
+    if (directory)
+      config.modelDirectories = { ...config.modelDirectories, [directory.provider]: directory };
+    if (!directory || directory.provider === config.modelProvider)
+      config.modelDirectory = directory;
+    for (const { lab } of workspaces()) {
+      lab.store.modelCatalog.directory = config.modelDirectory;
+      lab.store.modelCatalog.directories = config.modelDirectories;
+    }
   }
   function applyChoice(choice: ReturnType<typeof deploymentSettings>) {
     const model = normalizeModelSelection({ provider: choice.provider, model: choice.model });
@@ -60,7 +66,8 @@ export async function teamTaskControl(
     publishDirectory(choice.directory);
     for (const { lab } of workspaces()) lab.store.defaultModel = model;
   }
-  let changing = false;
+  let changing = false,
+    publishing = false;
   return {
     get enabled() {
       return enabled;
@@ -87,7 +94,7 @@ export async function teamTaskControl(
             enabled &&
             state?.connection === 'verified' &&
             state.directory &&
-            state.provider === config.modelProvider &&
+            state.directory.provider === config.modelProvider &&
             state === setup?.currentState
           )
             publishDirectory(state.directory);
@@ -101,6 +108,45 @@ export async function teamTaskControl(
       if (req.method !== 'POST' || !setup)
         return json(res, 403, { error: 'Workflow setup is unavailable.' });
       const input = record(await data(req, 16384).catch(() => null));
+      // A verified, revision-bound worker result is the only source of new model IDs.
+      if (publishing)
+        return json(res, 409, { error: 'Wait for the provider list to finish saving.' });
+      if (input.action === 'publish-provider') {
+        const state = setup.currentState;
+        const directory = state.directory;
+        if (
+          changing ||
+          !state.canSwitch ||
+          !state.identity ||
+          state.connection !== 'verified' ||
+          !directory ||
+          directory.provider === config.modelProvider ||
+          state.target !== directory.provider ||
+          input.provider !== directory.provider ||
+          input.revision !== state.revision ||
+          config.modelProvider !== state.provider ||
+          Object.keys(input).some((k) => !['action', 'provider', 'revision'].includes(k))
+        )
+          return json(res, 409, { error: 'Test this provider again before adding it.' });
+        publishing = true;
+        try {
+          const saved = await service({
+            action: 'save-directory',
+            scope,
+            current: { workspaceId: state.identity.workspaceId, provider: state.provider },
+            directory,
+          });
+          if (saved.owner !== true || saved.provider !== directory.provider) throw Error();
+          publishDirectory(directory);
+          return json(res, 200, state);
+        } catch {
+          return json(res, 503, {
+            error: 'Could not confirm the provider was saved. Check the private team service.',
+          });
+        } finally {
+          publishing = false;
+        }
+      }
       // A read-only check can refresh the menu without stopping bots or changing the default.
       if (enabled && !changing && input.action === 'test') {
         const result = await setup.test(input, authorize);
@@ -129,6 +175,7 @@ export async function teamTaskControl(
             }
           });
           if (result.model) {
+            if (config.modelDirectory) publishDirectory(config.modelDirectory);
             publishDirectory(undefined);
             config.modelProvider = result.model.provider;
             config.model = result.model.model;
@@ -159,7 +206,7 @@ export async function teamTaskControl(
       const denied = () =>
         json(res, 403, { error: 'Only the installation owner can change bot tasks.' });
       if ((await service({ action: 'authorize-tasks', scope })).owner !== true) return denied();
-      if (changing)
+      if (changing || publishing)
         return json(res, 409, { error: 'Another change is in progress. Refresh the team.' });
       if (enabled === next) return json(res, 200, { enabled });
       if (next && setup && !setup.canEnable)
@@ -180,7 +227,12 @@ export async function teamTaskControl(
             workspaceId: state.identity.workspaceId,
             provider: state.provider,
             model: input.model,
-            directory: state.directory ?? { provider: state.provider, ids: [input.model] },
+            directory: (state.directory?.provider === state.provider
+              ? state.directory
+              : config.modelDirectories?.[state.provider]) ?? {
+              provider: state.provider,
+              ids: [input.model],
+            },
           });
         } catch {
           return json(res, 409, {

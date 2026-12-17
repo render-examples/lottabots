@@ -12,7 +12,7 @@ import {
 import { deploymentModel } from '../providers/configuration.ts';
 import { isModelProvider, type ModelProvider } from '../../shared/contracts/model-settings.ts';
 
-function variables(provider: ModelProvider, input: Record<string, unknown>) {
+function variables(provider: ModelProvider, input: Record<string, unknown>, scoped = false) {
   const { mode, fields } = input;
   if (
     input.provider !== provider ||
@@ -32,7 +32,8 @@ function variables(provider: ModelProvider, input: Record<string, unknown>) {
     if (!validProviderId(value)) return;
     updates.push([key, value]);
   }
-  if (provider === 'anthropic' && mode !== 'existing') updates.push(['MODEL_AUTH_MODE', mode]);
+  if (provider === 'anthropic' && mode !== 'existing')
+    updates.push([scoped ? 'ANTHROPIC_AUTH_MODE' : 'MODEL_AUTH_MODE', mode]);
   return updates;
 }
 
@@ -317,7 +318,9 @@ export function createWorkflowSetup(
     async test(input: Record<string, unknown>, authorize: () => Promise<boolean>) {
       if (
         input.action !== 'test' ||
-        Object.keys(input).some((k) => k !== 'action' && k !== 'revision')
+        (input.provider !== undefined &&
+          (!isModelProvider(input.provider) || (input.provider !== provider && !canSwitch))) ||
+        Object.keys(input).some((k) => !['action', 'provider', 'revision'].includes(k))
       )
         return { code: 400, body: { error: 'Invalid connection check.' } };
       if (
@@ -328,8 +331,10 @@ export function createWorkflowSetup(
       )
         return { code: 409, body: { error: 'Check the current release before testing.' } };
       const previous = state;
+      const target = input.provider ?? provider;
       state = {
         ...state,
+        target,
         revision: randomUUID(),
         connection: 'checking',
         directory: undefined,
@@ -345,7 +350,7 @@ export function createWorkflowSetup(
         )
           throw Error();
         submitted = true;
-        check = await beginCheck(client, linked, provider);
+        check = await beginCheck(client, linked, target);
         state = { ...state, identity: linked };
         return { code: 202, body: state };
       } catch {
@@ -361,7 +366,16 @@ export function createWorkflowSetup(
       }
     },
     async release(input: Record<string, unknown>, authorize: () => Promise<boolean>) {
-      const updates = variables(provider, input);
+      // An additional release only writes the selected provider's own fields.
+      const additional =
+        input.action === 'release-provider' &&
+        canSwitch &&
+        isModelProvider(input.provider) &&
+        input.provider !== provider;
+      const selected = additional && isModelProvider(input.provider) ? input.provider : provider;
+      const fields = { ...input };
+      if (additional) delete fields.action;
+      const updates = variables(selected, fields, canSwitch);
       if (!updates)
         return {
           code: 400,
@@ -375,6 +389,7 @@ export function createWorkflowSetup(
       const previous = state;
       state = {
         ...state,
+        target: selected,
         directory: undefined,
         connection: undefined,
         subject: undefined,
@@ -398,12 +413,12 @@ export function createWorkflowSetup(
             updates.unshift([name, value]);
           }
         };
-        await ensureSetting('MODEL_PROVIDER', provider);
+        if (!additional) await ensureSetting('MODEL_PROVIDER', provider);
         // Keep a previous provider's global mode (e.g. Anthropic API key)
         // from selecting an incompatible transport after a default change.
-        if (canSwitch && provider !== 'anthropic') {
-          const key = provider.toUpperCase() + '_AUTH_MODE';
-          await ensureSetting(key, provider === 'openai' ? 'workload-identity' : 'api-key');
+        if (canSwitch && selected !== 'anthropic') {
+          const key = selected.toUpperCase() + '_AUTH_MODE';
+          await ensureSetting(key, selected === 'openai' ? 'workload-identity' : 'api-key');
         }
         if (env.GUIDED_TEAM_SETUP === 'true')
           await ensureSetting('RENDER_WORKSPACE_ID', workspaceId(ownerId));

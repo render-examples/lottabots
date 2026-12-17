@@ -250,7 +250,10 @@ export async function createTenantApp(
         throw new Error('Runtime is stopping');
       }
       // A workspace may have opened across an owner changing the installation default.
-      if (control) app.lab.store.modelCatalog.directory = config.modelDirectory;
+      if (control) {
+        app.lab.store.modelCatalog.directory = config.modelDirectory;
+        app.lab.store.modelCatalog.directories = config.modelDirectories;
+      }
       if (control && (initialProvider !== config.modelProvider || initialModel !== config.model))
         app.lab.store.defaultModel = normalizeModelSelection({
           provider: config.modelProvider,

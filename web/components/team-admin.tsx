@@ -5,14 +5,14 @@ import { modelShortlist } from '../../shared/contracts/model-shortlist';
 import { publicModelId } from '../../shared/contracts/model-directory';
 import { PERSONAL_FIRST_PROMPT } from '../features/onboarding/actions';
 import type { TeamSetupTab } from '../lib/team-setup';
-import { WorkflowSetup, useWorkflowStatus } from './workflow-setup';
+import { WorkflowSetup, useWorkflowStatus, workflowPending } from './workflow-setup';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePrivateApi } from './private-session';
 import { CircleCheck, ArrowRight, Users, RefreshCw, Settings2, Bot } from 'lucide-react';
 import { MODEL_PROVIDERS, type ModelProvider } from '../../shared/contracts/model-settings';
 import { Avatar, Logo } from './ui';
-import { PROVIDER_LABELS } from './provider-logo';
+import { ProviderLogo, PROVIDER_LABELS } from './provider-logo';
 import { TeamName, TeamInvitations, type TeamInfo, type useInvitations } from './team-invitations';
 import './team-admin.css';
 
@@ -20,7 +20,7 @@ const credentials: Record<ModelProvider, string> = {
   openai:
     'Use workload identity. Set OPENAI_IDENTITY_PROVIDER_ID and OPENAI_SERVICE_ACCOUNT_ID. Render supplies the token file.',
   anthropic:
-    'Set MODEL_AUTH_MODE to api-key and add ANTHROPIC_API_KEY, or configure workload identity.',
+    'Set ANTHROPIC_AUTH_MODE to api-key and add ANTHROPIC_API_KEY, or configure workload identity.',
   gemini: 'Add GEMINI_API_KEY and configure a qualified model in the shared tool catalog.',
   openrouter:
     'Add OPENROUTER_API_KEY and configure a qualified publisher/model and upstream route in the shared tool catalog.',
@@ -68,6 +68,44 @@ function KeyPermissions() {
 }
 
 function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void }) {
+  const [extra, setExtra] = useState<ModelProvider>();
+  const [saved, setSaved] = useState<ModelProvider>();
+  const managed = !!info.provider && info.canManageTasks && !info.local;
+  const workflow = useWorkflowStatus(managed);
+  const catalog = useModelCatalog(managed);
+  const defaultId = info.provider;
+  if (managed && defaultId && extra && extra !== defaultId && workflow.data?.canSwitch) {
+    return (
+      <section className="owner-card">
+        <button className="underline" type="button" onClick={() => setExtra(undefined)}>
+          Back to providers
+        </button>
+        <p>
+          {PROVIDER_LABELS[defaultId]} stays the team default. Each bot can choose its own provider.
+        </p>
+        <WorkflowSetup
+          key={extra}
+          manual={null}
+          fallbackProvider={defaultId}
+          additional={{
+            provider: extra,
+            locked: info.enabled,
+            onSaved: () => {
+              setSaved(extra);
+              setExtra(undefined);
+            },
+          }}
+        >
+          {null}
+        </WorkflowSetup>
+        {info.enabled && (
+          <button type="button" className="button provider-link" onClick={openTasks}>
+            Manage bot tasks <ArrowRight size={16} />
+          </button>
+        )}
+      </section>
+    );
+  }
   const manual = (
     <ol className="owner-steps">
       <li>
@@ -115,7 +153,7 @@ function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void
             {info.provider
               ? PROVIDER_LABELS[info.provider] + ' is the team default.'
               : 'Your provider is managed in Render.'}{' '}
-            Turn off bot tasks before changing the connection.
+            Choose a provider for each bot in Bot settings → AI model.
           </p>
           {info.canManageTasks && !info.local && <RefreshModels />}
           <button className="button provider-link" onClick={openTasks}>
@@ -132,6 +170,41 @@ function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void
         </WorkflowSetup>
       ) : (
         manual
+      )}
+      {managed && defaultId && workflow.data?.canSwitch && (
+        <div className="other-providers">
+          <h3>Additional providers</h3>
+          <p>Connect another provider without changing your team default.</p>
+          {saved && (
+            <p role="status">
+              {PROVIDER_LABELS[saved]} saved. Choose it in Settings → AI defaults or Bot settings →
+              AI model.
+            </p>
+          )}
+          {MODEL_PROVIDERS.filter((id) => id !== defaultId).map((id) => {
+            const connected = !!catalog.data?.directories?.[id];
+            return (
+              <div key={id} className="provider-row">
+                <span>
+                  <ProviderLogo provider={id} />
+                  {PROVIDER_LABELS[id]}
+                </span>
+                <button
+                  type="button"
+                  className="button small"
+                  disabled={workflowPending(workflow.data)}
+                  aria-label={(connected ? 'Manage ' : 'Add ') + PROVIDER_LABELS[id]}
+                  onClick={() => {
+                    setSaved(undefined);
+                    setExtra(id);
+                  }}
+                >
+                  {connected ? 'Manage' : 'Add'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
       )}
       {info.canManageTasks && <KeyPermissions />}
     </section>
@@ -158,7 +231,7 @@ function TaskSetup({
   );
   const verified =
     workflow.isSuccess &&
-    workflow.data?.provider === info.provider &&
+    (workflow.data?.target ?? workflow.data?.provider) === info.provider &&
     workflow.data?.connection === 'verified';
   const request = usePrivateApi(),
     client = useQueryClient();
@@ -176,8 +249,12 @@ function TaskSetup({
             .filter((m) => m.provider === info.provider && !m.intensity)
             .map((m) => m.model)
         : undefined;
-  const eligible =
-    state?.directory?.ids.filter((id) => !qualified || qualified.includes(id)) ?? qualified;
+  const directory = info.provider
+    ? state?.directory?.provider === info.provider
+      ? state.directory
+      : catalog.data?.directories?.[info.provider]
+    : undefined;
+  const eligible = directory?.ids.filter((id) => !qualified || qualified.includes(id)) ?? qualified;
   const ids = eligible && modelShortlist(eligible);
   const needsModel =
     choose &&

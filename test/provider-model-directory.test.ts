@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { discoverModels } from '../src/providers/model-directory.ts';
 import { parseDirectory } from '../shared/contracts/model-directory.ts';
+import { parseModelCatalog } from '../shared/contracts/model-catalog.ts';
 import { modelChoices } from '../shared/contracts/model-choices.ts';
 import { fixtureCatalog } from './helpers/model-catalog.ts';
 import { deploymentSettings } from '../src/installation/deployment.ts';
@@ -120,4 +121,50 @@ test('a saved default must belong to its own provider list', () => {
     Array.from({ length: 513 }, (_, i) => 'claude-' + i),
   ])
     assert.throws(() => parseDirectory({ ...directory, ids }));
+});
+
+test('a second provider authenticates independently and both model menus remain available', async () => {
+  const env = {
+    RENDER: 'true',
+    MODEL_PROVIDER: 'openai',
+    MODEL_AUTH_MODE: 'workload-identity',
+    ANTHROPIC_AUTH_MODE: 'api-key',
+    ANTHROPIC_API_KEY: 'fake-private-key',
+  };
+  const input = {
+    provider: 'anthropic',
+    nonce: randomUUID(),
+    workspaceId: 'tea-example',
+    workflowId: 'wfl-example',
+  };
+  const response = await testProviderConnection(input, {
+    env,
+    fetch: async (url, init) => {
+      assert.equal(new URL(String(url)).origin, 'https://api.anthropic.com');
+      assert.equal(new Headers(init?.headers).get('x-api-key'), env.ANTHROPIC_API_KEY);
+      return Response.json({ data: [{ id: 'claude-new' }] });
+    },
+  });
+  assert.equal(env.MODEL_PROVIDER, 'openai');
+  assert.equal(response.status, 'verified');
+  assert.doesNotMatch(JSON.stringify(response), /fake-private-key/);
+  assert.ok('directory' in response);
+  const directory = { provider: 'openai', ids: ['gpt-first'] };
+  const value = {
+    mode: 'legacy',
+    models: [],
+    directory,
+    directories: { anthropic: response.directory },
+  };
+  const catalog = parseModelCatalog(value);
+  assert.deepEqual(
+    modelChoices('openai', catalog).map((item) => item.model),
+    directory.ids,
+  );
+  assert.deepEqual(
+    modelChoices('anthropic', catalog).map((item) => item.model),
+    ['claude-new'],
+  );
+  assert.throws(() => parseModelCatalog({ ...value, directories: { anthropic: directory } }));
+  assert.throws(() => parseModelCatalog({ ...value, directories: [] }));
 });

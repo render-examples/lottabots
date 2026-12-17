@@ -69,6 +69,29 @@ test('guided setup discovers its own workspace, binds releases and fills only ab
     true,
   );
   assert.ok(editable);
+  const keys = [
+    'ANTHROPIC_FEDERATION_RULE_ID',
+    'ANTHROPIC_ORGANIZATION_ID',
+    'ANTHROPIC_SERVICE_ACCOUNT_ID',
+    'ANTHROPIC_WORKSPACE_ID',
+  ];
+  const supplemental = {
+    action: 'release-provider',
+    provider: 'anthropic',
+    revision: editable.revision,
+    confirmed: true,
+    fields: Object.fromEntries(keys.map((key) => [key, secret])),
+    mode: 'workload-identity',
+  };
+  assert.equal(
+    (await editable.release({ ...supplemental, fields: { ANTHROPIC_API_KEY: secret } }, yes)).code,
+    400,
+  );
+  assert.equal((await editable.release(supplemental, yes)).code, 200);
+  assert.deepEqual(writes.slice(2), [...keys, 'ANTHROPIC_AUTH_MODE']);
+  assert.equal(settings.get('MODEL_PROVIDER'), 'openai');
+  assert.equal(editable.currentState.provider, 'openai');
+  assert.equal(editable.currentState.target, 'anthropic');
   const select = {
     action: 'select',
     provider: 'anthropic',
@@ -92,7 +115,7 @@ test('guided setup discovers its own workspace, binds releases and fills only ab
     200,
   );
   assert.equal(settings.get('MODEL_PROVIDER'), 'anthropic');
-  assert.equal(releases, 3);
+  assert.equal(releases, 4);
 });
 test('guided lookup follows the Blueprint slug across pages and rejects ambiguous targets', async () => {
   const ownerId = 'tea-' + '1'.repeat(20);

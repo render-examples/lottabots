@@ -35,6 +35,7 @@ export type WorkflowIdentity = {
 };
 export type WorkflowSetupState = {
   provider: ModelProvider;
+  target?: ModelProvider;
   canSwitch: boolean;
   commit: string;
   slug: string;

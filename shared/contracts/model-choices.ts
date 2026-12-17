@@ -5,7 +5,9 @@ import type { ModelProvider, ModelSelection } from './model-settings.ts';
 export type ModelChoice = ModelOption & { selections: ModelSelection[] };
 
 export function modelChoices(provider: ModelProvider, catalog: ModelCatalog): ModelChoice[] {
-  const directory = catalog.directory?.provider === provider ? catalog.directory.ids : undefined;
+  const directory =
+    catalog.directories?.[provider]?.ids ??
+    (catalog.directory?.provider === provider ? catalog.directory.ids : undefined);
   if (catalog.mode === 'shared-v1') {
     const byId = new Map<string, ModelChoice>();
     for (const entry of catalog.models) {

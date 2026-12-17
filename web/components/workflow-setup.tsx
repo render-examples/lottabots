@@ -47,7 +47,8 @@ const keyNames = {
   gemini: 'GEMINI_API_KEY',
   openrouter: 'OPENROUTER_API_KEY',
 };
-function pending(state: WorkflowSetupState) {
+export function workflowPending(state?: WorkflowSetupState | null) {
+  if (!state) return false;
   return (
     ['saving', 'building', 'registering'].includes(state.status) || state.connection === 'checking'
   );
@@ -61,7 +62,7 @@ export function useWorkflowStatus(enabled = true) {
     queryFn: ({ signal }) => request<WorkflowSetupState | null>(path, undefined, signal),
     retry: false,
     refetchInterval: ({ state }) =>
-      state.data && pending(state.data) && state.dataUpdateCount < pollLimit && !state.error
+      state.data && workflowPending(state.data) && state.dataUpdateCount < pollLimit && !state.error
         ? 3000
         : false,
   });
@@ -69,10 +70,12 @@ export function useWorkflowStatus(enabled = true) {
 
 export function WorkflowSetup({
   fallbackProvider,
+  additional,
   children,
   manual,
 }: {
   fallbackProvider: ModelProvider;
+  additional?: { provider: ModelProvider; locked: boolean; onSaved: () => void };
   children: ReactNode;
   manual: ReactNode;
 }) {
@@ -84,7 +87,12 @@ export function WorkflowSetup({
   const [saved, setSaved] = useState<ModelProvider>();
   const [editing, setEditing] = useState(false);
   const query = useWorkflowStatus();
-  const state = query.data;
+  const raw = query.data;
+  const target = additional?.provider ?? raw?.provider;
+  const state =
+    raw && (raw.target ?? raw.provider) !== target
+      ? { ...raw, connection: undefined, directory: undefined, subject: undefined }
+      : raw;
   if (query.isPending)
     return (
       <p role="status">
@@ -115,13 +123,13 @@ export function WorkflowSetup({
         {children}
       </>
     );
-  const provider = state.provider ?? fallbackProvider;
+  const provider = additional?.provider ?? state.provider ?? fallbackProvider;
   const selected = choice ?? provider;
   const switching = selected !== provider;
-  const busy = pending(state);
+  const busy = workflowPending(state);
   const autoChecking = (client.getQueryState(queryKey)?.dataUpdateCount ?? 0) < pollLimit;
   const phase = state.connection === 'checking' ? results.checking : messages[state.status];
-  const ready = state.status === 'ready';
+  const ready = state.status === 'ready' && (state.target ?? state.provider) === provider;
   const supported = provider === 'openai' || provider === 'anthropic';
   const verified = state.connection === 'verified';
   const connected = verified && !editing && !busy && !saving;
@@ -134,9 +142,11 @@ export function WorkflowSetup({
     setSaving(
       payload.action === 'test'
         ? results.checking
-        : payload.action === 'select'
-          ? 'Updating team default…'
-          : 'Saving settings and starting the release…',
+        : payload.action === 'publish-provider'
+          ? 'Saving provider…'
+          : payload.action === 'select'
+            ? 'Updating team default…'
+            : 'Saving settings and starting the release…',
     );
     setError('');
     setSaved(undefined);
@@ -144,9 +154,15 @@ export function WorkflowSetup({
       await client.cancelQueries({ queryKey });
       const result = await request<WorkflowSetupState>(path, {
         ...payload,
+        ...(additional ? { provider, action: payload.action ?? 'release-provider' } : {}),
         revision: state.revision,
       });
       client.setQueryData(queryKey, result);
+      if (payload.action === 'publish-provider' && additional) {
+        await client.invalidateQueries({ queryKey: ['model-catalog'] });
+        additional.onSaved();
+        return;
+      }
       if (payload.action === 'select') {
         setChoice(undefined);
         setSaved(result.provider);
@@ -191,7 +207,7 @@ export function WorkflowSetup({
         >
           Test connection
         </button>
-        {!showForm && (
+        {!showForm && !additional?.locked && (
           <button type="button" className="button" onClick={() => setEditing(true)}>
             Update connection settings
           </button>
@@ -205,7 +221,7 @@ export function WorkflowSetup({
   );
   return (
     <div className="owner-action workflow-setup">
-      {state.canSwitch && (
+      {state.canSwitch && !additional && (
         <div className="provider-picker">
           <SelectField
             label="Team default"
@@ -281,12 +297,26 @@ export function WorkflowSetup({
                 {PROVIDER_LABELS[provider]}
               </h3>
               <p>
-                {state.directory
-                  ? 'Authentication verified. Choose your team’s default model next.'
-                  : results.verified}
+                {additional
+                  ? state.directory
+                    ? 'Authentication verified. Adding this provider makes its eligible models available to teammates.'
+                    : 'No model list returned. Check model listing permissions before adding this provider.'
+                  : state.directory
+                    ? 'Authentication verified. Choose your team’s default model next.'
+                    : results.verified}
               </p>
             </div>
-            {children}
+            {additional
+              ? state.directory && (
+                  <button
+                    type="button"
+                    className="button primary"
+                    onClick={() => void send({ action: 'publish-provider' })}
+                  >
+                    Save {PROVIDER_LABELS[provider]} connection
+                  </button>
+                )
+              : children}
           </div>
           <details className="connection-options">
             <summary>Connection settings</summary>
@@ -329,9 +359,16 @@ export function WorkflowSetup({
               Workflow subject <code>{state.subject}</code>
             </p>
           )}
+          {additional?.locked && (
+            <p>
+              If {PROVIDER_LABELS[provider]} is already configured on the Workflow, test the
+              connection below.
+              {supported && ' To set up workload identity here, turn off bot tasks first.'}
+            </p>
+          )}
           {showForm && (
             <>
-              {supported && (
+              {supported && !additional?.locked && (
                 <form method="post" autoComplete="off" onSubmit={release}>
                   <ProviderTrust
                     key={[provider, state.identity?.workspaceId, state.identity?.workflowId].join(
@@ -343,7 +380,7 @@ export function WorkflowSetup({
                 </form>
               )}
               {provider !== 'openai' && (
-                <details open={!supported}>
+                <details open={!supported || !!additional?.locked}>
                   <summary>Use an API key in Render</summary>
                   <p>
                     Open{' '}
@@ -354,22 +391,28 @@ export function WorkflowSetup({
                     {provider === 'anthropic' ? (
                       <>
                         {' '}
-                        Set <code>MODEL_AUTH_MODE</code> to <code>api-key</code>. Remove any
-                        previous Anthropic federation settings before switching.
+                        Set{' '}
+                        <code>
+                          {state.canSwitch ? 'ANTHROPIC_AUTH_MODE' : 'MODEL_AUTH_MODE'}
+                        </code>{' '}
+                        to <code>api-key</code>. Remove any previous Anthropic federation settings
+                        before switching.
                       </>
                     ) : (
                       <> You also need a qualified model in the shared tool catalog.</>
                     )}
                   </p>
                   <p>
-                    Save the variables in Render, then return here and release with existing
-                    settings. Keep the key out of Bot Hub.
+                    {additional?.locked
+                      ? 'Save and release the Workflow in Render, then return here to test the connection.'
+                      : 'Save the variables in Render, then return here and release with existing settings.'}{' '}
+                    Keep the key out of Bot Hub.
                   </p>
-                  <div className="workflow-buttons">{reuse}</div>
+                  {!additional?.locked && <div className="workflow-buttons">{reuse}</div>}
                 </details>
               )}
               <div className="workflow-buttons">
-                {provider === 'openai' && (
+                {provider === 'openai' && !additional?.locked && (
                   <details>
                     <summary>Already set up in Render?</summary>
                     {reuse}
@@ -383,8 +426,8 @@ export function WorkflowSetup({
               </div>
             </>
           )}
-          {(ready || state.status === 'idle') && !editing && connectionActions}
-          {!verified && !editing && (
+          {(state.status === 'ready' || state.status === 'idle') && !editing && connectionActions}
+          {!verified && !editing && !additional && (
             <details>
               <summary>Prefer the Render Dashboard?</summary>
               {manual}
