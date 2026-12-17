@@ -1,6 +1,6 @@
 # Manual installation
 
-Use this path only for administrator-provisioned accounts. Start with the [provider and service requirements](docs/install.md). In a private copy of the Blueprint, remove the entire `render-bots-team` service. Remove `TEAM_DATABASE_HOST`, `TEAM_SERVICE`, `TEAM_SECRET` and `RUNTIME_PASSWORD` from the web service, and `RESULT_PRIVATE_HOST` and `WRITER_PASSWORD` from the Workflow. Add `BOTS_SETUP` with value `'true'` to the web service. Keep execution disabled. Deploy the Blueprint and note the web service's HTTPS origin. Manual setup serves a read-only landing page.
+Use this path only for administrator-provisioned accounts. Start with the [provider and service requirements](docs/install.md). In a private copy of the Blueprint, remove the entire `render-bots-team` service. Remove `TEAM_DATABASE_HOST`, `TEAM_SERVICE`, `TEAM_SECRET` and `RUNTIME_PASSWORD` from the web service, and `RESULT_PRIVATE_HOST` and `WRITER_PASSWORD` from the Workflow. Remove `GUIDED_TEAM_SETUP` and set `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER` explicitly on both the web service and Workflow. Use the same values on both. Add `BOTS_SETUP` with value `'true'` to the web service. Keep execution disabled. Deploy the Blueprint and note the web service's HTTPS origin. Manual setup serves a read-only landing page.
 
 ## Initialize the database
 

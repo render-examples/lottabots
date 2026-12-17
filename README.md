@@ -6,6 +6,10 @@
 </h1>
 
 <p align="center">
+  Before deploying, <a href="docs/install.md#render-api-key-permissions"><strong>set up one Render API key</strong></a> for your workspace.
+</p>
+
+<p align="center">
   <a href="https://render.com/deploy-template/api/github/start?template_repo=render-bots"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"></a>
 </p>
 
@@ -70,9 +74,10 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 
 ## Deploy on Render
 
-1. **[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots)** to create your own GitHub copy, or [create a private copy manually](https://github.com/render-examples/render-bots/generate) and connect its [Blueprint](render.yaml) in the Dashboard. Use a fresh workspace, keep the resource names unchanged and [review the plan](docs/install.md#1-deploy-a-private-copy). Have your workspace ID, one workspace-scoped Render API key and a provider choice ready.
-2. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment, open the web app and follow the wizard. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
-3. **Connect your provider.** In **Team setup → Bot tasks**, enter your provider credentials and select **Save and release Workflow**. If the Workflow already has credentials, you can reuse them. The app supplies its address automatically and shows release progress. Once the Workflow is ready, verify your provider and select **Enable bot tasks**.
+1. **[Create a Render API key](docs/install.md#render-api-key-permissions)** in the workspace that will run your bots. The web app and Workflow share this key.
+2. **[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots)** or [make a private copy](https://github.com/render-examples/render-bots/generate) and connect its [Blueprint](render.yaml). Enter the key once as `RENDER_API_KEY` for `render-bots-tasks`. [Review the plan](docs/install.md#1-deploy-a-private-copy) before applying.
+3. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment, open the web app and choose a model provider. The wizard detects your Render workspace. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
+4. **Connect your provider.** In **Team setup → Bot tasks**, enter your provider credentials and select **Save and release Workflow**. If the Workflow already has credentials, you can reuse them. The app supplies its address automatically and shows release progress. Once the Workflow is ready, verify your provider and select **Enable bot tasks**.
 
 **[Follow the installation guide →](docs/install.md)**
 
@@ -81,9 +86,9 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 
 ## Choose a model provider
 
-Set `MODEL_PROVIDER` when you create the Blueprint. The Workflow holds model credentials. Each Hub can choose a default model, and individual bots can override it.
+Choose a provider when you create the owner account. You can connect it later in **Team setup → Bot tasks**. The Workflow holds model credentials. Each Hub can choose a default model, and individual bots can override it.
 
-| Provider | Blueprint value | What you need |
+| Provider | Workflow value | What you need |
 | --- | --- | --- |
 | OpenAI | `openai` | Workload identity |
 | Anthropic | `anthropic` | API key or workload identity |
