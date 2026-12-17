@@ -79,7 +79,11 @@ task(
     timeoutSeconds: 120,
     retry: { maxRetries: 0, waitDurationMs: 1000 },
   },
-  async () => verifyModelTools(),
+  async (_ctx, target?: unknown) => {
+    if (target === undefined) return verifyModelTools();
+    if (target !== 'claude-sonnet-5-5') throw new Error('Unsupported model probe');
+    return verifyModelTools({ selection: { provider: 'anthropic', model: target } });
+  },
 );
 
 task(

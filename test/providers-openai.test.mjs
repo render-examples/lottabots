@@ -234,7 +234,7 @@ function anthropicResponse(blocks) {
 
 test('Anthropic also uses TanStack and keeps media, tools, and bearer auth on the shared boundary', async () => {
   const requests = [];
-  const model = createModelClient({ env: { MODEL_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'local-config-only' },
+  const model = createModelClient({ env: { MODEL_PROVIDER: 'anthropic', ANTHROPIC_MODEL: 'claude-sonnet-4-6', ANTHROPIC_API_KEY: 'local-config-only' },
     credentials: auth(), fetch: async (url, init) => {
       assert.equal(new URL(url).origin, 'https://api.anthropic.com');
       assert.equal(init.headers.get('authorization'), 'Bearer fake-access');

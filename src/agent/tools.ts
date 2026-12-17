@@ -298,7 +298,7 @@ export function availableTools(state: AgentState = {}): ToolDefinition[] {
           shared
             ? COMPUTER_TOOL
             : {
-                type: 'computer_20251124',
+                type: 'provider_computer',
                 name: 'computer',
                 display_width_px: WIDTH,
                 display_height_px: HEIGHT,

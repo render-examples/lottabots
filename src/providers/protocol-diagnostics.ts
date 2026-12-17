@@ -149,7 +149,7 @@ export async function diagnoseComputerProtocol({
     },
   });
   const tools = [
-    { name: 'computer', type: 'computer_20251124', display_width_px: 1280, display_height_px: 800 },
+    { name: 'computer', type: 'provider_computer', display_width_px: 1280, display_height_px: 800 },
   ];
   const messages: TranscriptMessage[] = [
     {

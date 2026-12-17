@@ -17,6 +17,7 @@ import type {
   ContentBlock,
   TranscriptMessage,
   ModelInput,
+  ToolDefinition,
   ModelResult,
 } from '../../shared/contracts/model.ts';
 import type { Credentials, CredentialOptions } from './workload-identity.ts';
@@ -54,6 +55,32 @@ import { createModelCredentials, validateModelAuthConfig } from './credentials.t
 
 const quiet = resolveDebugOption(false);
 const diagnostics = new AsyncLocalStorage<ModelDiagnostic>();
+
+// TanStack joins toolset members into computer actions and restores member names
+// and toolset_name on replay. The Claude API rejects legacy dimensions and beta
+// headers on 5.5. Disable actions the desktop executor does not implement.
+function claudeComputer(model: string, tool: ToolDefinition) {
+  if (/^claude-(?:sonnet|haiku|opus)-5-5(?:-\d{8})?$/.test(model)) {
+    return anthropicComputer({
+      type: 'computer_toolset_20260801',
+      configs: {
+        hold_key: { enabled: false },
+        left_mouse_down: { enabled: false },
+        left_mouse_up: { enabled: false },
+        zoom: { enabled: false },
+      },
+    });
+  }
+  const display = {
+    name: 'computer' as const,
+    display_width_px: tool.display_width_px!,
+    display_height_px: tool.display_height_px!,
+    display_number: tool.display_number,
+  };
+  return /^claude-(?:haiku|sonnet)-4-5(?:-\d{8})?$/.test(model)
+    ? anthropicComputer({ type: 'computer_20250124', ...display })
+    : anthropicComputer({ type: 'computer_20251124', ...display });
+}
 
 function contentPart(block: ContentBlock): ContentPart {
   if (block.type === 'text') return { type: 'text', content: block.text };
@@ -402,13 +429,7 @@ export function createModelClient({
               : tool.name === 'computer' && !shared
                 ? provider === 'openai'
                   ? openaiComputer({ type: 'computer' })
-                  : anthropicComputer({
-                      type: 'computer_20251124',
-                      name: 'computer',
-                      display_width_px: tool.display_width_px!,
-                      display_height_px: tool.display_height_px!,
-                      display_number: tool.display_number,
-                    })
+                  : claudeComputer(model, tool)
                 : {
                     name: tool.name,
                     description: tool.description ?? '',
