@@ -157,12 +157,10 @@ function pump() {
 }
 
 async function run(mode: string, schema: unknown, value?: unknown): Promise<boolean> {
-  if (
-    !(
-      typeof schema === 'boolean' ||
-      (schema && typeof schema === 'object' && !Array.isArray(schema))
-    )
-  )
+  if (!(
+    typeof schema === 'boolean' ||
+    (schema && typeof schema === 'object' && !Array.isArray(schema))
+  ))
     throw error();
   const payload: Payload = { mode, schema: boundedJson(schema, true) };
   if (mode === 'value') payload.value = boundedJson(value, false);

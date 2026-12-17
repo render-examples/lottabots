@@ -40,12 +40,10 @@ export async function requestModelTurn({
       if (error.kind === 'output_limit') {
         if (maxOutputTokens === 16384) throw error;
         maxOutputTokens = 16384;
-      } else if (
-        !(
-          ['transport', 'timeout', 'stream', 'parse'].includes(error.kind) ||
-          (error.kind === 'http' && [408, 429, 500, 502, 503, 504].includes(error.httpStatus ?? 0))
-        )
-      )
+      } else if (!(
+        ['transport', 'timeout', 'stream', 'parse'].includes(error.kind) ||
+        (error.kind === 'http' && [408, 429, 500, 502, 503, 504].includes(error.httpStatus ?? 0))
+      ))
         throw error;
       await wait(250 * 2 ** attempt);
       const current = await getState();
