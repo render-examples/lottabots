@@ -89,6 +89,8 @@ Build the catalog with `npm run models:catalog -- manifest.json catalog.json` us
 
 A ready release confirms task registration. Verify your provider and the Workflow’s access to sandbox group credentials separately. For an optional provider check, run `verify-model-tools` with no arguments on `render-bots-tasks` in the Render Dashboard and look for `ok: true`. To check Claude Sonnet 5.5 computer tools even when another provider is the default, pass `["claude-sonnet-5-5"]` as the input to the same task. Either check makes a billable model request.
 
+For a separate Claude Sonnet 5.5 keyboard check, run `diagnose-computer-protocol` with `["desktop-input"]`. This makes one billable model request for a simulated browser address bar. The result reports whether the model requested a URL paste followed by a separate Return keypress. The check starts no sandbox and executes no desktop actions.
+
 In **Team setup → Bot tasks**, confirm that you verified the Workflow and accept usage charges. Select **Enable bot tasks**. This changes access for everyone on the team immediately and saves your choice in Postgres. No Blueprint edit or redeploy is needed. The app checks that the default model is eligible. It does not test provider credentials or start a run.
 
 ![The owner checks the usage confirmation and selects Enable bot tasks.](media/enable-tasks.png)

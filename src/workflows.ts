@@ -20,7 +20,10 @@ function sandboxSourceKind() {
   const source = sandboxSourceConfig();
   return source && 'snapshotId' in source ? 'snapshot' : source ? 'prebuilt' : 'base';
 }
-import { diagnoseComputerProtocol } from './providers/protocol-diagnostics.ts';
+import {
+  diagnoseComputerProtocol,
+  diagnoseDesktopInput,
+} from './providers/protocol-diagnostics.ts';
 import { verifyModelTools } from './providers/tool-diagnostics.ts';
 import { executeSkill, prepareWorkspace } from './skills/runner.ts';
 import { executeCodingAgent } from './coding/runner.ts';
@@ -92,7 +95,11 @@ task(
     timeoutSeconds: 210,
     retry: { maxRetries: 0, waitDurationMs: 1000 },
   },
-  async () => diagnoseComputerProtocol(),
+  async (_ctx, target?: unknown) => {
+    if (target === undefined) return diagnoseComputerProtocol();
+    if (target !== 'desktop-input') throw new Error('Unsupported computer probe');
+    return diagnoseDesktopInput();
+  },
 );
 
 const quote = (value: string) => `'${String(value).replaceAll("'", "'\\''")}'`;

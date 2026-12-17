@@ -1,3 +1,4 @@
+import { diagnoseDesktopInput } from '../src/providers/protocol-diagnostics.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { availableTools } from '../src/agent/tools.ts';
@@ -12,7 +13,10 @@ const ready = availableTools({
 const system = 'Synthetic desktop test';
 const env = { MODEL_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: 'test-only' };
 
-function stream(model: string, actions: boolean) {
+function stream(
+  model: string,
+  actions: { id: string; name: string; input: Record<string, unknown> }[] = [],
+) {
   const events: unknown[] = [
     {
       type: 'message_start',
@@ -27,17 +31,8 @@ function stream(model: string, actions: boolean) {
       },
     },
   ];
-  const blocks = actions
-    ? [
-        {
-          type: 'tool_use',
-          id: 'move',
-          toolset_name: 'computer',
-          name: 'mouse_move',
-          input: { coordinate: [23, 45] },
-        },
-        { type: 'tool_use', id: 'frame', toolset_name: 'computer', name: 'screenshot', input: {} },
-      ]
+  const blocks = actions.length
+    ? actions.map((call) => ({ ...call, type: 'tool_use', toolset_name: 'computer' }))
     : [{ type: 'text', text: 'OK' }];
   blocks.forEach((block, index) => {
     events.push(
@@ -60,7 +55,7 @@ function stream(model: string, actions: boolean) {
   events.push(
     {
       type: 'message_delta',
-      delta: { stop_reason: actions ? 'tool_use' : 'end_turn', stop_sequence: null },
+      delta: { stop_reason: actions.length ? 'tool_use' : 'end_turn', stop_sequence: null },
       usage: { output_tokens: 10 },
     },
     { type: 'message_stop' },
@@ -85,7 +80,15 @@ function fixture(model: string, actions = false) {
         body: record(JSON.parse(String(init?.body))),
         beta: new Headers(init?.headers).get('anthropic-beta') ?? '',
       });
-      return stream(model, actions && requests.length === 1);
+      return stream(
+        model,
+        actions && requests.length === 1
+          ? [
+              { id: 'move', name: 'mouse_move', input: { coordinate: [23, 45] } },
+              { id: 'frame', name: 'screenshot', input: {} },
+            ]
+          : [],
+      );
     },
   });
   return { ask, requests };
@@ -211,4 +214,34 @@ test('Sonnet desktop calls and image results round-trip after start_computer', a
   );
   assert.ok(Array.isArray(results[2].content));
   assert.equal(record(results[2].content[0]).type, 'image');
+});
+
+test('desktop diagnostic only proposes actions and rejects a trailing newline as a substitute for Enter', async () => {
+  for (const newline of [true, false]) {
+    const requests: Record<string, unknown>[] = [];
+    const result = await diagnoseDesktopInput({
+      env,
+      fetch: async (_url, init) => {
+        requests.push(record(JSON.parse(String(init?.body))));
+        const blocks = [
+          {
+            id: 'p',
+            name: 'type',
+            input: { text: newline ? 'https://example.com/\n' : 'https://example.com/' },
+          },
+        ];
+        if (!newline) blocks.push({ id: 'k', name: 'key', input: { text: 'Return' } });
+        return stream('claude-sonnet-5-5', blocks);
+      },
+    });
+    assert.equal(requests.length, 1);
+    const [body] = requests;
+    assert.ok(Array.isArray(body.tools));
+    assert.deepEqual(
+      body.tools.map((t) => record(t).type),
+      ['computer_toolset_20260801'],
+    );
+    assert.match(JSON.stringify(body.system), /clipboard paste/);
+    assert.deepEqual(result, { ok: !newline, pastedUrl: !newline, explicitReturn: !newline });
+  }
 });

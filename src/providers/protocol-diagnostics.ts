@@ -1,3 +1,5 @@
+import { buildSystemPrompt } from '../agent/prompt.ts';
+import { availableTools } from '../agent/tools.ts';
 import { record } from '../../shared/contracts/validation.ts';
 import type { CredentialOptions, Credentials } from './workload-identity.ts';
 import type { MediaBlock, TranscriptMessage } from '../../shared/contracts/model.ts';
@@ -221,4 +223,44 @@ export async function diagnoseComputerProtocol({
       attempts,
     };
   }
+}
+
+// A single synthetic model turn. Only the local computer tool is advertised,
+// and no requested action is executed or returned to the caller.
+export async function diagnoseDesktopInput(options: CredentialOptions = {}) {
+  const state = {
+    enabledTools: ['computer'],
+    desktop: { status: 'ready', stopped: false },
+  };
+  const url = 'https://example.com/';
+  const model = createModelClient({
+    ...options,
+    selection: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+  });
+  const result = await model({
+    system: buildSystemPrompt(state),
+    tools: availableTools(state).filter((tool) => tool.name === 'computer'),
+    messages: [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: `Chromium is open with the empty address bar already focused. Use the computer keyboard to navigate to ${url} in one batch, then observe the screen.`,
+          },
+        ],
+      },
+    ],
+    maxOutputTokens: 1024,
+  });
+  const actions = result.content
+    .filter((block) => block.type === 'tool_use')
+    .map((call) => call.input);
+  const input = actions.filter((a) => a.action !== 'wait' && a.action !== 'screenshot');
+  const pastedUrl = input[0]?.action === 'type' && input[0].text === url;
+  const explicitReturn =
+    input[1]?.action === 'key' &&
+    typeof input[1].text === 'string' &&
+    /^(enter|return)$/i.test(input[1].text);
+  return { ok: pastedUrl && explicitReturn && input.length === 2, pastedUrl, explicitReturn };
 }

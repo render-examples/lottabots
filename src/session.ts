@@ -64,9 +64,12 @@ export function validateAction(value: unknown): ComputerAction {
   if (['type', 'key'].includes(action.action)) {
     if (typeof input.text !== 'string' || input.text.length > 8000 || input.text.includes('\0'))
       throw new Error('Invalid text');
-    if (action.action === 'key' && !/^[a-zA-Z0-9_+ ]{1,100}$/.test(input.text))
+    // X11 calls the Enter key Return. Only translate explicit key tokens.
+    const text =
+      action.action === 'key' ? input.text.replace(/\b(?:enter|return)\b/gi, 'Return') : input.text;
+    if (action.action === 'key' && !/^[a-zA-Z0-9_+ ]{1,100}$/.test(text))
       throw new Error('Invalid key combination');
-    action.text = input.text;
+    action.text = text;
   }
   if (action.action === 'scroll') {
     if (

@@ -361,12 +361,36 @@ export async function runAgentLoop({
         const result = await toolOperation(() =>
           working(call.name, () => action(call.input, epoch)),
         );
+        if (result.error) {
+          // A denied paste must also prevent a queued Return from submitting stale input.
+          failed = true;
+          results.push({
+            type: 'tool_result',
+            tool_use_id: call.id,
+            is_error: true,
+            content: [
+              { type: 'text', text: 'Desktop action blocked. Stop and check with the user.' },
+            ],
+          });
+          continue;
+        }
+        const pastedNewline =
+          call.input.action === 'type' &&
+          typeof call.input.text === 'string' &&
+          /[\r\n]$/.test(call.input.text);
         results.push({
           type: 'tool_result',
           tool_use_id: call.id,
           content: result.jpeg
             ? [image(result.jpeg)]
-            : [{ type: 'text', text: result.text || 'OK' }],
+            : [
+                {
+                  type: 'text',
+                  text: pastedNewline
+                    ? 'Clipboard paste included a trailing line break. This action sent no Enter keypress. Check the screen before continuing.'
+                    : result.text || 'OK',
+                },
+              ],
         });
       } catch (error) {
         if (

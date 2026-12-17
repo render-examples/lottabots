@@ -169,7 +169,8 @@ export async function executeOpenAIComputer({
   const dispatch = async (input: NativeAction) => {
     for (const translated of desktopActions(input)) {
       await check();
-      await action(translated, epoch);
+      const result = await action(translated, epoch);
+      if (result?.error) throw new Error('Desktop action blocked.');
     }
   };
   const toolset = new ComputerToolset({
