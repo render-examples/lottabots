@@ -38,7 +38,6 @@ a:focus-visible{outline:3px solid #a1e5d0;outline-offset:4px}
 main:not(:has(article:target)) .step:first-child,
 main:has(#setup:target) a[href="#setup"].step,
 main:has(#connect:target) a[href="#connect"].step,
-main:has(#key:target) a[href="#key"].step,
 main:has(#default:target) a[href="#default"].step,
 main:has(#chat:target) a[href="#chat"].step,
 main:has(#phone:target) a[href="#phone"].step,
@@ -56,7 +55,7 @@ main:has(#invite:target) a[href="#invite"].step{color:#fff;background:#302d40}
 <header><h1><img src="../public/assets/logo/render-logo-white-full.svg" alt="Render"> Bots</h1><span class="meta">Product tour</span></header>
 <article id="setup" tabindex="-1">
  <div>
-  <small>01 / 11</small>
+  <small>01 / 10</small>
   <h2>Set up your team.</h2>
   <p>After deployment, open <strong>render-bots-team → Environment</strong> in Render and copy <strong>SETUP_CODE</strong>. Enter it in <strong>render-bots-app</strong>, name your team and save your personal sign-in key.</p>
   <nav><a href="#connect">Choose a provider →</a></nav>
@@ -65,34 +64,25 @@ main:has(#invite:target) a[href="#invite"].step{color:#fff;background:#302d40}
 </article>
 <article id="connect" tabindex="-1">
  <div>
-  <small>02 / 11</small>
-  <h2>Choose your first provider.</h2>
-  <p>Open <strong>Team settings → Model providers</strong>. You can connect OpenAI, Anthropic, OpenRouter and Gemini in the same workspace. For this walkthrough, start with Gemini.</p>
-  <nav><a class="back" href="#setup">Back</a><a href="#key">Connect Gemini →</a></nav>
+  <small>02 / 10</small>
+  <h2>Connect a provider.</h2>
+  <p>Open <strong>Team settings → Model providers</strong>. Choose a provider your team already uses and follow the prompts to connect it. You can add more providers later.</p>
+  <nav><a class="back" href="#setup">Back</a><a href="#default">Choose a model →</a></nav>
  </div>
  <figure><img src="media/install.png" alt="The provider picker shows four options and a link to skip setup."></figure>
 </article>
-<article id="key" tabindex="-1">
- <div>
-  <small>03 / 11</small>
-  <h2>Connect Gemini.</h2>
-  <p>Follow the link to Google AI Studio for a key. Paste it in the Gemini field and select <strong>Save, release and find models</strong>. The app stores the key in your private vault. Pick a model and select <strong>Test and connect</strong>. The test can make up to three billable requests.</p>
-  <nav><a class="back" href="#connect">Back</a><a href="#default">Set the default →</a></nav>
- </div>
- <figure><img src="media/team-key.png" alt="The Gemini form includes a link to Google AI Studio and an encrypted API key field."></figure>
-</article>
 <article id="default" tabindex="-1">
  <div>
-  <small>04 / 11</small>
+  <small>03 / 10</small>
   <h2>Enable bot replies.</h2>
-  <p>Select the Gemini model you just tested as your team default. Review the usage charges, then select <strong>Finish setup</strong>. Everyone on your team can now send messages and run bots.</p>
-  <nav><a class="back" href="#key">Back</a><a href="#chat">Try a first chat →</a></nav>
+  <p>Choose a model as the <strong>Team default</strong>. Review the usage charges and select <strong>Finish setup</strong>. Your teammates can now run bots and choose different models for them.</p>
+  <nav><a class="back" href="#connect">Back</a><a href="#chat">Try a first chat →</a></nav>
  </div>
- <figure><img src="media/enable-tasks.png" alt="Gemini is selected as the team default above the Finish setup button."></figure>
+ <figure><img src="media/enable-tasks.png" alt="An example team default and the Finish setup button."></figure>
 </article>
 <article id="chat" tabindex="-1">
  <div>
-  <small>05 / 11</small>
+  <small>04 / 10</small>
   <h2>Draft a release note.</h2>
   <p>Open <strong>Personal</strong> and describe what shipped this week. Ask for a short release note. Once you see the draft, try a follow-up like “Lead with the filter fix. Keep it to two sentences.”</p>
   <nav><a class="back" href="#default">Back</a><a href="#phone">See it on mobile →</a></nav>
@@ -101,7 +91,7 @@ main:has(#invite:target) a[href="#invite"].step{color:#fff;background:#302d40}
 </article>
 <article id="phone" tabindex="-1">
  <div>
-  <small>06 / 11</small>
+  <small>05 / 10</small>
   <h2>Review the draft on your phone.</h2>
   <p>Open the same web app in your mobile browser and sign in with your personal key. Select <strong>Personal</strong> to pick up the conversation where you left off.</p>
   <nav><a class="back" href="#chat">Back</a><a href="#team">Explore more models →</a></nav>
@@ -110,16 +100,16 @@ main:has(#invite:target) a[href="#invite"].step{color:#fff;background:#302d40}
 </article>
 <article id="team" tabindex="-1">
  <div>
-  <small>07 / 11</small>
+  <small>06 / 10</small>
   <h2>Use multiple models.</h2>
-  <p>In <strong>Model providers</strong>, use <strong>Add provider</strong> to connect OpenRouter. Choose <strong>View models → Add a model</strong> to test more models from the same provider. Gemini stays the team default.</p>
+  <p>Open <strong>Model providers → View models</strong> to see which models your team can use. Choose <strong>Add provider</strong> to expand the list without changing the team default.</p>
   <nav><a class="back" href="#phone">Back</a><a href="#bot">Build a bot →</a></nav>
  </div>
- <figure><img src="media/providers.png" alt="The provider list shows Gemini as the default and an OpenRouter model available in Bot settings."></figure>
+ <figure><img src="media/providers.png" alt="A team with multiple providers and an expanded model list."></figure>
 </article>
 <article id="bot" tabindex="-1">
  <div>
-  <small>08 / 11</small>
+  <small>07 / 10</small>
   <h2>Save your editorial brief.</h2>
   <p>If you write release notes every Friday, save your instructions in a bot. Choose <strong>New bot → Public Comms</strong>, name it Release editor and tell it to lead with customer-facing changes and flag claims that need review.</p>
   <nav><a class="back" href="#team">Back</a><a href="#model">Pick its model →</a></nav>
@@ -128,16 +118,16 @@ main:has(#invite:target) a[href="#invite"].step{color:#fff;background:#302d40}
 </article>
 <article id="model" tabindex="-1">
  <div>
-  <small>09 / 11</small>
+  <small>08 / 10</small>
   <h2>Give the editor its own model.</h2>
-  <p>Open <strong>Configure model and tools → AI model</strong>. Choose OpenRouter, then select a model from its list. Only Release editor uses this override. Other bots keep their settings.</p>
+  <p>Open <strong>Configure model and tools → AI model</strong>. Keep the default or choose a provider and model for Release editor. Other bots keep their own settings.</p>
   <nav><a class="back" href="#bot">Back</a><a href="#tools">Choose tools →</a></nav>
  </div>
  <figure><img src="media/models.png" alt="The editor’s AI model settings show separate Provider and Model fields."></figure>
 </article>
 <article id="tools" tabindex="-1">
  <div>
-  <small>10 / 11</small>
+  <small>09 / 10</small>
   <h2>Let it read the changelog.</h2>
   <p>Under <strong>Tools &amp; access</strong>, turn on <strong>Work with files</strong>. Leave browsing and shell commands off. Review which actions need approval in Permissions, then select <strong>Create bot</strong>.</p>
   <nav><a class="back" href="#model">Back</a><a href="#invite">Invite a teammate →</a></nav>
@@ -146,7 +136,7 @@ main:has(#invite:target) a[href="#invite"].step{color:#fff;background:#302d40}
 </article>
 <article id="invite" tabindex="-1">
  <div>
-  <small>11 / 11</small>
+  <small>10 / 10</small>
   <h2>Share the editor.</h2>
   <p>In <strong>Team settings → Teammates</strong>, select <strong>Invite teammate</strong> and create a one-use link. Send it privately. Once your teammate joins, open Release editor’s <strong>Bot settings → Access &amp; collaboration</strong> to share the bot.</p>
   <nav><a class="back" href="#tools">Back</a><a href="#setup">Replay tour ↻</a></nav>
@@ -157,7 +147,6 @@ main:has(#invite:target) a[href="#invite"].step{color:#fff;background:#302d40}
  <div class="steps" role="navigation" aria-label="Tour sections">
   <a class="step" href="#setup">Setup</a>
   <a class="step" href="#connect">Provider</a>
-  <a class="step" href="#key">Team key</a>
   <a class="step" href="#default">Default</a>
   <a class="step" href="#chat">Chat</a>
   <a class="step" href="#phone">Mobile</a>
@@ -167,7 +156,7 @@ main:has(#invite:target) a[href="#invite"].step{color:#fff;background:#302d40}
   <a class="step" href="#tools">Tools</a>
   <a class="step" href="#invite">Sharing</a>
  </div>
- <span>Sample team, chat and provider data</span>
+ <span>Screenshots show example accounts and models</span>
 </footer>
 </main>
 </body>

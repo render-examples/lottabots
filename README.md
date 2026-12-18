@@ -85,9 +85,9 @@ Choose **New bot → Public Comms**, name your bot **Release editor** and try th
 <details>
 <summary><strong>2. Give the editor its own model</strong> · Keep the team default for everyone else</summary>
 
-Open **Configure model and tools → AI model**. Keep **Use hub default** or choose a connected provider and model. Here the editor uses OpenRouter while the team keeps Gemini.
+Open **Configure model and tools → AI model**. Keep **Use hub default** or choose a connected provider and model for Release editor. Other bots keep their settings.
 
-![The AI model tab for a new bot shows the OpenRouter provider and model selection.](docs/media/models.png)
+![The AI model tab for a new bot shows separate provider and model choices.](docs/media/models.png)
 
 </details>
 
