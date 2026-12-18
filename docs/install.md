@@ -6,16 +6,18 @@ For a new installation, use the Render Dashboard and the browser wizard. No term
 
 ## What runs in your account
 
-The default Blueprint costs about **$55.75 per month** in fixed resources if left running for a full month. The estimate uses [Render list prices](https://render.com/pricing) checked on December 17, 2026. Confirm your workspace's current prices before applying the plan.
+The default Blueprint costs about **$63.00 per month** in fixed resources if left running for a full month. The estimate uses [Render list prices](https://render.com/pricing) checked on December 17, 2026. Confirm your workspace's current prices before applying the plan.
 
 | Resource in Oregon | Monthly estimate |
 | --- | ---: |
 | Web app, 1 CPU and 2 GB RAM | $25.00 |
 | Private team service, Starter | $7.00 |
+| Private OpenBao service, Starter | $7.00 |
+| OpenBao disk, 1 GB × $0.25 | $0.25 |
 | Deployment disk, 1 GB × $0.25 | $0.25 |
 | Postgres 18, 0.5 CPU and 1 GB RAM | $19.00 |
 | Postgres storage, 15 GB × $0.30 | $4.50 |
-| **Fixed resources** | **$55.75** |
+| **Fixed resources** | **$63.00** |
 
 Add your workspace plan, applicable bandwidth, build and storage usage, Workflow runs, sandboxes and model calls. The app has no team-wide spending cap. Disabling execution stops new tasks while fixed resources continue to incur charges.
 
@@ -43,9 +45,9 @@ The web app and Workflow share **one Render API key**. Use a dedicated workspace
 
 [Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots) starts the GitHub copy flow. Choose a private repository you control. Alternatively, [create a copy on GitHub](https://github.com/render-examples/render-bots/generate), then select **New → Blueprint** in the Render Dashboard and connect your copy's [render.yaml](../render.yaml).
 
-Use a workspace with access to Workflows and Sandboxes and no existing resources named `render-bots`, `render-bots-team`, `render-bots-db`, `render-bots-app` or `render-bots-tasks`. Use a new database. Leave private networking available between the Workflow and Postgres. [Network-isolated environments restrict Workflow connections](https://render.com/docs/workflows#faq).
+Use a workspace with access to Workflows and Sandboxes and no existing resources named `render-bots`, `render-bots-team`, `render-bots-vault`, `render-bots-db`, `render-bots-app` or `render-bots-tasks`. Use a new database. Leave private networking available between the Workflow and Postgres. [Network-isolated environments restrict Workflow connections](https://render.com/docs/workflows#faq).
 
-Before applying, check that the plan **creates** a project, a database, a private service, a Workflow and a web service. Keep the names in the Blueprint. Automatic resource renaming can break the Workflow's database and writer references. Stop if the plan would adopt or modify existing resources.
+Before applying, check that the plan **creates** a project, a database, two private services, a Workflow and a web service. Keep the names in the Blueprint. Automatic resource renaming can break the Workflow's database and writer references. Stop if the plan would adopt or modify existing resources.
 
 Enter the [Render key](#render-api-key-permissions) once in **render-bots-tasks → `RENDER_API_KEY`** during Blueprint creation. Keep the key out of Git and chat. You’ll choose a model provider in the app after deployment.
 
@@ -63,7 +65,7 @@ The names in this guide are Blueprint defaults. If you rename a resource, update
 
 Render may add a suffix to the requested Postgres database name. The Blueprint sets `BOTS_DATABASE_NAME` on both the web service and Workflow from the [allocated database name](https://render.com/docs/blueprint-spec). Keep this reference when customizing the Blueprint.
 
-The Blueprint generates separate database credentials. Only the private service receives the database administrator URL. The web service uses the restricted runtime login. The Workflow uses a separate writer login over [Render's private network](https://render.com/docs/private-network). Leave external database access disabled. Keep the private service running for startup checks and invitations.
+The Blueprint generates separate database credentials. Only the private team service receives the database administrator URL. The web service uses the restricted runtime login. The Workflow uses a separate writer login over [Render's private network](https://render.com/docs/private-network). Leave external database access disabled. Keep the private service running for startup checks and invitations.
 
 ## 2. Create the owner account
 
@@ -104,13 +106,13 @@ If the web service pins `MODEL_PROVIDER` or the installation predates guided set
 
 ### Using a key in the Render Dashboard
 
-For Anthropic, choose **Use an API key in Render**. Gemini and OpenRouter show key instructions directly. Open the linked Workflow’s **Environment** page and save the variables listed below. For your first provider, return to the app and select **Release and check connection**. OpenAI requires workload identity.
+For Anthropic, choose **Use an API key in Render**. For Gemini and OpenRouter, use the vault flow below or configure a Workflow variable before saving anything in the vault. Open the linked Workflow’s **Environment** page and save the variables listed below. For your first provider, return to the app and select **Release and check connection**. OpenAI requires workload identity.
 
-Provider API keys belong in Render. The app accepts provider IDs only. The web service still has a Render workspace key with permission to manage Workflow secrets. Restrict its scope and access to your installation.
+Keep Anthropic API keys in Render. The web service still has a Render workspace key with permission to manage Workflow secrets. Restrict its scope and access to your installation.
 
 The guided release sets the Workflow’s `MODEL_PROVIDER` to the saved team default. It sets `RENDER_WORKSPACE_ID` if missing and stops on a workspace mismatch. For a manual release, set those two variables yourself before releasing.
 
-The web service forwards the submitted values to Render over HTTPS. It does not save them to the app database or return stored credentials to the browser. The app updates individual Workflow variables. If a save fails, some values may already have changed. Check **render-bots-tasks → Environment** in the Render Dashboard. If a release is uncertain or the web service restarted, check the Workflow’s release history before requesting another release. Progress tracking lasts for the current web process.
+For workload identity, the web service forwards the submitted IDs to Render over HTTPS. It does not save them to the app database or return stored credentials to the browser. The app updates individual Workflow variables. If a save fails, some values may already have changed. Check **render-bots-tasks → Environment** in the Render Dashboard. If a release is uncertain or the web service restarted, check the Workflow’s release history before requesting another release. Progress tracking lasts for the current web process.
 
 ### Connect another provider
 
@@ -123,7 +125,7 @@ You can keep OpenAI as the team default and use Claude for individual bots. Each
 
 ![Two connected providers with the OpenAI model list expanded.](media/providers.png)
 
-Use **Refresh** beside a provider to check for new models. Gemini and OpenRouter require qualified models in the shared tool catalog.
+Use **Refresh** beside a provider to check for new models. For Gemini and OpenRouter, open **View models → Test a model** to add another one.
 
 If your Render key cannot edit Workflow secrets or create versions, configure and release the Workflow in Render. Then use **Already configured in Render? → Check connection**. Automatic releases require the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off.
 
@@ -133,12 +135,12 @@ The web service signs its HTTPS address for each run. The Workflow verifies that
 | --- | --- | --- | --- |
 | `openai` | `OPENAI_IDENTITY_PROVIDER_ID`, `OPENAI_SERVICE_ACCOUNT_ID` | `OPENAI_MODEL` | Workload identity only. Set up trust for the Workflow service account. |
 | `anthropic` | `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_MODE=api-key`, or workload identity | `ANTHROPIC_MODEL` | For workload identity use the federation settings below. |
-| `gemini` | `GEMINI_API_KEY` | `GEMINI_MODEL` | Requires a qualified model in the shared tool catalog. |
-| `openrouter` | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` | Requires a qualified model and upstream route. Use an explicit `publisher/model` ID. |
+| `gemini` | `GEMINI_API_KEY` | `GEMINI_MODEL` | Use OpenBao or the Workflow variable, then test a model. |
+| `openrouter` | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` | Use OpenBao or the Workflow variable. Testing pins one upstream route. |
 
 For Anthropic workload identity, use `ANTHROPIC_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The app sets the auth mode for you. Remove federation settings in the Dashboard before switching to an API key. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
 
-The connection check asks the Workflow to list models using the connected account. Only model IDs return to the app. A listing does not guarantee billing access or support for every tool. OpenAI and Anthropic show text model candidates. Gemini and OpenRouter also require matching shared tool evidence.
+The connection check asks the Workflow to list models using the connected account. Discovery returns public model IDs. A listing does not guarantee billing access or support for every tool. OpenAI and Anthropic show text model candidates. Gemini and OpenRouter require a separate model test.
 
 The picker shows up to 12 general-purpose models per provider. It filters known specialist names, groups dated snapshots with their aliases and uses provider creation dates where available. For Gemini, it uses version order as an approximation. A shorter list does not change saved defaults or bot overrides.
 
@@ -147,6 +149,15 @@ If the list is unavailable, check your provider permissions and verify the conne
 Open **Team settings → Model providers** and click **Refresh** next to the provider. This starts one short Workflow run. Guided installations save the verified list across restarts. Select **View models** to review the same shortlist shown in Bot settings. The team default and running tasks stay unchanged. Older installations need an updated Workflow release for discovery.
 
 ### Shared tools for Gemini and OpenRouter
+
+1. Choose **Gemini** or **OpenRouter** under **Team settings → Model providers**. Use the link to get an API key. The owner can save it over HTTPS to the private OpenBao service. The gateway handles the key in memory and has write access. The Workflow reads it for model calls. Protect both services and restrict Render administration access.
+2. Select **Save and find models**. First-time setup also releases the Workflow. Later key changes take effect on the next request without a restart. Saving immediately replaces the team key. A vault key takes precedence over the Workflow variable. Use **Use an existing key** to check a previously configured connection without replacing it.
+3. Pick one candidate and choose **Test and connect**. This may incur Workflow charges and up to three model calls with a synthetic image and simulated tool results. The test checks tool calling, image replay and structured arguments. It never starts a sandbox, executes commands or searches the web. It cannot guarantee that a real task will succeed. OpenRouter must provide a specific route that supports tools.
+4. Choose the tested model in Bot settings or finish first-time setup. Test again within 30 days to keep starting new tasks. **Refresh** lists models without running paid model tests. Web search on these models is optional and requires `BRAVE_SEARCH_API_KEY` on the web service.
+
+#### Optional deployment-wide catalog
+
+These steps apply only to installations that explicitly set `MODEL_TOOL_PROFILE=shared-v1`. The default installation stores successful checks in Postgres and requires no catalog file.
 
 If **Model providers** shows **Requires setup on the web service**, open the provider and select **How to enable Gemini** or **How to enable OpenRouter**. The app checks whether the deployment has a tested model for that provider. A fresh Blueprint has none. You can start with OpenAI or Anthropic while the deployer sets this up.
 
@@ -171,13 +182,19 @@ To update workload identity, use the settings button beside a connected provider
 
 The supplied Blueprint uses `EXECUTION_ENABLED=owner` on the web service. New installations start with tasks off. Older copies with fixed environment settings need the updated private service and web app, plus a one-time sync of the new Blueprint to use owner controls. Keep one coordinator, the deployment disk and the separate bridge secret. Prewarming and routines start disabled. Start with one small task. Check the reply and persisted command output, record the sandbox ID, stop the sandbox and verify termination in Render. Reconcile ambiguous creates, dispatches and commands before another attempt.
 
-The default uses Postgres file storage. Encrypted bot secrets, persistent OAuth credentials, project drives and optional connectors require additional configuration or provider access. The Blueprint does not provision OpenBao. Never supply model credentials or Render administration keys to a bot.
+The default uses Postgres file storage. The Blueprint provisions OpenBao for encrypted bot secrets and team provider keys. Persistent OAuth credentials, project drives and optional connectors may require additional configuration or provider access. Never supply model credentials or Render administration keys to a bot.
 
 ## Optional OIDC or manual installation
 
 The browser wizard and invitation links use personal keys. OIDC is a separate, administrator-provisioned mode. For OIDC or an existing manually provisioned team, use the [manual installation guide](../MANUAL.md) before deploying. Changing sign-in modes does not link existing accounts.
 
 ## Operations
+
+### Private vault
+
+The Blueprint creates a private OpenBao service and a 1 GB Raft disk. It generates the static seal seed, AppRole secrets and separate TLS bootstrap secrets. The vault generates a fresh TLS key at boot. Each client verifies the certificate’s public key against its own authenticated pin before sending credentials over TLS. The web role can encrypt and decrypt bot secrets and write provider keys. The Workflow role can read only the Gemini and OpenRouter entries. Provider keys are separate from bot secrets and never supplied to sandbox guests.
+
+Preserve the vault disk, seal seed and AppRole secrets across upgrades. Back up the disk and seal material separately. Losing either can make secrets unrecoverable. This is a single-node vault. During an outage, operations that need stored credentials can fail. The Blueprint initializes policies on an empty disk only. Do not attach an existing vault disk to a new installation. When upgrading an earlier template without a vault, sync the Blueprint and release the updated Workflow and web service before entering a key.
 
 The coordinator wakes on committed changes and scheduled deadlines. It also checks one idle workspace every five seconds in rotation to catch missed signals. Postgres membership notifications trigger fresh access checks. No separate message broker is required.
 
@@ -231,7 +248,7 @@ If **Create web service** fails with `environment variable not found` and **rend
 
 ### Remove a test installation
 
-Stop active work and check sandbox termination in Render. Export data you need to keep. In the Dashboard, identify resources by their project and IDs, then remove only the test installation's Workflow, web service and disk, private service and database. Check for remaining billable resources and revoke dedicated test credentials. Removing the GitHub repository alone leaves infrastructure running.
+Stop active work and check sandbox termination in Render. Export data you need to keep. In the Dashboard, identify resources by their project and IDs, then remove only the test installation's Workflow, web service and disk, both private services, vault disk and database. Check for remaining billable resources and revoke dedicated test credentials. Removing the GitHub repository alone leaves infrastructure running.
 
 ## Development and release
 

@@ -191,6 +191,9 @@ function Providers({ info, finish, skip }: { info: Owner; finish: () => void; sk
     !info.enabled &&
     state.connection === 'verified' &&
     state.target === primary &&
+    (data.mode !== 'legacy' ||
+      !['gemini', 'openrouter'].includes(primary) ||
+      !!state.directory?.checks?.length) &&
     !pending &&
     state.maintenance !== 'failed';
   const disabled = pending || sync.isPending;

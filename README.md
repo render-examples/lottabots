@@ -22,7 +22,7 @@
 
 Give each teammate a private space to build and run AI agents. Each bot has its own instructions, files and [Render Sandbox](https://render.com/docs/sandboxes). Share a bot with coworkers while keeping your personal conversations private.
 
-**Budget about $55.75/month** for the default infrastructure in Oregon, plus usage and any workspace subscription. [Check the breakdown](docs/install.md#what-runs-in-your-account) before creating services.
+**Budget about $63.00/month** for the default infrastructure in Oregon, plus usage and any workspace subscription. [Check the breakdown](docs/install.md#what-runs-in-your-account) before creating services.
 
 ![A teammate asks Personal to draft release notes, then asks for a shorter version that leads with the bug fix.](docs/media/workspace.png)
 
@@ -76,8 +76,8 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 
 1. **[Create a Render API key](docs/install.md#render-api-key-permissions)** in the workspace that will run your bots. Include **Services → Read** so setup can detect the environment automatically. The web app and Workflow share this key.
 2. **[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots)** or [make a private copy](https://github.com/render-examples/render-bots/generate) and connect its [Blueprint](render.yaml). Enter the key once as `RENDER_API_KEY` for `render-bots-tasks`. [Review the plan](docs/install.md#1-deploy-a-private-copy) before applying.
-3. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment and open the web app. The wizard detects your Render workspace. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
-4. **[Connect a provider](docs/install.md#4-connect-your-model-provider).** Open **Team settings → Model providers** in the sidebar. Follow the workload identity guide for OpenAI or Anthropic. If you use an API key for Anthropic, Gemini or OpenRouter, add it directly to the Workflow in Render.
+3. **Claim the installation.** Copy `SETUP_CODE` from the private team service’s environment and open the web app. The wizard detects your Render workspace. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
+4. **[Connect a provider](docs/install.md#4-connect-your-model-provider).** Open **Team settings → Model providers** in the sidebar. Follow the workload identity guide for OpenAI or Anthropic. For Gemini or OpenRouter, save a key in the private vault and pick a model to test. Anthropic API keys stay in Render.
 5. **Choose a team default model.** Review the usage charges and select **Finish setup**. Your first message opens as a draft. Send it when you’re ready.
 
 **[Follow the installation guide →](docs/install.md)**
@@ -95,10 +95,10 @@ Expand **Team settings → Model providers** to view the models each provider of
 | --- | --- | --- |
 | OpenAI | `openai` | Workload identity |
 | Anthropic | `anthropic` | API key or workload identity |
-| Gemini | `gemini` | API key and a qualified model |
-| OpenRouter | `openrouter` | API key, a qualified model and an explicit upstream route |
+| Gemini | `gemini` | API key and a model test |
+| OpenRouter | `openrouter` | API key and a model test with automatic route selection |
 
-Gemini and OpenRouter require a [shared tool catalog with current test evidence](docs/install.md#shared-tools-for-gemini-and-openrouter). See [provider configuration](docs/install.md#4-connect-your-model-provider) for the exact variables.
+[Test a Gemini or OpenRouter model](docs/install.md#shared-tools-for-gemini-and-openrouter) directly in Team settings. See [provider configuration](docs/install.md#4-connect-your-model-provider) for the exact variables.
 
 ## How it runs
 
@@ -106,6 +106,7 @@ Gemini and OpenRouter require a [shared tool catalog with current test evidence]
 | --- | --- |
 | Web app | Serves the Hub, checks membership and coordinates tasks. |
 | Private team service | Initializes a fresh database and manages invitations. Only this service gets the database administrator URL. |
+| Private OpenBao service | Encrypts bot secrets and stores team provider keys on its own persistent disk. |
 | Postgres | Stores accounts, conversations, files and task results. |
 | Workflow | Calls the model and coordinates the agent’s work in its sandbox. |
 | Sandbox | Gives each bot an isolated computer for tasks, commands and desktop tools. |

@@ -1,3 +1,7 @@
+import { requiresCheck } from '../../shared/contracts/model-directory';
+import { modelShortlist } from '../../shared/contracts/model-shortlist';
+import { SelectField } from './select-field';
+import { EnvironmentLink, keyLinks } from './provider-requirements';
 import { useState, useRef, useEffect, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, ArrowRight, Info } from 'lucide-react';
@@ -70,7 +74,7 @@ export function ProviderPicker({
                   ? 'OpenAI service account'
                   : id === 'anthropic'
                     ? 'Workload identity or API key in Render'
-                    : 'API key in Render'}
+                    : 'API key · Test a model'}
             </small>
           </span>
           <ChevronRight size={16} />
@@ -98,6 +102,8 @@ export function ProviderDialog({
   onClose,
   onDone,
 }: Props) {
+  const [discovered, setDiscovered] = useState<WorkflowSetupState>();
+  const [candidate, choose] = useState('');
   const [id, pick] = useState(initial);
   const [phase, setPhase] = useState(''),
     [error, setError] = useState('');
@@ -116,13 +122,30 @@ export function ProviderDialog({
   const selected = id ?? state.provider;
   const label = PROVIDER_LABELS[selected];
   const identity = selected === 'openai' || selected === 'anthropic';
-  const start = async (mode: 'existing' | 'workload-identity' | 'check') => {
+  const automatic = catalog.mode === 'legacy' && requiresCheck(selected);
+  const inline =
+    state.providerVault && requiresCheck(selected) && window.location.protocol === 'https:';
+  const start = async (
+    mode: 'existing' | 'workload-identity' | 'check',
+    testModel?: string,
+    key?: string,
+  ) => {
     if (!id || phase) return;
     setError('');
     setPhase('Checking the Workflow…');
     const send = (payload?: Record<string, unknown>) => request<WorkflowSetupState>(path, payload);
     try {
-      let current = state;
+      let current = testModel && discovered ? discovered : state;
+      if (key) {
+        setPhase('Saving the key in OpenBao…');
+        current = await send({
+          action: 'save-provider-key',
+          provider: selected,
+          key,
+          confirmed: true,
+          revision: current.revision,
+        });
+      }
       if (!enabled && selected !== current.provider) {
         current = await send({ action: 'select', provider: selected, revision: current.revision });
       }
@@ -163,12 +186,33 @@ export function ProviderDialog({
           );
       }
       if (!update) {
-        setPhase('Checking ' + label + ' access and loading models…');
-        await syncProvider(selected, current, send, wait, enabled);
+        setPhase(
+          testModel
+            ? 'Testing ' + testModel + ' with simulated tools…'
+            : 'Checking ' + label + ' access and loading models…',
+        );
+        const result = await syncProvider(
+          selected,
+          current,
+          send,
+          wait,
+          enabled && (!automatic || !!testModel),
+          testModel,
+        );
+        if (automatic && !testModel) {
+          const ids = modelShortlist(result.directory?.ids ?? []);
+          if (!ids.length)
+            throw Error('No compatible models found. Check model permissions with ' + label + '.');
+          setDiscovered(result);
+          choose(ids.find((m) => !result.directory?.checks?.some((c) => c.model === m)) ?? ids[0]);
+          await refresh();
+          return;
+        }
       }
       await refresh();
       if (active.current) onDone(selected, update);
     } catch (e) {
+      setDiscovered(undefined);
       setError(e instanceof Error ? e.message : 'Check the Workflow in Render before continuing.');
       await refresh();
     } finally {
@@ -218,6 +262,45 @@ export function ProviderDialog({
               <small>This page updates automatically.</small>
             </div>
           </div>
+        ) : discovered ? (
+          <>
+            <h3>Test a {label} model</h3>
+            <p>Access verified. Choose a model to make available in Bot settings.</p>
+            <SelectField
+              label="Model"
+              value={candidate}
+              options={modelShortlist(discovered.directory?.ids ?? []).map((model) => ({
+                value: model,
+                label: model,
+              }))}
+              onChange={choose}
+            />
+            <p>
+              We’ll send up to three short, billable requests with a sample image to test tool
+              calls. No bot data is sent. No sandbox starts.
+            </p>
+            {selected === 'openrouter' && (
+              <p>OpenRouter will use the same provider route for the test and future tasks.</p>
+            )}
+            {!catalog.sharedSearchAvailable && (
+              <small>
+                Web search is off for these models. To enable it later, set BRAVE_SEARCH_API_KEY on
+                the web service.
+              </small>
+            )}
+            <div className="workflow-buttons">
+              <button
+                className="button primary"
+                disabled={!candidate}
+                onClick={() => void start('check', candidate)}
+              >
+                Test and connect
+              </button>
+              <button className="button" onClick={close}>
+                Cancel
+              </button>
+            </div>
+          </>
         ) : needsModelSetup(selected, catalog, !enabled && state.canSwitch) ? (
           <ProviderRequirements provider={selected} state={state} onClose={onClose} />
         ) : (
@@ -261,20 +344,90 @@ export function ProviderDialog({
               </>
             ) : (
               <>
-                <details className="connection-options">
-                  <summary>Already configured in Render?</summary>
-                  <p>
-                    Check {label} on the released Workflow and load its models for your team. This
-                    runs a short Workflow check without sending a prompt.
-                  </p>
+                {initial && enabled && automatic && (
                   <button
-                    className="button"
+                    type="button"
+                    className="button primary"
                     disabled={workflowPending(state)}
                     onClick={() => void start('check')}
                   >
-                    Check connection
+                    Find models with the current key
                   </button>
-                </details>
+                )}
+                {inline && requiresCheck(selected) && (
+                  <details open={!initial || !enabled} className="connection-options">
+                    <summary>
+                      {initial && enabled ? 'Replace the team key' : 'Save a key in OpenBao'}
+                    </summary>
+                    <form
+                      method="post"
+                      autoComplete="off"
+                      className="workflow-setup"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const field = e.currentTarget.querySelector('input');
+                        if (!field) return;
+                        const key = field.value.trim();
+                        field.value = '';
+                        if (key) void start(enabled ? 'check' : 'existing', undefined, key);
+                      }}
+                    >
+                      <label>
+                        {label} API key
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          spellCheck={false}
+                          required
+                          minLength={16}
+                          maxLength={1024}
+                        />
+                      </label>
+                      <a
+                        className="setup-destination"
+                        href={keyLinks[selected]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Get a key from {selected === 'gemini' ? 'Google AI Studio' : 'OpenRouter'} ↗
+                      </a>
+                      <p>
+                        Sent over HTTPS to your app and stored encrypted in your team’s OpenBao
+                        vault. The Workflow reads it to call {label}. Bots and teammates can’t view
+                        it.
+                      </p>
+                      <small>
+                        Saving replaces the team’s {label} key.{' '}
+                        {enabled
+                          ? 'Bots use it on their next request.'
+                          : 'We’ll release the Workflow for your first connection.'}{' '}
+                        Checking access sends no prompt.
+                      </small>
+                      <button className="button primary" type="submit">
+                        {enabled ? 'Save and find models' : 'Save, release and find models'}
+                      </button>
+                    </form>
+                  </details>
+                )}
+                {!(initial && enabled && automatic) && (
+                  <details className="connection-options">
+                    <summary>
+                      {inline ? 'Use an existing key' : 'Already configured in Render?'}
+                    </summary>
+                    <p>
+                      Check {label} on the released Workflow and load its models for your team. This
+                      runs a short Workflow check without sending a prompt.
+                    </p>
+                    <button
+                      className="button"
+                      disabled={workflowPending(state)}
+                      onClick={() => void start('check')}
+                    >
+                      Check connection
+                    </button>
+                  </details>
+                )}
                 {selected === 'anthropic' && (
                   <button className="underline" onClick={() => keyMode(!apiKey)}>
                     {apiKey ? 'Use workload identity' : 'Use an API key in Render'}
@@ -294,20 +447,36 @@ export function ProviderDialog({
                   </form>
                 ) : (
                   <>
-                    {selected !== 'openai' && <KeyInstructions provider={selected} state={state} />}
-                    <p>
-                      {enabled
-                        ? 'Save and release the Workflow in Render, then return here.'
-                        : 'Save the variables in Render, then return here to release the Workflow.'}{' '}
-                      Keep keys out of Bot Hub.
-                    </p>
-                    <button
-                      className="button primary"
-                      disabled={workflowPending(state)}
-                      onClick={() => void start(enabled ? 'check' : 'existing')}
-                    >
-                      {enabled ? 'Check connection' : 'Release and check connection'}
-                    </button>
+                    {inline ? (
+                      <details className="connection-options">
+                        <summary>Use a Workflow environment variable</summary>
+                        <p>
+                          Add <code>{selected.toUpperCase()}_API_KEY</code> and release the Workflow
+                          in Render. Return here and choose <strong>Use an existing key</strong>. A
+                          saved vault key takes precedence.
+                        </p>
+                        <EnvironmentLink state={state} />
+                      </details>
+                    ) : (
+                      <>
+                        {selected !== 'openai' && (
+                          <KeyInstructions provider={selected} state={state} />
+                        )}
+                        <p>
+                          {enabled
+                            ? 'Save and release the Workflow in Render, then return here.'
+                            : 'Save the variables in Render, then return here to release the Workflow.'}{' '}
+                          Keep keys out of Bot Hub.
+                        </p>
+                        <button
+                          className="button primary"
+                          disabled={workflowPending(state)}
+                          onClick={() => void start(enabled ? 'check' : 'existing')}
+                        >
+                          {enabled ? 'Check connection' : 'Release and check connection'}
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
                 {!enabled && selected === 'openai' && (

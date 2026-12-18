@@ -7,7 +7,7 @@ import { PROVIDER_LABELS } from './provider-logo';
 // Check deployment eligibility before credentials. Provider discovery happens later
 // and may return a different set of IDs from a previously saved directory.
 export function needsModelSetup(provider: ModelProvider, catalog: ModelCatalog, first: boolean) {
-  if (catalog.mode === 'legacy') return provider === 'gemini' || provider === 'openrouter';
+  if (catalog.mode === 'legacy') return false;
   return !catalog.models.some(
     (entry) => entry.provider === provider && (!first || !entry.intensity),
   );
@@ -100,7 +100,7 @@ export function ProviderRequirements({
   );
 }
 
-const keyLinks = {
+export const keyLinks = {
   gemini: 'https://aistudio.google.com/apikey',
   openrouter: 'https://openrouter.ai/settings/keys',
   anthropic: 'https://platform.claude.com/settings/keys',
