@@ -1,3 +1,5 @@
+import { requiresCheck, type ModelDirectories } from '../../shared/contracts/model-directory.ts';
+import { modelShortlist } from '../../shared/contracts/model-shortlist.ts';
 import { readResponseJson } from '../http/response-body.ts';
 import { randomUUID } from 'node:crypto';
 import { equal } from '../session.ts';
@@ -351,12 +353,18 @@ export function createWorkflowSetup(
         };
       }
     },
-    async test(input: Record<string, unknown>, authorize: () => Promise<boolean>) {
+    async test(
+      input: Record<string, unknown>,
+      authorize: () => Promise<boolean>,
+      saved?: ModelDirectories,
+    ) {
       if (
         input.action !== 'test' ||
         (input.provider !== undefined &&
           (!isModelProvider(input.provider) || (input.provider !== provider && !canSwitch))) ||
-        Object.keys(input).some((k) => !['action', 'provider', 'revision'].includes(k))
+        Object.keys(input).some(
+          (k) => !['action', 'provider', 'revision', 'verifyModel', 'confirmed'].includes(k),
+        )
       )
         return { code: 400, body: { error: 'Invalid connection check.' } };
       if (
@@ -368,6 +376,20 @@ export function createWorkflowSetup(
         return { code: 409, body: { error: 'Check the current release before testing.' } };
       const previous = state;
       const target = input.provider ?? provider;
+      const model = input.verifyModel;
+      if (model !== undefined || input.confirmed !== undefined) {
+        if (
+          !requiresCheck(target) ||
+          input.confirmed !== true ||
+          typeof model !== 'string' ||
+          previous.connection !== 'verified' ||
+          previous.target !== target ||
+          previous.directory?.provider !== target ||
+          !modelShortlist(previous.directory.ids).includes(model)
+        )
+          return { code: 400, body: { error: 'Refresh the model list and confirm the test.' } };
+      }
+      const prior = previous.directory?.provider === target ? previous.directory : saved?.[target];
       state = {
         ...state,
         target,
@@ -386,7 +408,13 @@ export function createWorkflowSetup(
         )
           throw Error();
         submitted = true;
-        check = await beginCheck(client, linked, target);
+        check = await beginCheck(
+          client,
+          linked,
+          target,
+          prior,
+          typeof model === 'string' ? model : undefined,
+        );
         state = { ...state, identity: linked };
         return { code: 202, body: state };
       } catch {

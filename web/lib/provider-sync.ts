@@ -4,6 +4,8 @@ import type { WorkflowSetupState } from '../../shared/contracts/workflow-setup.t
 type Operation = 'test' | 'publish-provider';
 type Request = (payload?: {
   action: Operation;
+  verifyModel?: string;
+  confirmed?: boolean;
   revision: string;
   provider: ModelProvider;
 }) => Promise<WorkflowSetupState>;
@@ -15,10 +17,16 @@ export async function syncProvider(
   request: Request,
   pause: () => Promise<void>,
   publish = initial.canSwitch,
+  verifyModel?: string,
 ) {
-  let state = await request({ action: 'test', provider, revision: initial.revision });
+  let state = await request({
+    action: 'test',
+    provider,
+    revision: initial.revision,
+    ...(verifyModel ? { verifyModel, confirmed: true } : {}),
+  });
   const revision = state.revision;
-  for (let poll = 0; state.connection === 'checking' && poll < 60; poll++) {
+  for (let poll = 0; state.connection === 'checking' && poll < (verifyModel ? 180 : 60); poll++) {
     await pause();
     state = await request();
   }
@@ -28,6 +36,10 @@ export async function syncProvider(
     state.target !== provider
   )
     throw Error('Another provider check started. Check the latest list before continuing.');
+  if (state.connection === 'incompatible')
+    throw Error(
+      'This model didn’t pass the tool and image test. Check provider access and credits, or choose another model.',
+    );
   if (state.connection === 'missing')
     throw Error(
       'Missing credentials. Check the Workflow settings in Render and release your changes.',
@@ -42,6 +54,8 @@ export async function syncProvider(
     throw Error(
       'Authentication passed, but no model list came back. Check model listing permissions.',
     );
+  if (verifyModel && !state.directory.checks?.some((c) => c.model === verifyModel))
+    throw Error('No test result came back. Check the Workflow version.');
   // The coordinator validates the owner and revision and reads IDs only from the verified run.
   if (publish && initial.canSwitch)
     await request({ action: 'publish-provider', provider, revision });

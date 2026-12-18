@@ -23,6 +23,7 @@ export function validProviderId(value: unknown): value is string {
 export type ConnectionStatus =
   | 'checking'
   | 'verified'
+  | 'incompatible'
   | 'missing'
   | 'rejected'
   | 'unavailable'
@@ -47,6 +48,7 @@ export type WorkflowSetupState = {
   status: 'idle' | 'saving' | 'building' | 'registering' | 'ready' | 'failed' | 'uncertain';
   identity?: WorkflowIdentity;
   connection?: ConnectionStatus;
+  providerVault?: boolean;
   directory?: import('./model-directory.ts').ModelDirectory;
   subject?: string;
 };

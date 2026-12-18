@@ -55,6 +55,9 @@ export async function discoverModels(
         (!Array.isArray(row.supported_parameters) ||
           !row.supported_parameters.includes('tools') ||
           (isRecord(row.architecture) &&
+            Array.isArray(row.architecture.input_modalities) &&
+            !row.architecture.input_modalities.includes('image')) ||
+          (isRecord(row.architecture) &&
             Array.isArray(row.architecture.output_modalities) &&
             !row.architecture.output_modalities.includes('text')))
       )

@@ -1,6 +1,7 @@
 import { modelShortlist } from './model-shortlist.ts';
 import { modelLabel, supportedIntensities, type ModelOption } from './model-options.ts';
-import type { ModelCatalog } from './model-catalog.ts';
+import { requiresCheck } from './model-directory.ts';
+import { eligibleModels, type ModelCatalog } from './model-catalog.ts';
 import type { ModelProvider, ModelSelection } from './model-settings.ts';
 export type ModelChoice = ModelOption & { selections: ModelSelection[] };
 
@@ -8,9 +9,9 @@ export function modelChoices(provider: ModelProvider, catalog: ModelCatalog): Mo
   const directory =
     catalog.directories?.[provider]?.ids ??
     (catalog.directory?.provider === provider ? catalog.directory.ids : undefined);
-  if (catalog.mode === 'shared-v1') {
+  if (catalog.mode === 'shared-v1' || requiresCheck(provider)) {
     const byId = new Map<string, ModelChoice>();
-    for (const entry of catalog.models) {
+    for (const entry of eligibleModels(provider, catalog)) {
       if (entry.provider !== provider || (directory && !directory.includes(entry.model))) continue;
       const { model, label, intensity } = entry;
       const choice: ModelChoice = byId.get(model) ?? {

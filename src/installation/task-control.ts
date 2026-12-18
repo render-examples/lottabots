@@ -1,3 +1,6 @@
+import { requiresCheck, type ModelDirectory } from '../../shared/contracts/model-directory.ts';
+import { providerVault, configuredVault } from '../vault/cipher.ts';
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Authorization } from '../tenancy/capability.ts';
 import { tenantContext } from '../tenancy/capability.ts';
@@ -47,6 +50,35 @@ export async function teamTaskControl(
   setup?: RuntimeConfig['workflowSetup'],
 ) {
   const catalog = loadModelCatalog();
+  const currentCatalog = (directory?: ModelDirectory) => ({
+    ...catalog,
+    directory: config.modelDirectory,
+    directories: {
+      ...config.modelDirectories,
+      ...(directory ? { [directory.provider]: directory } : {}),
+    },
+  });
+  const vault = providerVault('gateway');
+  let vaultReady = false;
+  if (vault && process.env.RENDER === 'true') {
+    try {
+      const cipher = configuredVault();
+      if (cipher) {
+        const ctx = {
+          workspaceId: 'installation',
+          botId: 'diagnostic',
+          secretId: 'health',
+          version: randomUUID(),
+        };
+        const sample = randomUUID();
+        const result = await cipher.open(await cipher.seal(sample, ctx), ctx);
+        vaultReady = result.toString() === sample;
+        result.fill(0);
+      }
+    } catch {
+      console.warn('Provider vault unavailable. Check the private vault service.');
+    }
+  }
   let enabled = await readEnabled(service);
   function setEnabled(next: boolean) {
     if (enabled === next) return;
@@ -73,6 +105,7 @@ export async function teamTaskControl(
   const visibleState = (state: WorkflowSetupState) => ({
     ...state,
     maintenance,
+    ...(vaultReady ? { providerVault: true } : {}),
     defaultModel: publicModelId(state.provider, config.model),
   });
   let changing = false,
@@ -103,6 +136,8 @@ export async function teamTaskControl(
             enabled &&
             state?.connection === 'verified' &&
             state.directory &&
+            state.directory.provider !== 'gemini' &&
+            state.directory.provider !== 'openrouter' &&
             state.directory.provider === config.modelProvider &&
             state === setup?.currentState
           )
@@ -121,6 +156,33 @@ export async function teamTaskControl(
       if (publishing)
         return json(res, 409, { error: 'Wait for the provider list to finish saving.' });
       if (changing) return json(res, 409, { error: 'Another team change is in progress.' });
+      if (input.action === 'save-provider-key') {
+        const { provider, key } = input;
+        if (
+          !vaultReady ||
+          !vault ||
+          !requiresCheck(provider) ||
+          input.revision !== setup.currentState.revision ||
+          input.confirmed !== true ||
+          setup.currentState.connection === 'checking' ||
+          Object.keys(input).some(
+            (k) => !['action', 'provider', 'key', 'confirmed', 'revision'].includes(k),
+          )
+        )
+          return json(res, 409, { error: 'Check the vault and refresh Team settings.' });
+        publishing = true;
+        try {
+          if (!(await authorize())) return json(res, 403, { error: 'Owner access required.' });
+          await vault.save(provider, key);
+          return json(res, 200, visibleState(setup.currentState));
+        } catch {
+          return json(res, 502, {
+            error: 'Could not confirm the save. Check the connection before trying again.',
+          });
+        } finally {
+          publishing = false;
+        }
+      }
       if (input.action === 'change-default') {
         const { provider, model, revision } = input;
         const state = setup.currentState;
@@ -147,7 +209,7 @@ export async function teamTaskControl(
         const choice = deploymentSettings({ provider, model, workspaceId, directory });
         publishing = true;
         try {
-          qualifiedSelection(normalizeModelSelection({ provider, model }), catalog);
+          qualifiedSelection(normalizeModelSelection({ provider, model }), currentCatalog());
           if (!(await authorize())) return json(res, 403, { error: 'Owner session required.' });
           const saved = await service({
             action: 'change-default',
@@ -284,7 +346,7 @@ export async function teamTaskControl(
       }
       // A read-only check can refresh the menu without stopping bots or changing the default.
       if (enabled && !changing && input.action === 'test') {
-        const result = await setup.test(input, authorize);
+        const result = await setup.test(input, authorize, config.modelDirectories);
         return json(res, result.code, result.body);
       }
       if (enabled)
@@ -323,7 +385,7 @@ export async function teamTaskControl(
         }
         const result =
           input.action === 'test'
-            ? await setup.test(input, authorize)
+            ? await setup.test(input, authorize, config.modelDirectories)
             : await setup.release(input, authorize);
         return json(res, result.code, result.body);
       } finally {
@@ -382,12 +444,12 @@ export async function teamTaskControl(
               provider: config.modelProvider,
               model: choice?.model ?? config.model,
             }),
-            catalog,
+            currentCatalog(choice?.directory),
           );
         } catch {
           return json(res, 409, {
             error:
-              'Your default model needs a current entry in the shared tool catalog. Check MODEL_TOOL_PROFILE and MODEL_CATALOG_FILE on the web service.',
+              'Test your default model in Team settings → Model providers before enabling bots.',
           });
         }
       }

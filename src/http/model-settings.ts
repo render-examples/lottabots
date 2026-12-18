@@ -19,7 +19,10 @@ export async function modelSettingsRoutes(
         const { provider, model } = store.defaultModel;
         if (catalog.mode === 'legacy' && !catalog.directory && publicModelId(provider, model))
           catalog.directory = { provider, ids: [model] };
-        return catalog;
+        return {
+          ...catalog,
+          sharedSearchAvailable: Boolean(process.env.BRAVE_SEARCH_API_KEY?.trim()),
+        };
       }),
     );
   if (path !== '/api/model-settings') return false;

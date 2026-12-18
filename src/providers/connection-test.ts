@@ -1,3 +1,7 @@
+import { MissingProviderKey } from './credentials.ts';
+import { requiresCheck } from '../../shared/contracts/model-directory.ts';
+import { modelShortlist } from '../../shared/contracts/model-shortlist.ts';
+import { probeModel } from './compatibility.ts';
 import { discoverModels } from './model-directory.ts';
 import { createModelCredentials, validateModelAuthConfig } from './credentials.ts';
 import { providerEnvironment } from './configuration.ts';
@@ -9,7 +13,7 @@ import { record } from '../../shared/contracts/validation.ts';
 // Only the Workflow receives model credentials. Never return an upstream error,
 // a token or raw provider response. Only validated public model IDs leave the worker.
 export async function testProviderConnection(input: unknown, options: CredentialOptions = {}) {
-  const { provider, nonce, workflowId, workspaceId } = record(input);
+  const { provider, nonce, workflowId, workspaceId, verifyModel, confirmed } = record(input);
   const source = options.env ?? process.env;
   if (
     !isModelProvider(provider) ||
@@ -79,9 +83,33 @@ export async function testProviderConnection(input: unknown, options: Credential
     }
     // Listing models is a separate permission. Failure must not undo a successful authentication check.
     const directory = await discoverModels(provider, headers, options.fetch).catch(() => undefined);
+    if (verifyModel !== undefined) {
+      if (
+        !requiresCheck(provider) ||
+        typeof verifyModel !== 'string' ||
+        confirmed !== true ||
+        !directory ||
+        !modelShortlist(directory.ids).includes(verifyModel)
+      )
+        return { ...result, status: 'incompatible' };
+      try {
+        return {
+          ...result,
+          status: 'verified',
+          directory,
+          ...(await probeModel(provider, verifyModel, headers, env, options.fetch)),
+        };
+      } catch {
+        return { ...result, status: 'incompatible' };
+      }
+    }
     return { ...result, status: 'verified', subject, ...(directory ? { directory } : {}) };
-  } catch {
-    return { ...result, status: 'rejected', subject };
+  } catch (error) {
+    return {
+      ...result,
+      status: error instanceof MissingProviderKey ? 'missing' : 'rejected',
+      subject,
+    };
   } finally {
     credentials?.invalidate();
   }

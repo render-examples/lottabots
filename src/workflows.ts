@@ -149,7 +149,7 @@ task(
 task(
   {
     name: 'test-provider-connection',
-    timeoutSeconds: 55,
+    timeoutSeconds: 360,
     retry: { maxRetries: 0, waitDurationMs: 1000 },
   },
   async (_ctx, input: unknown) => testProviderConnection(input),

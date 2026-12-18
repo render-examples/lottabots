@@ -1,3 +1,5 @@
+import { modelLabel } from './model-options.ts';
+import { requiresCheck } from './model-directory.ts';
 import {
   parseDirectories,
   type ModelDirectories,
@@ -15,6 +17,7 @@ export type QualifiedModel = ModelSelection & {
 export type ModelCatalog = {
   mode: 'legacy' | 'shared-v1';
   models: QualifiedModel[];
+  sharedSearchAvailable?: boolean;
   directory?: ModelDirectory;
   directories?: ModelDirectories;
 };
@@ -56,7 +59,41 @@ export function parseModelCatalog(value: unknown): ModelCatalog {
       ? {}
       : { directories: parseDirectories(value.directories) }),
     ...(value.directory === undefined ? {} : { directory: parseDirectory(value.directory) }),
+    ...(value.sharedSearchAvailable === true ? { sharedSearchAvailable: true } : {}),
     mode: value.mode === 'shared-v1' ? 'shared-v1' : 'legacy',
     models,
   };
+}
+
+export function eligibleModels(
+  provider: ModelSelection['provider'],
+  catalog: ModelCatalog,
+  now = Date.now(),
+): QualifiedModel[] {
+  if (catalog.mode === 'shared-v1') return catalog.models;
+  if (!requiresCheck(provider)) return [];
+  const directory = catalog.directories?.[provider] ?? catalog.directory;
+  if (directory?.provider !== provider) return [];
+  return (directory.checks ?? [])
+    .filter(
+      (check) =>
+        directory.ids.includes(check.model) &&
+        Date.parse(check.qualifiedAt) <= now &&
+        now - Date.parse(check.qualifiedAt) <= 30 * 86400000,
+    )
+    .map(({ model, qualifiedAt, qualificationId, upstream }) => ({
+      provider,
+      model,
+      label: modelLabel({ provider, model }),
+      qualifiedAt,
+      profile: {
+        version: 1,
+        tools: 'shared-v1',
+        adapterVersion: 1,
+        coding: 'builtin-v1',
+        search: 'brave-v1',
+        qualificationId,
+        ...(upstream ? { upstream } : {}),
+      },
+    }));
 }

@@ -387,7 +387,7 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   await checkState(unqualified.headers, false);
   const blocked = await request(control, enable, unqualified.headers);
   assert.equal(blocked.status, 409);
-  assert.match(await blocked.text(), /shared tool catalog/);
+  assert.match(await blocked.text(), /Test your default model/);
   await checkState(unqualified.headers, false);
 });
 
