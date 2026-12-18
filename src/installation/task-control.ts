@@ -1,3 +1,4 @@
+import { keySubmission } from './key-submission.ts';
 import { requiresCheck, type ModelDirectory } from '../../shared/contracts/model-directory.ts';
 import { providerVault, configuredVault } from '../vault/cipher.ts';
 import { randomUUID } from 'node:crypto';
@@ -58,12 +59,20 @@ export async function teamTaskControl(
       ...(directory ? { [directory.provider]: directory } : {}),
     },
   });
+  const submissions = keySubmission();
   const vault = providerVault('gateway');
   let vaultReady = false;
-  if (vault && process.env.RENDER === 'true') {
-    try {
-      const cipher = configuredVault();
-      if (cipher) {
+  let nextProbe = 0;
+  let probing: Promise<void> | undefined;
+  async function checkVault() {
+    if (!vault || process.env.RENDER !== 'true') return;
+    if (probing) return probing;
+    if (Date.now() < nextProbe) return;
+    probing = (async () => {
+      vaultReady = false;
+      try {
+        const cipher = configuredVault();
+        if (!cipher) return;
         const ctx = {
           workspaceId: 'installation',
           botId: 'diagnostic',
@@ -74,11 +83,20 @@ export async function teamTaskControl(
         const result = await cipher.open(await cipher.seal(sample, ctx), ctx);
         vaultReady = result.toString() === sample;
         result.fill(0);
+      } catch {
+        console.warn('Provider vault unavailable. Check the private vault service.');
+      } finally {
+        nextProbe = Date.now() + (vaultReady ? 60000 : 5000);
       }
-    } catch {
-      console.warn('Provider vault unavailable. Check the private vault service.');
+    })();
+    try {
+      await probing;
+    } finally {
+      probing = undefined;
     }
   }
+  // An unavailable vault must not hold up the coordinator ownership lock.
+  void checkVault();
   let enabled = await readEnabled(service);
   function setEnabled(next: boolean) {
     if (enabled === next) return;
@@ -105,7 +123,7 @@ export async function teamTaskControl(
   const visibleState = (state: WorkflowSetupState) => ({
     ...state,
     maintenance,
-    ...(vaultReady ? { providerVault: true } : {}),
+    ...(vaultReady ? { providerVault: 2 } : {}),
     defaultModel: publicModelId(state.provider, config.model),
   });
   let changing = false,
@@ -131,6 +149,7 @@ export async function teamTaskControl(
         return json(res, 403, { error: 'Only the installation owner can manage the Workflow.' });
       if (req.method === 'GET') {
         try {
+          await checkVault();
           const state = await setup?.status();
           if (
             enabled &&
@@ -156,26 +175,46 @@ export async function teamTaskControl(
       if (publishing)
         return json(res, 409, { error: 'Wait for the provider list to finish saving.' });
       if (changing) return json(res, 409, { error: 'Another team change is in progress.' });
-      if (input.action === 'save-provider-key') {
-        const { provider, key } = input;
+      if (input.action === 'provider-key-challenge' || input.action === 'save-provider-key') {
+        await checkVault();
+        const { provider, encrypted } = input;
+        const sessionId = req.headers['x-render-bots-session'];
+        const revision = setup.currentState.revision;
+        const issue = input.action === 'provider-key-challenge';
         if (
+          typeof sessionId !== 'string' ||
+          !sessionId ||
           !vaultReady ||
           !vault ||
           !requiresCheck(provider) ||
           input.revision !== setup.currentState.revision ||
-          input.confirmed !== true ||
+          (!issue && input.confirmed !== true) ||
           setup.currentState.connection === 'checking' ||
           Object.keys(input).some(
-            (k) => !['action', 'provider', 'key', 'confirmed', 'revision'].includes(k),
+            (k) =>
+              !(
+                issue
+                  ? ['action', 'provider', 'revision']
+                  : ['action', 'provider', 'encrypted', 'confirmed', 'revision']
+              ).includes(k),
           )
         )
           return json(res, 409, { error: 'Check the vault and refresh Team settings.' });
         publishing = true;
         try {
           if (!(await authorize())) return json(res, 403, { error: 'Owner access required.' });
+          if (issue)
+            return json(res, 200, await submissions.issue(scope, sessionId, provider, revision));
+          const key = await submissions
+            .open(scope, sessionId, provider, revision, encrypted)
+            .catch(() => null);
+          if (!key)
+            return json(res, 400, { error: 'This secure form expired. Enter the key again.' });
           await vault.save(provider, key);
           return json(res, 200, visibleState(setup.currentState));
         } catch {
+          vaultReady = false;
+          nextProbe = 0;
           return json(res, 502, {
             error: 'Could not confirm the save. Check the connection before trying again.',
           });

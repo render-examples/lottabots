@@ -1,3 +1,4 @@
+import { encryptProviderKey } from '../lib/key-submission';
 import { requiresCheck } from '../../shared/contracts/model-directory';
 import { modelShortlist } from '../../shared/contracts/model-shortlist';
 import { SelectField } from './select-field';
@@ -124,7 +125,10 @@ export function ProviderDialog({
   const identity = selected === 'openai' || selected === 'anthropic';
   const automatic = catalog.mode === 'legacy' && requiresCheck(selected);
   const inline =
-    state.providerVault && requiresCheck(selected) && window.location.protocol === 'https:';
+    state.providerVault === 2 &&
+    requiresCheck(selected) &&
+    window.location.protocol === 'https:' &&
+    !!window.crypto.subtle;
   const start = async (
     mode: 'existing' | 'workload-identity' | 'check',
     testModel?: string,
@@ -137,11 +141,19 @@ export function ProviderDialog({
     try {
       let current = testModel && discovered ? discovered : state;
       if (key) {
+        setPhase('Encrypting the key…');
+        const challenge = await request<unknown>(path, {
+          action: 'provider-key-challenge',
+          provider: selected,
+          revision: current.revision,
+        });
+        const encrypted = await encryptProviderKey(key, challenge);
+        key = undefined;
         setPhase('Saving the key in OpenBao…');
         current = await send({
           action: 'save-provider-key',
           provider: selected,
-          key,
+          encrypted,
           confirmed: true,
           revision: current.revision,
         });
@@ -393,12 +405,11 @@ export function ProviderDialog({
                         Get a key from {selected === 'gemini' ? 'Google AI Studio' : 'OpenRouter'} ↗
                       </a>
                       <p>
-                        Sent over HTTPS to your app and stored encrypted in your team’s OpenBao
-                        vault. The Workflow reads it to call {label}. Bots and teammates can’t view
-                        it.
+                        Your browser encrypts the key before sending it. Your app decrypts it
+                        briefly to save it in OpenBao. The Workflow reads it to call {label}.
                       </p>
                       <small>
-                        Saving replaces the team’s {label} key.{' '}
+                        Saving replaces the team’s {label} key even if the check fails.{' '}
                         {enabled
                           ? 'Bots use it on their next request.'
                           : 'We’ll release the Workflow for your first connection.'}{' '}
@@ -452,8 +463,8 @@ export function ProviderDialog({
                         <summary>Use a Workflow environment variable</summary>
                         <p>
                           Add <code>{selected.toUpperCase()}_API_KEY</code> and release the Workflow
-                          in Render. Return here and choose <strong>Use an existing key</strong>. A
-                          saved vault key takes precedence.
+                          in Render. Return here to check the connection. A saved vault key takes
+                          precedence.
                         </p>
                         <EnvironmentLink state={state} />
                       </details>

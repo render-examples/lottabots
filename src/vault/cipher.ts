@@ -179,6 +179,10 @@ export function configuredVault(env: NodeJS.ProcessEnv = process.env): VaultCiph
   if (env.BOT_VAULT_ENABLED !== 'true') return null;
   const address =
     env.BOT_VAULT_ADDRESS || (env.BOT_VAULT_HOST ? `https://${env.BOT_VAULT_HOST}:8200` : '');
+  // Render can start a dependent service before the private hostname is
+  // assigned. It redeploys when the host resolves. Until then all secret
+  // operations stay disabled, just as on an installation without a vault.
+  if (!address && env.RENDER === 'true' && env.BOT_VAULT_TLS_PIN) return null;
   return new TransitCipher({
     address,
     roleId: 'render-bots-gateway',

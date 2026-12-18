@@ -1,3 +1,7 @@
+import { keySubmission } from '../src/installation/key-submission.ts';
+import { encryptProviderKey } from '../web/lib/key-submission.ts';
+import { configuredVault } from '../src/vault/cipher.ts';
+import { createModelCredentials } from '../src/providers/credentials.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
@@ -170,4 +174,51 @@ test('older workers never publish discovery as a paid compatibility result', asy
     /No test result/,
   );
   assert.equal(calls, 1);
+});
+
+test('a pending Render hostname disables vault access without exposing a fallback key', () => {
+  const env = {
+    RENDER: 'true',
+    BOT_VAULT_ENABLED: 'true',
+    BOT_VAULT_TLS_PIN: 'p'.repeat(32),
+    BOT_VAULT_SECRET_ID: 's'.repeat(32),
+  };
+  assert.equal(configuredVault(env), null);
+  assert(configuredVault({ ...env, BOT_VAULT_HOST: 'vault-generated' }));
+  assert.throws(
+    () =>
+      createModelCredentials({
+        env: {
+          ...env,
+          BOT_VAULT_WORKER_SECRET_ID: 'w'.repeat(32),
+          MODEL_PROVIDER: 'gemini',
+          GEMINI_API_KEY: 'fallback',
+        },
+      }),
+    /Incomplete vault/,
+  );
+});
+
+test('provider submission stays encrypted until the owner runtime and rejects replay, substitution and tampering', async () => {
+  let time = 0;
+  const submissions = keySubmission(() => time);
+  const owner = { workspaceId: 'workspace', userId: 'owner', authorizationVersion: 1 };
+  const value = 'synthetic-' + randomUUID();
+  const seal = async () =>
+    encryptProviderKey(value, await submissions.issue(owner, 'session', 'gemini', 'r'));
+  const open = (token: string) => submissions.open(owner, 'session', 'gemini', 'r', token);
+  const token = await seal();
+  assert(!token.includes(value));
+  assert((await open(token)) === value);
+  await assert.rejects(open(token));
+  await assert.rejects(submissions.open(owner, 'different', 'gemini', 'r', await seal()));
+  await assert.rejects(submissions.open(owner, 'session', 'openrouter', 'r', await seal()));
+  await assert.rejects(
+    submissions.open({ ...owner, userId: 'other' }, 'session', 'gemini', 'r', await seal()),
+  );
+  await assert.rejects(submissions.open(owner, 'session', 'gemini', 'r2', await seal()));
+  await assert.rejects(open((await seal()).slice(0, -5) + 'abcde'));
+  const late = await seal();
+  time += 60001;
+  await assert.rejects(open(late));
 });
