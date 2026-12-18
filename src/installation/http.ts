@@ -72,7 +72,7 @@ export function firstRun(
                 action: 'install-guided',
                 deployment: deploymentSettings({
                   workspaceId: guided.workspaceId ?? input.workspaceId,
-                  provider: input.provider,
+                  provider: input.provider === undefined ? provider : input.provider,
                 }),
               }
             : { action: 'install', ...profile },

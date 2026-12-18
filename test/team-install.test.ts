@@ -544,6 +544,11 @@ test('guided claim stores the verified workspace and chosen provider, including 
   secondary.ids=['gpt-updated'];
   assert.deepEqual(await saveDirectory(workspaceId),{owner:true,provider:'openai'});
   await assert.rejects(save({...deployment,model:'claude-first'}));
+  const changeDefault=(previousModel:string)=>teamClient(host,secret)({action:'change-default',scope,current:{workspaceId,provider:'anthropic'},previousModel,deployment:{provider:'openai',workspaceId,model:'gpt-updated',directory:secondary}})
+  await assert.rejects(changeDefault('claude-stale'))
+  assert.equal((await changeDefault('claude-selected')).model,'gpt-updated')
+  await assert.rejects(changeDefault('claude-selected'))
+  await teamClient(host,secret)({action:'change-default',scope,current:{workspaceId,provider:'openai'},previousModel:'gpt-updated',deployment})
   await initial.server.close();
   const restart = await start();
   await restart.server.ready;

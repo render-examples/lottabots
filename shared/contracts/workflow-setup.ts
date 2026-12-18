@@ -39,6 +39,8 @@ export type WorkflowSetupState = {
   canSwitch: boolean;
   commit: string;
   slug: string;
+  defaultModel?: string;
+  maintenance?: 'updating' | 'restoring' | 'complete' | 'failed';
   revision: string;
   status: 'idle' | 'saving' | 'building' | 'registering' | 'ready' | 'failed' | 'uncertain';
   identity?: WorkflowIdentity;

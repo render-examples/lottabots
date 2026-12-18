@@ -4,7 +4,10 @@ import { tenantContext } from '../tenancy/capability.ts';
 import { data, json } from '../http/primitives.ts';
 import { record } from '../../shared/contracts/validation.ts';
 import type { TeamClient } from './client.ts';
-import { normalizeModelSelection } from '../../shared/contracts/model-settings.ts';
+import { publicModelId } from '../../shared/contracts/model-directory.ts';
+import { finishConnectionUpdate } from './connection-update.ts';
+import type { WorkflowSetupState } from '../../shared/contracts/workflow-setup.ts';
+import { isModelProvider, normalizeModelSelection } from '../../shared/contracts/model-settings.ts';
 import { deploymentSettings } from './deployment.ts';
 import { loadModelCatalog, qualifiedSelection } from '../providers/catalog.ts';
 import type { RuntimeConfig, WorkspaceApp } from '../runtime-types.ts';
@@ -66,6 +69,12 @@ export async function teamTaskControl(
     publishDirectory(choice.directory);
     for (const { lab } of workspaces()) lab.store.defaultModel = model;
   }
+  let maintenance: WorkflowSetupState['maintenance'];
+  const visibleState = (state: WorkflowSetupState) => ({
+    ...state,
+    maintenance,
+    defaultModel: publicModelId(state.provider, config.model),
+  });
   let changing = false,
     publishing = false;
   return {
@@ -98,7 +107,7 @@ export async function teamTaskControl(
             state === setup?.currentState
           )
             publishDirectory(state.directory);
-          return json(res, 200, state ?? null);
+          return json(res, 200, state ? visibleState(state) : null);
         } catch {
           return json(res, 502, {
             error: 'Could not check the Workflow. Check its status in Render.',
@@ -111,6 +120,132 @@ export async function teamTaskControl(
       // A verified, revision-bound worker result is the only source of new model IDs.
       if (publishing)
         return json(res, 409, { error: 'Wait for the provider list to finish saving.' });
+      if (changing) return json(res, 409, { error: 'Another team change is in progress.' });
+      if (input.action === 'change-default') {
+        const { provider, model, revision } = input;
+        const state = setup.currentState;
+        if (
+          !enabled ||
+          !state.canSwitch ||
+          !state.identity ||
+          !setup.canEnable ||
+          state.provider !== config.modelProvider ||
+          !isModelProvider(provider) ||
+          typeof model !== 'string' ||
+          revision !== state.revision ||
+          input.previousModel !== config.model
+        )
+          return json(res, 409, {
+            error: 'Your team settings changed. Refresh and choose a model again.',
+          });
+        const directory =
+          config.modelDirectories?.[provider] ??
+          (config.modelDirectory?.provider === provider ? config.modelDirectory : undefined);
+        if (!directory?.ids.includes(model))
+          return json(res, 400, { error: 'Refresh this provider and choose an available model.' });
+        const workspaceId = state.identity.workspaceId;
+        const choice = deploymentSettings({ provider, model, workspaceId, directory });
+        publishing = true;
+        try {
+          qualifiedSelection(normalizeModelSelection({ provider, model }), catalog);
+          if (!(await authorize())) return json(res, 403, { error: 'Owner session required.' });
+          const saved = await service({
+            action: 'change-default',
+            scope,
+            current: { workspaceId, provider: state.provider },
+            previousModel: config.model,
+            deployment: choice,
+          });
+          if (saved.owner !== true || saved.provider !== provider || saved.model !== model)
+            throw Error();
+          setup.setDefault(provider);
+          config.modelProvider = provider;
+          applyChoice(choice);
+          for (const { lab } of workspaces()) lab.store.changes.publish('access');
+          return json(res, 200, visibleState(setup.currentState));
+        } catch {
+          return json(res, 409, {
+            error:
+              'Could not confirm the default. Check the provider and refresh your team settings.',
+          });
+        } finally {
+          publishing = false;
+        }
+      }
+      if (input.action === 'update-connection') {
+        const state = setup.currentState;
+        if (
+          !enabled ||
+          !state.identity ||
+          state.provider !== config.modelProvider ||
+          !setup.canUpdate(input)
+        )
+          return json(res, 409, {
+            error: 'Check the IDs and refresh the connection before updating.',
+          });
+        const workspaceId = state.identity.workspaceId;
+        changing = true;
+        let accepted = false;
+        try {
+          if (await busy(workspaces()))
+            return json(res, 409, {
+              error:
+                'Finish or cancel running tasks and stop active sandboxes before updating. No settings have changed.',
+            });
+          if (!(await authorize())) return json(res, 403, { error: 'Owner session required.' });
+          // A restart in the middle of a release must leave execution off.
+          const paused = await service({ action: 'set-tasks', scope, enabled: false });
+          if (paused.owner !== true || paused.enabled !== false) throw Error();
+          setEnabled(false);
+          maintenance = 'updating';
+          const payload = { ...input };
+          delete payload.action;
+          if (input.provider !== state.provider) payload.action = 'release-provider';
+          const release = await setup.release(payload, authorize);
+          if (release.code !== 200) {
+            maintenance = 'failed';
+            return json(res, release.code, release.body);
+          }
+          accepted = true;
+          void finishConnectionUpdate(setup, setup.currentState, authorize, async (directory) => {
+            const saved = await service({
+              action: 'save-directory',
+              scope,
+              current: { workspaceId, provider: state.provider },
+              directory,
+            });
+            if (
+              saved.owner !== true ||
+              saved.provider !== directory.provider ||
+              !(await authorize())
+            )
+              throw Error();
+            publishDirectory(directory);
+            maintenance = 'restoring';
+            const restored = await service({ action: 'set-tasks', scope, enabled: true });
+            if (restored.owner !== true || restored.enabled !== true) throw Error();
+            setEnabled(true);
+            maintenance = 'complete';
+          })
+            .catch(async () => {
+              maintenance = 'failed';
+              if (isReady()) setEnabled(await readEnabled(service).catch(() => false));
+            })
+            .finally(() => {
+              changing = false;
+            });
+          return json(res, 202, visibleState(setup.currentState));
+        } catch {
+          maintenance = 'failed';
+          setEnabled(await readEnabled(service).catch(() => false));
+          return json(res, 503, {
+            error: 'Could not confirm this update. Check your Workflow in Render.',
+          });
+        } finally {
+          if (!accepted) changing = false;
+        }
+      }
+      maintenance = undefined;
       if (input.action === 'publish-provider') {
         const state = setup.currentState;
         const directory = state.directory;
@@ -152,7 +287,7 @@ export async function teamTaskControl(
         const result = await setup.test(input, authorize);
         return json(res, result.code, result.body);
       }
-      if (enabled || changing)
+      if (enabled)
         return json(res, 409, { error: 'Turn off bot tasks and wait for pending changes first.' });
       changing = true;
       try {
@@ -270,6 +405,7 @@ export async function teamTaskControl(
         if (result.owner !== true) return denied();
         if (result.enabled !== next) throw Error('Task setting not confirmed');
         if (choice) applyChoice(choice);
+        maintenance = undefined;
         setEnabled(next);
         return json(res, 200, { enabled });
       } catch {

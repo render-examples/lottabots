@@ -211,6 +211,28 @@ export async function administer(settings: Installation, raw: unknown) {
       if (updated.rowCount !== 1) throw Error('Installation changed');
       return { owner: true, provider: next.provider };
     }
+    if (input.action === 'change-default') {
+      const current = deploymentSettings(input.current);
+      const next = deploymentSettings(input.deployment);
+      if (!next.directory || next.workspaceId !== current.workspaceId || next.directories)
+        throw Error('Missing model choice');
+      const result = await client.query(
+        `UPDATE team_owner SET deployment=deployment || $1::jsonb
+         WHERE singleton AND tasks_enabled AND deployment->>'provider'=$2
+         AND deployment->>'workspaceId'=$3 AND deployment->>'model'=$4
+         AND COALESCE(deployment->'directories'->($5::text),CASE WHEN $5=$2 THEN deployment->'directory' END)=$6::jsonb`,
+        [
+          next,
+          current.provider,
+          current.workspaceId,
+          input.previousModel,
+          next.provider,
+          next.directory,
+        ],
+      );
+      if (result.rowCount !== 1) throw Error('Installation changed');
+      return { owner: true, provider: next.provider, model: next.model };
+    }
     if (input.action === 'enable-model') {
       const deployment = deploymentSettings(input.deployment);
       if (!deployment.directory) throw Error('Missing model choice');

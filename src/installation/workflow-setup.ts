@@ -264,6 +264,34 @@ export function createWorkflowSetup(
       }
       return state;
     },
+    canUpdate(input: Record<string, unknown>) {
+      const { action, ...fields } = input;
+      const next = input.provider;
+      return (
+        action === 'update-connection' &&
+        isModelProvider(next) &&
+        (canSwitch || next === provider) &&
+        state.revision === input.revision &&
+        !!state.identity &&
+        !pending() &&
+        state.connection !== 'checking' &&
+        state.status !== 'uncertain' &&
+        !!variables(next, fields, canSwitch)
+      );
+    },
+    setDefault(next: ModelProvider) {
+      provider = next;
+      state = {
+        provider,
+        canSwitch,
+        commit,
+        slug: client.slug,
+        revision: randomUUID(),
+        status: 'idle',
+        identity: state.identity,
+      };
+      current = undefined;
+    },
     async select(
       input: Record<string, unknown>,
       save: (previous: ModelProvider, next: ModelProvider, workspace: string) => Promise<boolean>,
