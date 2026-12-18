@@ -50,7 +50,8 @@ for (const searchable of [true, false]) {
             m === ids[0]
               ? {
                   status: 'incompatible',
-                  modelIssue: 'image',
+                  modelIssue: searchable ? 'output_limit' : 'limit',
+                  step: searchable ? 'coding_agent' : 'unexpected',
                   directory: { provider, ids: ['vendor/untrusted'] },
                 }
               : {
@@ -82,7 +83,8 @@ for (const searchable of [true, false]) {
         (error: unknown) => {
           assert(error instanceof ModelTestFailure);
           assert.equal(error.state.failedModel, ids[0]);
-          assert.equal(error.state.modelIssue, 'image');
+          assert.equal(error.state.modelIssue, searchable ? 'output_limit' : 'limit');
+          assert.equal(error.state.modelStep, searchable ? 'coding_agent' : undefined);
           assert.deepEqual(error.state.directory?.ids, ids);
           assert.equal(error.state.directory?.checks, undefined);
           assert.notEqual(error.state.revision, list.revision);
@@ -110,6 +112,7 @@ for (const searchable of [true, false]) {
       assert.equal(success.connection, 'verified');
       assert.equal(success.failedModel, undefined);
       assert.equal(success.modelIssue, undefined);
+      assert.equal(success.modelStep, undefined);
       assert.deepEqual(
         success.directory?.checks?.map((c) => c.model),
         [selected],
@@ -219,3 +222,72 @@ test('pinned model checks tolerate optional SDK hints without allowing a fallbac
   assert.equal(request.parallel_tool_calls, false);
   assert.equal(record(route({ reasoning: { effort: 'high' } }).provider).require_parameters, true);
 });
+
+for (const issue of ['output_limit', 'context_limit']) {
+  test('OpenRouter uses the bot budget and stops on ' + issue + ' at the image step', async () => {
+    let calls = 0;
+    const result = await testProviderConnection(
+      {
+        provider,
+        nonce: randomUUID(),
+        workflowId: workflow.id,
+        workspaceId,
+        verifyModel: target,
+        confirmed: true,
+      },
+      {
+        env: { OPENROUTER_API_KEY: randomUUID() },
+        fetch: async (url, init) => {
+          if (String(url).endsWith('/key')) return Response.json({});
+          if (String(url).endsWith('/models/user'))
+            return Response.json({ data: [{ id: target, supported_parameters: ['tools'] }] });
+          if (String(url).endsWith('/endpoints'))
+            return Response.json({
+              data: {
+                endpoints: [
+                  { model_id: target, tag: 'vendor', status: 0, supported_parameters: ['tools'] },
+                ],
+              },
+            });
+          calls++;
+          const body = record(JSON.parse(String(init?.body)));
+          assert.equal(body.max_output_tokens, 4096);
+          if (calls === 2) {
+            assert.match(JSON.stringify(body.input), /data:image\/png/);
+            if (issue === 'context_limit')
+              return Response.json({ error: { code: 'context_length_exceeded' } }, { status: 400 });
+          }
+          const status = calls === 1 ? 'completed' : 'incomplete';
+          const response = {
+            id: 'resp_' + calls,
+            model: target,
+            status,
+            output:
+              calls === 1
+                ? [
+                    {
+                      type: 'function_call',
+                      name: 'computer',
+                      id: 'fc_test',
+                      call_id: 'call_test',
+                      arguments: JSON.stringify({ action: 'screenshot' }),
+                      status: 'completed',
+                    },
+                  ]
+                : [],
+            ...(calls === 2 ? { incomplete_details: { reason: 'max_output_tokens' } } : {}),
+            usage: { input_tokens: 40, output_tokens: 4096, total_tokens: 4136 },
+          };
+          return new Response(
+            'data: ' + JSON.stringify({ type: 'response.' + status, response }) + '\n\n',
+            { headers: { 'content-type': 'text/event-stream' } },
+          );
+        },
+      },
+    );
+    assert.equal(calls, 2);
+    assert.equal(record(result).step, 'coding_agent');
+    assert.equal(record(result).modelIssue, issue);
+    assert.equal(record(result).checkedModel, undefined);
+  });
+}

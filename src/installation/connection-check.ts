@@ -24,7 +24,7 @@ type Check = WorkflowIdentity & {
 };
 type Outcome = Pick<
   WorkflowSetupState,
-  'connection' | 'subject' | 'directory' | 'candidateSearch' | 'modelIssue'
+  'connection' | 'subject' | 'directory' | 'candidateSearch' | 'modelIssue' | 'modelStep'
 >;
 
 // Fixed, no-retry diagnostic. An owner cannot supply a task, run ID, or arbitrary arguments.
@@ -79,6 +79,11 @@ export async function pollCheck(client: Client, check: Check): Promise<Outcome> 
   if (check.verifyModel && connection === 'incompatible')
     return {
       connection: 'incompatible',
+      ...(result.step === 'computer' ||
+      result.step === 'coding_agent' ||
+      result.step === 'web_search'
+        ? { modelStep: result.step }
+        : {}),
       ...(isModelTestIssue(result.modelIssue) ? { modelIssue: result.modelIssue } : {}),
     };
   if (connection !== 'verified' && connection !== 'rejected' && connection !== 'missing')

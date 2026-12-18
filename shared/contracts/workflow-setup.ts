@@ -32,7 +32,9 @@ export const modelTestFailures = [
   'image',
   'replay',
   'listing',
-  'limit',
+  'limit', // Older Workflows merged the two limits.
+  'output_limit',
+  'context_limit',
   'request',
   'schema',
   'response',
@@ -74,6 +76,7 @@ export type WorkflowSetupState = {
   candidateSearch?: true;
   failedModel?: string;
   modelIssue?: ModelTestIssue;
+  modelStep?: 'computer' | 'coding_agent' | 'web_search';
   providerVault?: 2;
   directory?: import('./model-directory.ts').ModelDirectory;
   subject?: string;

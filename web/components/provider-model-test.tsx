@@ -18,11 +18,21 @@ const issueText: Record<ModelTestIssue, string> = {
     'The model didn’t return the expected tool call after the sample image. Try another model.',
   replay: 'The model didn’t use the previous tool result as expected. Try another model.',
   listing: 'The model couldn’t be confirmed in the latest list. Refresh from Connection settings.',
-  limit: 'The test reached a token limit before it could verify tool use.',
+  limit: 'The test hit a token limit. Tool support is still unknown.',
+  output_limit:
+    'The model ran out of response tokens. You can test it again or choose another model.',
+  context_limit:
+    'The test input was too large for this model. Choose a model with a larger context window.',
   request: 'The provider rejected the test request. Tool support is still unknown.',
   schema: 'The provider rejected the bot’s tool definitions. Tool support is still unknown.',
   response: 'Bot Hub couldn’t read a complete response. Tool support is still unknown.',
   filtered: 'The provider filtered the test response. Tool support is still unknown.',
+};
+
+const progress = {
+  computer: 'The test stopped at the first tool call.',
+  coding_agent: 'The screenshot call worked. The test stopped while reading the image.',
+  web_search: 'The screenshot and image checks passed. The test stopped at the final tool call.',
 };
 
 type Props = {
@@ -37,10 +47,13 @@ export function ProviderModelTest({ result, saved, searchAvailable, onTest, onSe
   const directory = result.directory;
   const failed = result.failedModel;
   const models = testCandidates(directory?.ids ?? [], result.candidateSearch);
-  const [query, search] = useState('');
+  const issue = result.modelIssue;
+  const limited = issue === 'limit' || issue === 'output_limit' || issue === 'context_limit';
+  const retry = limited && issue !== 'context_limit' && failed ? failed : '';
+  const [query, search] = useState(models.indexOf(retry) >= maxModelChoices ? retry : '');
   const [selected, choose] = useState(
     failed
-      ? ''
+      ? retry
       : (models.find((m) => !directory?.checks?.some((c) => c.model === m)) ?? models[0] ?? ''),
   );
   if (!directory) return null;
@@ -50,16 +63,24 @@ export function ProviderModelTest({ result, saved, searchAvailable, onTest, onSe
   const candidate = visible.includes(selected) ? selected : '';
   return (
     <>
-      <h3>{failed ? 'Choose another model' : 'Test a ' + label + ' model'}</h3>
+      <h3>
+        {limited
+          ? 'Test incomplete'
+          : failed
+            ? 'Choose another model'
+            : 'Test a ' + label + ' model'}
+      </h3>
       <div className="provider-test-summary">
         <strong>
           {saved ? 'Your ' + label + ' key is saved.' : label + ' accepted your credentials.'}
         </strong>
         {failed ? (
           <p role="alert">
-            <b>{failed}</b> didn’t pass the test.{' '}
-            {result.modelIssue
-              ? issueText[result.modelIssue]
+            <b>{failed}</b>
+            {limited ? <br /> : ' didn’t pass the test. '}
+            {limited && result.modelStep && progress[result.modelStep] + ' '}
+            {issue
+              ? issueText[issue]
               : 'The check couldn’t confirm tool support. You can try again or pick another model.'}
           </p>
         ) : (
@@ -101,7 +122,7 @@ export function ProviderModelTest({ result, saved, searchAvailable, onTest, onSe
               />
               <span>{model}</span>
               {failed === model ? (
-                <small>Test failed</small>
+                <small>{limited ? 'Incomplete' : 'Test failed'}</small>
               ) : directory.checks?.some((c) => c.model === model) ? (
                 <small>Previously tested</small>
               ) : null}

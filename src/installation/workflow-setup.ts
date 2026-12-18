@@ -406,6 +406,7 @@ export function createWorkflowSetup(
         candidateSearch: model === undefined ? undefined : previous.candidateSearch,
         failedModel: undefined,
         modelIssue: undefined,
+        modelStep: undefined,
         directory: undefined,
         subject: undefined,
       };
@@ -470,6 +471,7 @@ export function createWorkflowSetup(
         candidateSearch: undefined,
         failedModel: undefined,
         modelIssue: undefined,
+        modelStep: undefined,
         subject: undefined,
         revision: randomUUID(),
         status: 'saving',

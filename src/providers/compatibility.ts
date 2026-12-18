@@ -48,7 +48,7 @@ function probeIssue(error: unknown): ModelTestIssue | undefined {
   if (error.kind === 'quota' || error.httpStatus === 402) return 'credits';
   if (error.httpStatus === 401 || error.httpStatus === 403) return 'access';
   if (error.httpStatus === 429) return 'rate';
-  if (error.kind === 'context_limit' || error.kind === 'output_limit') return 'limit';
+  if (error.kind === 'context_limit' || error.kind === 'output_limit') return error.kind;
   if (error.httpStatus === 404) return 'route';
   if (error.kind === 'timeout' || error.kind === 'transport' || (error.httpStatus ?? 0) >= 500)
     return 'service';
@@ -137,23 +137,25 @@ export async function exerciseTools(
     let trace: DebugTrace | undefined;
     let result: ModelResult;
     try {
+      // Inherit the same first-turn output budget as real bot requests.
       result = await client({
         system:
           'Compatibility test with simulated tools and public sample data. Make exactly one tool call. ' +
           instructions[name],
         messages: structuredClone(messages),
         tools,
-        maxOutputTokens: 1024,
         onDiagnostic: (event) => {
           trace = debugTrace(event);
         },
       });
     } catch (error) {
       const issue =
-        trace?.reason === 'invalid_tool_schema' ||
-        trace?.providerCode === 'invalid_function_parameters'
-          ? 'schema'
-          : probeIssue(error);
+        trace?.providerCode === 'context_length_exceeded'
+          ? 'context_limit'
+          : trace?.reason === 'invalid_tool_schema' ||
+              trace?.providerCode === 'invalid_function_parameters'
+            ? 'schema'
+            : probeIssue(error);
       if (!issue) throw error;
       throw new ProbeError(issue, name, trace);
     }
