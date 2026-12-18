@@ -860,6 +860,13 @@
     width: auto;
   }
 }
+.owner-dialog .provider-key-help {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
 .owner-dialog .workflow-setup .setup-destination {
   display: inline-flex;
   align-items: center;

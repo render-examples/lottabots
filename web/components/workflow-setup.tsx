@@ -150,7 +150,7 @@ export function ProviderDialog({
         });
         const encrypted = await encryptProviderKey(key, challenge);
         key = undefined;
-        setPhase('Saving the key in OpenBao…');
+        setPhase('Saving your team’s API key…');
         current = await send({
           action: 'save-provider-key',
           provider: selected,
@@ -370,7 +370,7 @@ export function ProviderDialog({
                 {inline && requiresCheck(selected) && (
                   <details open={!initial || !enabled} className="connection-options">
                     <summary>
-                      {initial && enabled ? 'Replace the team key' : 'Save a key in OpenBao'}
+                      {initial && enabled ? 'Replace the team API key' : 'Add a team API key'}
                     </summary>
                     <form
                       method="post"
@@ -386,6 +386,10 @@ export function ProviderDialog({
                         if (key) void start(enabled ? 'check' : 'existing', undefined, key);
                       }}
                     >
+                      <p>
+                        Your team can use {label} without seeing the key. Render Bots stores it in
+                        OpenBao, a private vault set up automatically in your Render workspace.
+                      </p>
                       <label>
                         {label} API key
                         <input
@@ -397,17 +401,21 @@ export function ProviderDialog({
                           maxLength={1024}
                         />
                       </label>
-                      <EncryptionNotice />
-                      <a
-                        className="setup-destination"
-                        href={keyLinks[selected]}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Get a key from {selected === 'gemini' ? 'Google AI Studio' : 'OpenRouter'} ↗
-                      </a>
+                      <div className="provider-key-help">
+                        <EncryptionNotice />
+                        <a
+                          className="setup-destination"
+                          href={keyLinks[selected]}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Get a key from {selected === 'gemini' ? 'Google AI Studio' : 'OpenRouter'}{' '}
+                          ↗
+                        </a>
+                      </div>
                       <p>
-                        Your app decrypts the key briefly to save it in OpenBao. The Workflow reads it to call {label}.
+                        The app briefly decrypts the key to save it. The Workflow retrieves it from
+                        the vault when it calls {label}.
                       </p>
                       <small>
                         Saving replaces the team’s {label} key even if the check fails.{' '}
@@ -464,8 +472,8 @@ export function ProviderDialog({
                         <summary>Use a Workflow environment variable</summary>
                         <p>
                           Add <code>{selected.toUpperCase()}_API_KEY</code> and release the Workflow
-                          in Render. Return here to check the connection. A saved vault key takes
-                          precedence.
+                          in Render. Return here to check the connection. If you saved a team API
+                          key here, the Workflow uses that key instead.
                         </p>
                         <EnvironmentLink state={state} />
                       </details>

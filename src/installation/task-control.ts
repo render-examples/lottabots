@@ -199,7 +199,9 @@ export async function teamTaskControl(
               ).includes(k),
           )
         )
-          return json(res, 409, { error: 'Check the vault and refresh Team settings.' });
+          return json(res, 409, {
+            error: 'The app couldn’t start a secure save. Refresh Team settings and try again.',
+          });
         publishing = true;
         try {
           if (!(await authorize())) return json(res, 403, { error: 'Owner access required.' });

@@ -135,8 +135,8 @@ The web service signs its HTTPS address for each run. The Workflow verifies that
 | --- | --- | --- | --- |
 | `openai` | `OPENAI_IDENTITY_PROVIDER_ID`, `OPENAI_SERVICE_ACCOUNT_ID` | `OPENAI_MODEL` | Workload identity only. Set up trust for the Workflow service account. |
 | `anthropic` | `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_MODE=api-key`, or workload identity | `ANTHROPIC_MODEL` | For workload identity use the federation settings below. |
-| `gemini` | `GEMINI_API_KEY` | `GEMINI_MODEL` | Use OpenBao or the Workflow variable, then test a model. |
-| `openrouter` | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` | Use OpenBao or the Workflow variable. Testing pins one upstream route. |
+| `gemini` | `GEMINI_API_KEY` | `GEMINI_MODEL` | Use the team API key or the Workflow variable, then test a model. |
+| `openrouter` | `OPENROUTER_API_KEY` | `OPENROUTER_MODEL` | Use the team API key or the Workflow variable. Testing pins one upstream route. |
 
 For Anthropic workload identity, use `ANTHROPIC_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The app sets the auth mode for you. Remove federation settings in the Dashboard before switching to an API key. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
 
@@ -150,8 +150,10 @@ Open **Team settings → Model providers** and click **Refresh** next to the pro
 
 ### Shared tools for Gemini and OpenRouter
 
-1. Choose **Gemini** or **OpenRouter** under **Team settings → Model providers**. Use the link to get an API key. On Save, the browser encrypts the key with a one-time public key from the authenticated app and sends the encrypted payload over HTTPS. The app runtime decrypts it in memory and writes it to OpenBao over pinned TLS. This protects the request body across internal HTTP hops. You still need to trust the served JavaScript, the app runtime, the Workflow and their administrators. The Workflow reads it for model calls. Protect both services and restrict Render administration access.
-2. Select **Save and find models**. First-time setup also releases the Workflow. Later key changes take effect on the next request without a restart. Saving immediately replaces the team key. A failed provider check does not roll back a save. A vault key takes precedence over the Workflow variable. Use **Use an existing key** to check a previously configured connection without replacing it.
+Render Bots automatically sets up [OpenBao](#private-vault), a private vault in your Render workspace. You don’t need a separate account. Your teammates can use the provider without seeing its API key.
+
+1. Choose **Gemini** or **OpenRouter** under **Team settings → Model providers**. Under **Add a team API key**, follow the link to get a key from the provider and paste it into the form.
+2. Select **Save, release and find models** for the first connection or **Save and find models** if bots are already enabled. Saving immediately replaces any previous team key, even if the check fails. The Workflow uses the saved key on its next request, ahead of any Workflow variable. To check a connection without replacing the key, choose **Use an existing key**.
 3. Pick one candidate and choose **Test and connect**. This may incur Workflow charges and up to three model calls with a synthetic image and simulated tool results. The test checks tool calling, image replay and structured arguments. It never starts a sandbox, executes commands or searches the web. It cannot guarantee that a real task will succeed. OpenRouter must provide a specific route that supports tools.
 4. Choose the tested model in Bot settings or finish first-time setup. Test again within 30 days to keep starting new tasks. **Refresh** lists models without running paid model tests. Web search on these models is optional and requires `BRAVE_SEARCH_API_KEY` on the web service.
 
@@ -191,6 +193,10 @@ The browser wizard and invitation links use personal keys. OIDC is a separate, a
 ## Operations
 
 ### Private vault
+
+OpenBao is the private vault that Render Bots sets up in your Render workspace. It stores team API keys for Gemini and OpenRouter and encrypts bot secrets.
+
+When you save a team API key, your browser encrypts it with a one-time public key from the authenticated app and sends it over HTTPS. The app decrypts it in memory and writes it to OpenBao over pinned TLS. The Workflow retrieves the key to call the provider. This protects the request body across internal HTTP hops. You still need to trust the served JavaScript, the app runtime, the Workflow and their administrators. Protect both services and restrict Render administration access.
 
 The Blueprint creates a private OpenBao service and a 1 GB Raft disk. It generates the static seal seed, AppRole secrets and separate TLS bootstrap secrets. The vault generates a fresh TLS key at boot. Each client verifies the certificate’s public key against its own authenticated pin before sending credentials over TLS. The web role can encrypt and decrypt bot secrets and write provider keys. The Workflow role can read only the Gemini and OpenRouter entries. Provider keys are separate from bot secrets and never supplied to sandbox guests.
 
