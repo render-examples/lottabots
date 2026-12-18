@@ -1,3 +1,4 @@
+import {encryptSubmission} from '../web/lib/encrypt-submission.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -108,7 +109,17 @@ test('operator HTTP authentication, CSRF, size bounds, and write-only response',
  const login=await request('/login',{password:config.password});cookie=login.headers.get('set-cookie').split(';')[0];
  assert.equal((await request(path+'/setup',{source:'base',requestId:randomUUID()},'https://evil.example')).status,403);
  assert.equal((await request(path+'/setup',{source:'base',requestId:randomUUID()})).status,200);
- const saved=await request(path+'/create',{credential:configCredential(),value:canary,requestId:randomUUID()});assert.equal(saved.status,200);assert.ok(!(await saved.text()).includes(canary));
+ const create={credential:configCredential(),requestId:randomUUID()};
+ assert.equal((await request(path+'/create',{...create,value:canary})).status,400);
+ const challenge=await request(path+'/challenge',{...create,action:'create'});
+ assert.equal(challenge.headers.get('cache-control'),'no-store');
+ const encrypted=await encryptSubmission(canary,await challenge.json(),'bot-secret+jwe');
+ const saved=await request(path+'/create',{...create,encrypted});assert.equal(saved.status,200);assert.ok(!(await saved.text()).includes(canary));
+ const update={credential:configCredential(),requestId:randomUUID()};
+ const second=await request(path+'/challenge',{...update,action:'update'});
+ const replacement=await encryptSubmission(canary,await second.json(),'bot-secret+jwe');
+ assert.equal((await request(path+'/update',{...update,encrypted:replacement})).status,200);
+ assert.equal((await request(path+'/update',{...update,requestId:randomUUID()})).status,200);
  const oversized=await request(path+'/create',{value:canary.repeat(2000)});assert.equal(oversized.status,400);assert.ok(!(await oversized.text()).includes(canary));
  assert.equal((await request('/api/bots/maker/credentials')).status,200);assert.equal((await request('/api/bots/missing/credentials')).status,400);
  function configCredential(){return {id:'github',domain:'api.github.com',enabled:true,methods:['GET'],paths:['/user'],injection:{type:'header',name:'Authorization'}}}

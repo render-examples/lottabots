@@ -1,3 +1,4 @@
+import { EncryptionNotice } from './encryption-notice';
 import { encryptProviderKey } from '../lib/key-submission';
 import { requiresCheck } from '../../shared/contracts/model-directory';
 import { modelShortlist } from '../../shared/contracts/model-shortlist';
@@ -396,6 +397,7 @@ export function ProviderDialog({
                           maxLength={1024}
                         />
                       </label>
+                      <EncryptionNotice />
                       <a
                         className="setup-destination"
                         href={keyLinks[selected]}
@@ -405,8 +407,7 @@ export function ProviderDialog({
                         Get a key from {selected === 'gemini' ? 'Google AI Studio' : 'OpenRouter'} ↗
                       </a>
                       <p>
-                        Your browser encrypts the key before sending it. Your app decrypts it
-                        briefly to save it in OpenBao. The Workflow reads it to call {label}.
+                        Your app decrypts the key briefly to save it in OpenBao. The Workflow reads it to call {label}.
                       </p>
                       <small>
                         Saving replaces the team’s {label} key even if the check fails.{' '}

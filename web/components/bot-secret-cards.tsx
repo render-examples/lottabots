@@ -1,8 +1,10 @@
+import {EncryptionNotice} from './encryption-notice'
+import {protectBotSecret} from '../lib/bot-secret'
 import {repairInterval} from '../lib/live-queries';
 import {RefreshButton} from './refresh-button'
 import {useRef,useState} from 'react'
 import {useQuery,useQueryClient} from '@tanstack/react-query'
-import {KeyRound,ShieldCheck} from 'lucide-react'
+import {KeyRound} from 'lucide-react'
 import type {Workspace} from '../../shared/contracts/workspace'
 import type {BotCredentialState} from '../../shared/contracts/bot-credentials'
 import type {SecretRequest,VaultState,SecretSubmission} from '../../shared/contracts/vault'
@@ -20,7 +22,7 @@ function SecretPanel({botId,botName,manager}:Props&{manager:boolean}){
  const client=useQueryClient()
  const path=`/api/bots/${encodeURIComponent(botId)}/vault`
  const query=useQuery({queryKey:['bot-vault',botId],queryFn:({signal})=>scope.json<VaultState>(path,undefined,signal),retry:false,refetchInterval:()=>repairInterval(scope,5000)})
- async function operate(action:string,input:Record<string,unknown>){
+ async function operate(action:string,input:Record<string,unknown>,value?:string){
   if(locked.current)return false
   locked.current=true;cancelled.current=false;setBusy(true);setNotice('')
   try{
@@ -39,7 +41,8 @@ function SecretPanel({botId,botName,manager}:Props&{manager:boolean}){
      setNotice('Setting up private API access…')
     }
    }
-   const response=await scope.json<SecretSubmission>(path+'/'+action,{...input,...(action==='save'&&replaceSandbox?{deferConnection:true}:{})});scope.assertActive()
+   const payload=action==='save'?await protectBotSecret(scope,path,action,{...input,...(replaceSandbox?{deferConnection:true}:{})},value??''):input
+   const response=await scope.json<SecretSubmission>(path+'/'+action,payload);scope.assertActive()
    if(action==='save'&&replaceSandbox){
     setNotice('Saved. Preparing private API access…');await scope.json(`/api/bots/${encodeURIComponent(botId)}/stop`,{});scope.assertActive()
     await scope.json(path+'/connect',{id:response.secret.id});scope.assertActive()
@@ -52,7 +55,7 @@ function SecretPanel({botId,botName,manager}:Props&{manager:boolean}){
  const secrets=query.data?.secrets||[],request=requests[0]
  if(!manager&&!request&&!notice)return null
  return <section className="bot-secret-cards" aria-label={`Secrets for ${botName}`}>
- {!manager&&request&&<SecretCapture key={request.id} request={request} botName={botName} busy={busy||!query.data?.capabilities?.automaticConnection} remaining={requests.length-1} save={async value=>(await operate('save',{id:request.id,value}))?'saved':cancelled.current?'cancelled':'unknown'} cancel={()=>void operate('cancel',{id:request.id})}/>}
+ {!manager&&request&&<SecretCapture key={request.id} request={request} botName={botName} busy={busy||!query.data?.capabilities?.automaticConnection} remaining={requests.length-1} save={async value=>(await operate('save',{id:request.id},value))?'saved':cancelled.current?'cancelled':'unknown'} cancel={()=>void operate('cancel',{id:request.id})}/>}
  {manager&&<div className="saved-secrets"><header className="secret-manager-heading"><button type="button" className="secret-manager-toggle" aria-expanded={expanded} aria-controls={`secret-list-${botId}`} onClick={()=>setExpanded(!expanded)}><KeyRound size={16} aria-hidden="true"/><strong>Secrets</strong><span>{secrets.length} saved</span><Icon name="chevron" size={14}/></button><RefreshButton className="notes-icon" label="Refresh secrets" disabled={busy||query.isPending} onRefresh={()=>query.refetch()}/></header>
  <div className="saved-secrets-list" id={`secret-list-${botId}`} hidden={!expanded}>
  {query.error&&<p role="alert">Could not load saved secrets.</p>}
@@ -74,13 +77,13 @@ function SecretPanel({botId,botName,manager}:Props&{manager:boolean}){
 }
 function AccessSummary({request}:{request:{access?:SecretRequest['access']}}){const a=request.access;return a?<p className="secret-access">{a.domain} · {a.methods.join(', ')} · {a.paths.join(', ')||'All paths'}<br/>{a.injection.name} · {a.injection.template&&a.injection.template!=='${SECRET}'?a.injection.template.replace(' ${SECRET}','')+' token':'Raw value'}</p>:null}
 function SecretCapture({request,botName,busy,remaining,save,cancel}:{request:SecretRequest;botName:string;busy:boolean;remaining:number;save:(value:string)=>Promise<'saved'|'cancelled'|'unknown'>;cancel:()=>void}){
- const form=useRef<HTMLFormElement>(null),[submitted,setSubmitted]=useState(false),[hasValue,setHasValue]=useState(false)
- return <form ref={form} className="secret-capture" autoComplete="off" onSubmit={event=>{event.preventDefault();const value=String(new FormData(event.currentTarget).get('secret')||'');event.currentTarget.reset();setHasValue(false);setSubmitted(true);void save(value).then(result=>{if(result==='cancelled')setSubmitted(false)})}}>
+ const field=useRef<HTMLInputElement>(null),form=useRef<HTMLFormElement>(null),[submitted,setSubmitted]=useState(false),[hasValue,setHasValue]=useState(false)
+ return <form ref={form} className="secret-capture" autoComplete="off" onSubmit={event=>{event.preventDefault();const value=field.current?.value??'';event.currentTarget.reset();setHasValue(false);setSubmitted(true);void save(value).then(result=>{if(result==='cancelled')setSubmitted(false)})}}>
  <div className="secret-capture-heading"><KeyRound size={16} aria-hidden="true"/><span>Secrets</span>{remaining>0&&<small>{remaining} more</small>}<button type="button" aria-label={`Cancel ${request.name}`} disabled={busy} onClick={()=>{form.current?.reset();cancel()}}><Icon name="close" size={16}/></button></div>
  <label htmlFor={`secret-${request.id}`}>{request.replaces?'Replace ':''}{request.name}</label><p className="secret-purpose">{request.purpose}</p>
- <input id={`secret-${request.id}`} name="secret" type="password" placeholder="Enter secret…" autoComplete="new-password" spellCheck={false} autoCapitalize="none" required maxLength={request.kind==='http-header'?5120:65536} disabled={busy||submitted} onChange={event=>setHasValue(event.currentTarget.value.length>0)}/>
- <div className="secret-capture-footer"><span><ShieldCheck size={14} aria-hidden="true"/>Stored securely · {botName} only</span><button className="secret-submit" type="submit" disabled={busy||submitted||!hasValue}>{submitted?'Saving…':request.kind==='http-header'?'Save and use':'Save securely'}</button></div>
- <details className="secret-details"><summary>Details</summary><p>Excluded from chat and model inputs. {request.kind==='http-header'?'Saving connects this credential to this bot for the API access shown below. If its sandbox needs replacing, you will be asked first.':'Encrypted storage only; no runtime access.'}</p><AccessSummary request={request}/></details>
+ <input id={`secret-${request.id}`} ref={field} type="password" placeholder="Enter secret…" autoComplete="new-password" spellCheck={false} autoCapitalize="none" required maxLength={request.kind==='http-header'?5120:65536} disabled={busy||submitted} onChange={event=>setHasValue(event.currentTarget.value.length>0)}/>
+ <div className="secret-capture-footer"><EncryptionNotice/><button className="secret-submit" type="submit" disabled={busy||submitted||!hasValue}>{submitted?'Saving…':request.kind==='http-header'?'Save and use':'Save securely'}</button></div>
+ <details className="secret-details"><summary>Details</summary><p>Your browser encrypts this secret. The app decrypts it briefly to store it in the vault for {botName} only. The value stays out of chat and model inputs. {request.kind==='http-header'?'Saving connects this credential to this bot for the API access shown below. If its sandbox needs replacing, you will be asked first.':'Encrypted storage only; no runtime access.'}</p><AccessSummary request={request}/></details>
  {submitted&&<p className="secret-notice" role="status">Checking saved state. If saving failed, cancel and request a new input.</p>}
  </form>
 }

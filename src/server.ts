@@ -14,6 +14,7 @@ import { createBotProgressStreams } from './http/bot-progress.ts';
 import { NotificationService } from './notifications/service.ts';
 import { createNotificationTransport } from './notifications/transport.ts';
 import { notificationRoutes } from './http/notifications.ts';
+import { secretSubmissions } from './http/secret-submission.ts';
 import { vaultRoutes } from './http/vault.ts';
 import { modelSettingsRoutes } from './http/model-settings.ts';
 import { credentialRoutes } from './http/credentials.ts';
@@ -168,6 +169,7 @@ export async function createApp(
     },
   });
   const routeContext = {
+    submissions: secretSubmissions(),
     lab,
     store,
     config,
@@ -265,8 +267,8 @@ export async function createApp(
             await owned(() => store.createBot(input, stringField(input.requestId, 'Request ID'))),
           );
         }
-        if (await vaultRoutes(routeContext, req, res, path)) return;
-        if (await credentialRoutes(routeContext, req, res, path)) return;
+        if (await vaultRoutes(routeContext, req, res, path, operatorSession)) return;
+        if (await credentialRoutes(routeContext, req, res, path, operatorSession)) return;
         if (await artifactShareRoutes(routeContext, artifactSharing, req, res, path)) return;
         if (await artifactsRoutes(routeContext, req, res, path)) return;
         if (await workspaceRoutes(routeContext, req, res, path)) return;
