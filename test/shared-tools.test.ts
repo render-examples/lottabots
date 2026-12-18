@@ -41,7 +41,7 @@ for(const selection of selections)test(`${selection.provider} serializes shared 
     assert.ok(Array.isArray(body.tools));assert.equal(body.tools.length,3);
     if(selection.provider!=='anthropic')for(const tool of body.tools){assert.equal(record(tool).type,'function');checkStrictSchema(record(tool).parameters,String(record(tool).name));}
   }
-  if(selection.provider==='openrouter')assert.deepEqual(body.provider,{allow_fallbacks:false,require_parameters:true,only:['openai']});
+  if(selection.provider==='openrouter')assert.deepEqual(body.provider,{allow_fallbacks:false,require_parameters:false,only:['openai']});
 });
 test('catalogue rejects missing parity evidence and ambiguous routes; expiration only affects new selection',()=>{
   const selected=selections.find(s=>s.provider==='openrouter')!,report=fixtureReport(selected);

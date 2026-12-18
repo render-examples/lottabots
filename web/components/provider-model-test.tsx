@@ -6,6 +6,9 @@ import './provider-model-test.css';
 
 const issueText: Record<ModelTestIssue, string> = {
   route: 'No route accepted the test request. Check your provider routing settings.',
+  privacy:
+    'Your provider’s data policy excludes this route. Review your account settings or choose a different model.',
+  parameters: 'No route accepted the requested parameters. Tool support is still unknown.',
   access: 'The provider denied access to this model. Check your account permissions.',
   credits: 'Check your provider’s credits and spending limits before testing again.',
   rate: 'The provider is rate limiting requests. Wait before testing again.',

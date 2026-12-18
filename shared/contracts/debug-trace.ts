@@ -58,6 +58,9 @@ export function debugTrace(value: unknown = {}): DebugTrace {
     [
       'invalid_tool_schema',
       'duplicate_computer_images',
+      'route_privacy',
+      'route_parameters',
+      'route_unavailable',
       'unknown_parameter',
       'missing_required_parameter',
       'unsupported_value',

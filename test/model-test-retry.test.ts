@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { openRouterBody } from '../src/providers/openrouter.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createWorkflowSetup } from '../src/installation/workflow-setup.ts';
@@ -197,4 +198,24 @@ test('OpenRouter probe pins the publisher route and distinguishes a rejected req
   assert.equal(record(result).step, 'computer');
   assert.equal(record(result).httpStatus, 400);
   assert(!JSON.stringify(result).includes(key));
+});
+
+test('pinned model checks tolerate optional SDK hints without allowing a fallback or ignoring effort', () => {
+  const body = {
+    model: 'vendor/chat',
+    include: ['reasoning.encrypted_content'],
+    parallel_tool_calls: false,
+    tools: [{ type: 'function', name: 'computer' }],
+  };
+  const route = (extra: Record<string, unknown>) =>
+    record(JSON.parse(openRouterBody(JSON.stringify({ ...body, ...extra }), 'vendor')));
+  const request = route({});
+  assert.deepEqual(request.provider, {
+    only: ['vendor'],
+    allow_fallbacks: false,
+    require_parameters: false,
+  });
+  assert.deepEqual(request.tools, body.tools);
+  assert.equal(request.parallel_tool_calls, false);
+  assert.equal(record(route({ reasoning: { effort: 'high' } }).provider).require_parameters, true);
 });

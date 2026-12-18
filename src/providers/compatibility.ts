@@ -26,8 +26,14 @@ export function probeFailure(error: unknown) {
   const modelIssue = probeIssue(error);
   if (!(error instanceof ProbeError)) return { modelIssue };
   const { step, trace } = error;
+  const routeIssue =
+    trace?.reason === 'route_privacy'
+      ? 'privacy'
+      : trace?.reason === 'route_parameters'
+        ? 'parameters'
+        : 'route';
   return {
-    modelIssue,
+    modelIssue: modelIssue === 'route' ? routeIssue : modelIssue,
     step,
     httpStatus: trace?.httpStatus,
     reason: trace?.reason,

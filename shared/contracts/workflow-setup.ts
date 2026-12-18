@@ -22,6 +22,8 @@ export function validProviderId(value: unknown): value is string {
 }
 export const modelTestFailures = [
   'route',
+  'privacy',
+  'parameters',
   'access',
   'credits',
   'rate',
