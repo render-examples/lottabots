@@ -172,7 +172,7 @@ for (const provider of ['openai', 'anthropic'] as const)
     async () => {
       const { setup, count, finish } = control(provider);
       const state = await setup.status();
-      assert.deepEqual(state.identity, { workflowId, workspaceId, environmentId: envId });
+      assert.deepEqual(state.identity, { workflowId, workspaceId, environmentId: envId, repository: environment.RENDER_GIT_REPO_SLUG });
       const input = { action: 'test', revision: state.revision };
       assert.equal((await setup.test({ ...input, task: 'run-bot' }, yes)).code, 400);
       assert.equal((await setup.test(input, yes)).code, 202);
@@ -241,7 +241,10 @@ test('returning to provider setup picks up newly granted Services read without a
     throw Error('Unexpected request');
   });
   assert.ok(setup);
-  assert.equal((await setup.status()).identity?.suggestedEnvironmentId, undefined);
+  const first = await setup.status();
+  assert.equal(first.identity?.suggestedEnvironmentId, undefined);
+  assert.equal(first.identity?.webServiceId, 'srv-web');
+  assert.equal(first.identity?.repository, environment.RENDER_GIT_REPO_SLUG);
   assert.equal((await setup.status()).identity?.suggestedEnvironmentId, envId);
   assert.equal((await setup.status()).identity?.suggestedEnvironmentId, envId);
   assert.equal(reads, 2);

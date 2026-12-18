@@ -105,8 +105,8 @@ export function TeamModel({
           />
         ) : (
           <p role="alert">
-            No compatible models found. Check model listing permissions and the shared tool catalog
-            before connecting again.
+            No available default model. Check that the provider account can list models or choose
+            another provider.
           </p>
         ))}
       {first && (

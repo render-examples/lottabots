@@ -141,8 +141,8 @@ export function ProviderRow({
           </ul>
         ) : (
           <p>
-            Check model listing access and refresh {label}. If you use shared tools, approve a
-            compatible model in the shared tool catalog first.
+            No available models. Open connection settings for {label} to check setup, then refresh
+            the model list.
           </p>
         )}
       </div>

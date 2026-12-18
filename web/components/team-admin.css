@@ -860,3 +860,39 @@
     width: auto;
   }
 }
+.owner-dialog .workflow-setup .setup-destination {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.owner-dialog .workflow-setup .setup-destination:not(.button) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.owner-dialog .workflow-setup .button.setup-destination {
+  justify-self: start;
+  white-space: normal;
+  height: auto;
+  color: var(--text);
+}
+.setup-instructions summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.owner-dialog .workflow-setup .setup-instructions .button.setup-destination {
+  display: flex;
+  width: fit-content;
+}
+.setup-instructions p,
+.setup-instructions li,
+.setup-instructions .button.setup-destination {
+  margin-top: 12px;
+}
+.setup-instructions ol {
+  list-style: decimal;
+  padding-left: 1.3em;
+  overflow-wrap: anywhere;
+}

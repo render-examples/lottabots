@@ -29,6 +29,8 @@ export type ConnectionStatus =
   | 'uncertain';
 export type WorkflowIdentity = {
   workflowId: string;
+  webServiceId?: string;
+  repository?: string;
   workspaceId: string;
   environmentId?: string;
   suggestedEnvironmentId?: string;

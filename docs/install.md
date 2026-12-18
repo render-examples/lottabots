@@ -148,9 +148,12 @@ Open **Team settings → Model providers** and click **Refresh** next to the pro
 
 ### Shared tools for Gemini and OpenRouter
 
-These providers require `MODEL_TOOL_PROFILE=shared-v1` and a current `MODEL_CATALOG_FILE` on the web service. Supply `BRAVE_SEARCH_API_KEY` on the web service for shared search. The catalog applies to all models in shared mode. The repository does not ship live qualification evidence.
+If **Model providers** shows **Requires setup on the web service**, open the provider and select **How to enable Gemini** or **How to enable OpenRouter**. The app checks whether the deployment has a tested model for that provider. A fresh Blueprint has none. You can start with OpenAI or Anthropic while the deployer sets this up.
 
-Build the catalog with `npm run models:catalog -- manifest.json catalog.json` using [reviewed evidence](../src/providers/qualification.ts) for the exact provider, model, intensity and upstream route. Include live results for model tools, media replay, search, computer and coding, plus integration results for recovery and isolation. Refresh evidence within 30 days. A provider key alone cannot enable an unqualified model.
+1. The deployer collects passing live results for model tools, media replay, search, computer and coding, plus integration results for recovery and isolation. Each result must match the provider, model, intensity and, for OpenRouter, the upstream route. [Review the required evidence format](../src/providers/qualification.ts). Include a model with default intensity for the initial team default.
+2. Run `npm run models:catalog -- manifest.json catalog.json` in the repository to build the catalog from those results. The command validates evidence you supply. Refresh the results within 30 days. **Shared mode applies to every provider**, so include the models your team already uses before switching.
+3. Select **Open web service → Environment** in the dialog. Add `catalog.json` under **Secret Files** and set `MODEL_CATALOG_FILE` to its path. Set `MODEL_TOOL_PROFILE` to `shared-v1` and add `BRAVE_SEARCH_API_KEY` for search. Redeploy the web service.
+4. Reopen **Team settings → Model providers**. Once the model is available, use the Workflow’s **Environment** link to save the provider key in Render. The [key instructions](#using-a-key-in-the-render-dashboard) explain how to release and check the connection.
 
 ## 5. Enable tasks
 

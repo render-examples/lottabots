@@ -48,6 +48,7 @@ export function BotProvider({ onSelect }: { onSelect: (choice: ModelSelection) =
         ) : (
           createPortal(
             <ProviderDialog
+              catalog={catalog.data}
               state={query.data}
               enabled
               available={available}

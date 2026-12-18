@@ -152,7 +152,7 @@ function workflowApi(env: NodeJS.ProcessEnv, request: typeof fetch) {
           : undefined,
     };
   }
-  return { api, read, target, commit, slug };
+  return { api, read, target, commit, slug, repo };
 }
 
 export async function discoverWorkspace(env: NodeJS.ProcessEnv, request: typeof fetch = fetch) {
@@ -170,7 +170,7 @@ export function createWorkflowSetup(
   const client = workflowApi(env, request);
   const ownerId = env.RENDER_WORKSPACE_ID;
   if (!client || !ownerId) return;
-  const { api, read, target, commit } = client;
+  const { api, read, target, commit, repo } = client;
 
   // This process owns the installation lock. Keep only release metadata between requests.
   const canSwitch = editable && env.GUIDED_TEAM_SETUP === 'true';
@@ -186,9 +186,15 @@ export function createWorkflowSetup(
   let check: Awaited<ReturnType<typeof beginCheck>> | undefined;
   // The Blueprint places both services together. Some Workflow responses omit
   // environmentId, so offer the web service's environment as an editable hint.
+  const webServiceId =
+    env.GUIDED_TEAM_SETUP === 'true' &&
+    env.RENDER_SERVICE_ID &&
+    /^srv-[a-z0-9]+$/.test(env.RENDER_SERVICE_ID)
+      ? env.RENDER_SERVICE_ID
+      : undefined;
   async function suggestedEnvironment() {
-    const id = env.RENDER_SERVICE_ID;
-    if (env.GUIDED_TEAM_SETUP !== 'true' || !id || !/^srv-[a-z0-9]+$/.test(id)) return;
+    const id = webServiceId;
+    if (!id) return;
     const service = record(await read(await api('services/' + id)));
     if (service.id !== id || service.ownerId !== ownerId) return;
     const candidate = service.environmentId;
@@ -202,6 +208,8 @@ export function createWorkflowSetup(
       : await suggestedEnvironment().catch(() => undefined);
     return {
       workflowId: linked.id,
+      repository: repo,
+      ...(webServiceId ? { webServiceId } : {}),
       workspaceId: workspaceId(ownerId),
       environmentId: linked.environmentId,
       ...(suggestion ? { suggestedEnvironmentId: suggestion } : {}),

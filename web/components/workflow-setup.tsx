@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, ArrowRight, Info } from 'lucide-react';
 import type { WorkflowSetupState } from '../../shared/contracts/workflow-setup';
 import type { ModelProvider } from '../../shared/contracts/model-settings';
+import type { ModelCatalog } from '../../shared/contracts/model-catalog';
+import { ProviderRequirements, needsModelSetup, KeyInstructions } from './provider-requirements';
 import { ProviderTrust } from './provider-trust';
 import { ProviderLogo, PROVIDER_LABELS } from './provider-logo';
 import { usePrivateApi } from './private-session';
@@ -42,10 +44,14 @@ export function useWorkflowStatus(enabled = true) {
   return query;
 }
 export function ProviderPicker({
+  catalog,
+  first = false,
   ids,
   onPick,
   disabled = false,
 }: {
+  catalog: ModelCatalog;
+  first?: boolean;
   ids: readonly ModelProvider[];
   onPick: (id: ModelProvider) => void;
   disabled?: boolean;
@@ -58,11 +64,13 @@ export function ProviderPicker({
           <span>
             <strong>{PROVIDER_LABELS[id]}</strong>
             <small>
-              {id === 'openai'
-                ? 'OpenAI service account'
-                : id === 'anthropic'
-                  ? 'Workload identity or API key in Render'
-                  : 'API key in Render and a compatible shared tool catalog'}
+              {needsModelSetup(id, catalog, first)
+                ? 'Requires setup on the web service'
+                : id === 'openai'
+                  ? 'OpenAI service account'
+                  : id === 'anthropic'
+                    ? 'Workload identity or API key in Render'
+                    : 'API key in Render'}
             </small>
           </span>
           <ChevronRight size={16} />
@@ -73,6 +81,7 @@ export function ProviderPicker({
 }
 
 type Props = {
+  catalog: ModelCatalog;
   state: WorkflowSetupState;
   available: ModelProvider[];
   initial?: ModelProvider;
@@ -80,7 +89,15 @@ type Props = {
   onClose: () => void;
   onDone: (provider: ModelProvider, updated: boolean) => void;
 };
-export function ProviderDialog({ state, available, initial, enabled, onClose, onDone }: Props) {
+export function ProviderDialog({
+  catalog,
+  state,
+  available,
+  initial,
+  enabled,
+  onClose,
+  onDone,
+}: Props) {
   const [id, pick] = useState(initial);
   const [phase, setPhase] = useState(''),
     [error, setError] = useState('');
@@ -99,9 +116,6 @@ export function ProviderDialog({ state, available, initial, enabled, onClose, on
   const selected = id ?? state.provider;
   const label = PROVIDER_LABELS[selected];
   const identity = selected === 'openai' || selected === 'anthropic';
-  const environment = state.identity
-    ? 'https://dashboard.render.com/wf/' + state.identity.workflowId + '/env'
-    : 'https://dashboard.render.com/';
   const start = async (mode: 'existing' | 'workload-identity' | 'check') => {
     if (!id || phase) return;
     setError('');
@@ -196,7 +210,7 @@ export function ProviderDialog({ state, available, initial, enabled, onClose, on
             <LoadingLabel>Waiting for the current provider check to finish…</LoadingLabel>
           </div>
         ) : !id ? (
-          <ProviderPicker ids={available} onPick={pick} />
+          <ProviderPicker catalog={catalog} ids={available} onPick={pick} />
         ) : phase ? (
           <div className="workflow-progress">
             <div role="status">
@@ -204,6 +218,8 @@ export function ProviderDialog({ state, available, initial, enabled, onClose, on
               <small>This page updates automatically.</small>
             </div>
           </div>
+        ) : needsModelSetup(selected, catalog, !enabled && state.canSwitch) ? (
+          <ProviderRequirements provider={selected} state={state} onClose={onClose} />
         ) : (
           <>
             <div className="workflow-context">
@@ -278,26 +294,7 @@ export function ProviderDialog({ state, available, initial, enabled, onClose, on
                   </form>
                 ) : (
                   <>
-                    <h3>Add the key in Render</h3>
-                    <p>
-                      Open{' '}
-                      <a href={environment} target="_blank" rel="noopener noreferrer">
-                        {state.slug} → Environment
-                      </a>
-                      . Add <code>{selected.toUpperCase()}_API_KEY</code> and paste the key there.
-                    </p>
-                    {selected === 'anthropic' ? (
-                      <p>
-                        Set{' '}
-                        <code>{state.canSwitch ? 'ANTHROPIC_AUTH_MODE' : 'MODEL_AUTH_MODE'}</code>{' '}
-                        to <code>api-key</code>. Remove any previous Anthropic federation settings.
-                      </p>
-                    ) : (
-                      <p>
-                        Make sure your shared tool catalog includes a compatible model
-                        {selected === 'openrouter' ? ' and upstream route' : ''}.
-                      </p>
-                    )}
+                    {selected !== 'openai' && <KeyInstructions provider={selected} state={state} />}
                     <p>
                       {enabled
                         ? 'Save and release the Workflow in Render, then return here.'

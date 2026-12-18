@@ -33,9 +33,9 @@ const credentials: Record<ModelProvider, string> = {
     'Use workload identity. Set OPENAI_IDENTITY_PROVIDER_ID and OPENAI_SERVICE_ACCOUNT_ID. Render supplies the token file.',
   anthropic:
     'Set ANTHROPIC_AUTH_MODE to api-key and add ANTHROPIC_API_KEY, or configure workload identity.',
-  gemini: 'Add GEMINI_API_KEY and configure a qualified model in the shared tool catalog.',
+  gemini: 'Ask the deployer to verify a Gemini model for bot tools before adding GEMINI_API_KEY.',
   openrouter:
-    'Add OPENROUTER_API_KEY and configure a qualified publisher/model and upstream route in the shared tool catalog.',
+    'Ask the deployer to verify an OpenRouter model and its route before adding OPENROUTER_API_KEY.',
 };
 type Owner = Extract<TeamInfo, { owner: true }>;
 
@@ -232,6 +232,8 @@ function Providers({ info, finish, skip }: { info: Owner; finish: () => void; sk
             <h2>Connect a model provider</h2>
             <p>Start with one provider. You can add others later.</p>
             <ProviderPicker
+              catalog={data}
+              first={state.canSwitch}
               ids={state.canSwitch ? MODEL_PROVIDERS : [primary]}
               disabled={disabled}
               onPick={show}
@@ -309,6 +311,7 @@ function Providers({ info, finish, skip }: { info: Owner; finish: () => void; sk
       ) : (
         dialog && (
           <ProviderDialog
+            catalog={data}
             state={state}
             initial={dialog === 'add' ? undefined : dialog}
             available={available}
