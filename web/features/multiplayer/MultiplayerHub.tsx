@@ -33,6 +33,7 @@ export function MultiplayerHub({
   artifacts,
   ownedBotIds = [],
   executionEnabled = true,
+  disabledNotice,
   guideReturn,
 }: {
   view: MultiplayerView;
@@ -41,6 +42,7 @@ export function MultiplayerHub({
   artifacts: Artifact[];
   ownedBotIds?: string[];
   executionEnabled?: boolean;
+  disabledNotice?: ReactNode;
   guideReturn?: ReactNode;
 }) {
   const state = useMultiplayerState(),
@@ -121,11 +123,7 @@ export function MultiplayerHub({
   return (
     <main className="bot-main multiplayer-main" aria-label="Company collaboration">
       {guideReturn}
-      {!executionEnabled && (
-        <div role="status" className="notice">
-          Bot execution is paused while provider setup is completed. You can manage bots and files.
-        </div>
-      )}
+      {!executionEnabled && disabledNotice}
       {!directChat &&
         (view.kind !== 'thread' || state.isPending || state.error || !current?.enabled) && (
           <header className="bot-heading multiplayer-heading">

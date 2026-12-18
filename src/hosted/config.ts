@@ -1,4 +1,6 @@
-import { createWorkflowSetup } from '../installation/workflow-setup.ts';
+import { privateDatabaseName } from '../installation/database-name.ts';
+import { createWorkflowSetup, discoverWorkspace } from '../installation/workflow-setup.ts';
+import { deploymentSettings } from '../installation/deployment.ts';
 import { teamClient } from '../installation/client.ts';
 import { slackConfig } from '../slack/config.ts';
 import { deploymentModel } from '../providers/configuration.ts';
@@ -49,7 +51,8 @@ export function hostedConfig(env = process.env) {
       encodeURIComponent(required(env, 'RUNTIME_PASSWORD')) +
       '@' +
       host +
-      ':5432/render_bots'
+      ':5432/' +
+      privateDatabaseName(env)
     : required(env, 'DATABASE_URL');
   if (!/^postgres(?:ql)?:\/\//.test(databaseUrl))
     throw new Error('DATABASE_URL must use PostgreSQL');
@@ -65,6 +68,8 @@ export function hostedConfig(env = process.env) {
   const bridgeSecret = required(env, 'BRIDGE_SECRET');
   if (bridgeSecret.length < 32) throw new Error('BRIDGE_SECRET requires at least 32 characters');
   const ownerControlsTasks = env.EXECUTION_ENABLED === 'owner';
+  const pinnedProvider = env.MODEL_PROVIDER;
+  const guided = ownerControlsTasks && env.GUIDED_TEAM_SETUP === 'true';
   if (
     env.EXECUTION_ENABLED &&
     !ownerControlsTasks &&
@@ -75,7 +80,7 @@ export function hostedConfig(env = process.env) {
     if (env.TEAM_KEYS !== 'true' || !env.TEAM_SERVICE || env.MULTI_USER !== 'true')
       throw Error('Owner task controls require the private team service');
     required(env, 'RENDER_API_KEY');
-    required(env, 'RENDER_WORKSPACE_ID');
+    if (!guided) required(env, 'RENDER_WORKSPACE_ID');
   }
   if (
     env.DURABLE_RESULT_STORAGE_ENABLED &&
@@ -126,6 +131,29 @@ export function hostedConfig(env = process.env) {
     );
   return {
     databaseUrl,
+    guided: guided
+      ? {
+          legacyConfigured: Boolean(env.RENDER_WORKSPACE_ID && env.MODEL_PROVIDER),
+          discover: () => discoverWorkspace(env),
+          configure(input: unknown) {
+            const settings = deploymentSettings(input);
+            if (env.RENDER_WORKSPACE_ID && env.RENDER_WORKSPACE_ID !== settings.workspaceId)
+              throw Error('Render workspace differs from the installation');
+            if (pinnedProvider && pinnedProvider !== settings.provider)
+              throw Error('Model provider differs from the installation');
+            env.RENDER_WORKSPACE_ID = settings.workspaceId;
+            env.MODEL_PROVIDER = settings.provider;
+            const model = deploymentModel(env);
+            return {
+              modelProvider: model.provider,
+              model: settings.model ?? model.model,
+              modelDirectory: settings.directory,
+              modelDirectories: settings.directories,
+              workflowSetup: createWorkflowSetup(env, model.provider, fetch, !pinnedProvider),
+            };
+          },
+        }
+      : undefined,
     databaseSchema,
     workflowSlug,
     frontendPort,

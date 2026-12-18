@@ -28,26 +28,29 @@ export async function verifyOpenAIIdentity({
 }
 
 // Setup diagnostics only. Decoding claims does NOT verify their signature and
-// must never authorize work. OpenAI verifies the projected JWT during exchange.
+// must never authorize work. The provider verifies the projected JWT during exchange.
 // Only these three non-secret claims may leave the trusted Workflow process.
 export async function inspectProjectedIdentity({
   expectedIssuer,
+  provider = 'openai',
   env = process.env,
   readToken = readIdentityToken,
   now = Date.now,
-}: CredentialOptions & { expectedIssuer?: string } = {}) {
+}: CredentialOptions & { expectedIssuer?: string; provider?: 'openai' | 'anthropic' } = {}) {
   try {
     if (!/^https:\/\/oidc\.render\.com\/tea-[a-z0-9]+$/.test(expectedIssuer || ''))
       throw new Error();
-    if (!env.OPENAI_IDENTITY_TOKEN_FILE) throw new Error();
-    const token = await readToken(env.OPENAI_IDENTITY_TOKEN_FILE);
+    const path =
+      provider === 'openai' ? env.OPENAI_IDENTITY_TOKEN_FILE : env.ANTHROPIC_IDENTITY_TOKEN_FILE;
+    if (!path) throw new Error();
+    const token = await readToken(path);
     if (typeof token !== 'string' || token.length > 65536) throw new Error();
     const pieces = token.trim().split('.');
     if (pieces.length !== 3 || pieces.some((p) => !/^[A-Za-z0-9_-]+$/.test(p))) throw new Error();
     const claims = record(JSON.parse(Buffer.from(pieces[1], 'base64url').toString('utf8')));
     if (
       claims.iss !== expectedIssuer ||
-      claims.aud !== 'api.openai.com' ||
+      claims.aud !== (provider === 'openai' ? 'api.openai.com' : 'api.anthropic.com') ||
       typeof claims.sub !== 'string' ||
       !/^[\x21-\x7e]{1,1024}$/.test(claims.sub) ||
       !isInteger(claims.exp) ||
@@ -56,6 +59,6 @@ export async function inspectProjectedIdentity({
       throw new Error();
     return { iss: claims.iss, aud: claims.aud, sub: claims.sub };
   } catch {
-    throw new Error('Projected OpenAI identity is unavailable or has unexpected claims.');
+    throw new Error('Projected provider identity is unavailable or has unexpected claims.');
   }
 }

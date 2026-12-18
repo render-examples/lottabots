@@ -1,3 +1,4 @@
+import {encryptSubmission} from '../web/lib/encrypt-submission.ts';
 import { initializeLegacyStarterFixture } from './helpers/legacy-starters.ts';
 import {once} from 'node:events';
 import {createApp} from '../src/server.ts';
@@ -192,7 +193,12 @@ test('vault HTTP enforces sign-in, origin, body limits and metadata-only readbac
  const login=await send('/login',{password:config.password});cookie=login.headers.get('set-cookie')?.split(';')[0]??'';assert.ok(cookie);
  assert.equal((await send(path+'/request',{spec:textSpec,requestId:'bad-origin'},'https://evil.example')).status,403);
  const response=await send(path+'/request',{spec:textSpec,requestId:'form'});assert.equal(response.status,200);const request:unknown=await response.json();const id=record(request).id;assert.equal(typeof id,'string');
- const saved=await send(path+'/save',{id,value:canary});assert.equal(saved.status,200);assert.ok(!(await saved.text()).includes(canary));
+ assert.equal((await send(path+'/save',{id,value:canary})).status,400);
+ const challenge=await send(path+'/challenge',{id,action:'save'});
+ assert.equal(challenge.headers.get('cache-control'),'no-store');
+ const encrypted=await encryptSubmission(canary,await challenge.json(),'bot-secret+jwe');
+ const saved=await send(path+'/save',{id,encrypted});assert.equal(saved.status,200);assert.ok(!(await saved.text()).includes(canary));
+ assert.equal((await send(path+'/save',{id,encrypted})).status,400);
  const listing=await send(path);assert.equal(listing.headers.get('cache-control'),'no-store');const body=await listing.text();assert.ok(!body.includes(canary)&&!body.includes('ciphertext'));
  assert.equal((await send('/api/bots/maker/vault/delete',{id})).status,400);
  const large=await send(path+'/save',{id,value:'x'.repeat(110000)});assert.equal(large.status,400);assert.ok(!(await large.text()).includes('x'.repeat(100)));

@@ -1,3 +1,4 @@
+import { providerVault } from '../vault/cipher.ts';
 import type { CredentialOptions } from './workload-identity.ts';
 import { createAnthropicCredentials } from './anthropic.ts';
 import { createOpenAICredentials } from './openai.ts';
@@ -37,14 +38,14 @@ export function validateModelAuthConfig(env = process.env) {
   if (provider === 'gemini') {
     if (env.MODEL_AUTH_MODE && env.MODEL_AUTH_MODE !== 'api-key')
       throw new Error('Gemini currently requires API-key authentication');
-    if (!env.GEMINI_API_KEY?.trim())
+    if (!env.GEMINI_API_KEY?.trim() && !env.BOT_VAULT_WORKER_SECRET_ID)
       throw new Error('Gemini requires GEMINI_API_KEY on the trusted worker');
     return { provider, mode: 'api-key' };
   }
   if (provider === 'openrouter') {
     if (env.MODEL_AUTH_MODE && env.MODEL_AUTH_MODE !== 'api-key')
       throw new Error('OpenRouter currently requires API-key authentication.');
-    if (!env.OPENROUTER_API_KEY?.trim())
+    if (!env.OPENROUTER_API_KEY?.trim() && !env.BOT_VAULT_WORKER_SECRET_ID)
       throw new Error(
         'OpenRouter authentication requires OPENROUTER_API_KEY on the trusted worker.',
       );
@@ -90,14 +91,18 @@ export function createModelCredentials({
   now,
 }: CredentialOptions = {}) {
   const { provider, mode } = validateModelAuthConfig(env);
-  if (provider === 'openrouter') {
-    const key = env.OPENROUTER_API_KEY!.trim();
-    return { getHeaders: async () => ({ Authorization: `Bearer ${key}` }), invalidate() {} };
-  }
-  if (provider === 'gemini') {
-    const key = env.GEMINI_API_KEY!.trim();
-    return { getHeaders: async () => ({ 'x-goog-api-key': key }), invalidate() {} };
+  if (provider === 'openrouter' || provider === 'gemini') {
+    const vault = providerVault('worker', env);
+    if (env.BOT_VAULT_WORKER_SECRET_ID && !vault) throw Error('Incomplete vault configuration');
+    const getHeaders = async (): Promise<Record<string, string>> => {
+      const key = (await vault?.read(provider)) ?? env[provider.toUpperCase() + '_API_KEY']?.trim();
+      if (!key) throw new MissingProviderKey();
+      return provider === 'gemini' ? { 'x-goog-api-key': key } : { Authorization: 'Bearer ' + key };
+    };
+    return { getHeaders, invalidate() {} };
   }
   if (provider === 'openai') return createOpenAICredentials({ env, fetch, readToken, now });
   return createAnthropicCredentials({ env, mode, fetch, readToken, now });
 }
+
+export class MissingProviderKey extends Error {}

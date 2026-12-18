@@ -44,7 +44,15 @@ export function SignIn({
     onError: () => setIsSigningIn(false),
   });
   if (config.data?.mode === 'setup')
-    return <TeamSetup owner onSignedIn={onSignedIn} onCancel={cancel} />;
+    return (
+      <TeamSetup
+        owner
+        guided={config.data.guided}
+        needsWorkspace={config.data.needsWorkspace}
+        onSignedIn={onSignedIn}
+        onCancel={cancel}
+      />
+    );
   if (config.data?.mode === 'team-key' && config.data.invitations && invite)
     return <TeamSetup invite={invite} onSignedIn={onSignedIn} onCancel={cancel} />;
   const callbackError = new URLSearchParams(window.location.search).has('auth_error');

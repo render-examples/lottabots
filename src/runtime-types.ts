@@ -38,6 +38,8 @@ export type RuntimeConfig = {
   durableResultStorage?: boolean;
   tenantScope?: Authorization;
   modelProvider?: string;
+  modelDirectories?: import('../shared/contracts/model-directory.ts').ModelDirectories;
+  modelDirectory?: import('../shared/contracts/model-directory.ts').ModelDirectory;
   model?: string;
   oidc?: {
     issuer: string;

@@ -141,7 +141,12 @@ try {
     ],
     { stdio: 'ignore' },
   );
-  for (const key of ['BOT_VAULT_SEAL_SEED', 'BOT_VAULT_SECRET_ID', 'BOT_VAULT_OPERATOR_SECRET_ID'])
+  for (const key of [
+    'BOT_VAULT_SEAL_SEED',
+    'BOT_VAULT_SECRET_ID',
+    'BOT_VAULT_OPERATOR_SECRET_ID',
+    'BOT_VAULT_WORKER_SECRET_ID',
+  ])
     env[key] = randomBytes(32).toString('base64url');
   env.BOT_VAULT_TLS_CERT_PEM = readFileSync(join(dir, 'cert.pem'), 'utf8');
   env.BOT_VAULT_TLS_KEY_PEM = readFileSync(join(dir, 'key.pem'), 'utf8');
@@ -153,6 +158,22 @@ try {
   let url = run(name, volume);
   await ready(url);
   await assert.rejects(cipher(url, 'wrong-vault.example').seal(canary, ctx));
+  const roleToken = async (role: string, secretId: string | undefined) => {
+    const login = await api(url, 'auth/approle/login', {
+      role_id: 'render-bots-' + role,
+      secret_id: secretId,
+    });
+    assert(isRecord(login) && isRecord(login.auth) && typeof login.auth.client_token === 'string');
+    return login.auth.client_token;
+  };
+  const gateway = await roleToken('gateway', env.BOT_VAULT_SECRET_ID);
+  const worker = await roleToken('worker', env.BOT_VAULT_WORKER_SECRET_ID);
+  await api(url, 'providers/gemini', { key: canary }, gateway);
+  const stored = await api(url, 'providers/gemini', undefined, worker);
+  assert(isRecord(stored) && isRecord(stored.data) && stored.data.key === canary);
+  await assert.rejects(api(url, 'providers/gemini', undefined, gateway), /403/);
+  await assert.rejects(api(url, 'providers/gemini', { key: canary }, worker), /403/);
+  await assert.rejects(api(url, 'transit/encrypt/bot-secrets', {}, worker), /403/);
   const sealed = await cipher(url).seal(canary, ctx);
   assert.ok(!sealed.includes(canary));
   assert.equal((await cipher(url).open(sealed, ctx)).toString(), canary);

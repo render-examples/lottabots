@@ -43,12 +43,31 @@ initialize "transit" {
   }
 }
 
+initialize "providers" {
+  request "mount" {
+    operation = "update"
+    path = "sys/mounts/providers"
+    data = { type = "kv" }
+  }
+}
 initialize "policies" {
+  request "worker" {
+    operation = "update"
+    path = "sys/policies/acl/render-bots-worker"
+    data = {
+      policy = <<-EOT
+        path "providers/gemini" { capabilities = ["read"] }
+        path "providers/openrouter" { capabilities = ["read"] }
+      EOT
+    }
+  }
   request "web" {
     operation = "update"
     path      = "sys/policies/acl/render-bots-gateway"
     data = {
       policy = <<-EOT
+        path "providers/gemini" { capabilities = ["create","update"] }
+        path "providers/openrouter" { capabilities = ["create","update"] }
         path "transit/encrypt/bot-secrets" { capabilities = ["update"] }
         path "transit/decrypt/bot-secrets" { capabilities = ["update"] }
       EOT
@@ -72,6 +91,8 @@ initialize "policies" {
         path "auth/token/accessors" { capabilities = ["list"] }
         path "auth/token/lookup-accessor" { capabilities = ["update"] }
         path "auth/token/revoke-accessor" { capabilities = ["update"] }
+        path "auth/approle/role/render-bots-worker/secret-id*" { capabilities = ["create","update","list"] }
+        path "auth/approle/role/render-bots-worker/custom-secret-id" { capabilities = ["update"] }
         path "sys/audit" { capabilities = ["read"] }
       EOT
     }
@@ -109,6 +130,35 @@ initialize "approle" {
         eval_type       = "string"
         eval_source     = "env"
         env_var         = "BOT_VAULT_SECRET_ID"
+        require_present = true
+      }
+    }
+  }
+
+  request "worker-role" {
+    operation = "update"
+    path      = "auth/approle/role/render-bots-worker"
+    data = {
+      token_policies     = ["render-bots-worker"]
+      token_ttl          = "1h"
+      token_max_ttl      = "4h"
+      secret_id_ttl      = "0"
+      secret_id_num_uses = 0
+    }
+  }
+  request "worker-role-id" {
+    operation = "update"
+    path      = "auth/approle/role/render-bots-worker/role-id"
+    data      = { role_id = "render-bots-worker" }
+  }
+  request "worker-secret-id" {
+    operation = "update"
+    path      = "auth/approle/role/render-bots-worker/custom-secret-id"
+    data = {
+      secret_id = {
+        eval_type       = "string"
+        eval_source     = "env"
+        env_var         = "BOT_VAULT_WORKER_SECRET_ID"
         require_present = true
       }
     }

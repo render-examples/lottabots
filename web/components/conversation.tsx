@@ -78,6 +78,7 @@ export function Conversation({
   onCancelQueued,
   busy,
   enabled,
+  disabledNotice,
   guide,
   readable = true,
 }: {
@@ -108,6 +109,7 @@ export function Conversation({
   onStop: (taskId: string) => Promise<unknown>;
   busy: boolean;
   enabled: boolean;
+  disabledNotice?: ReactNode;
   guide?: ReactNode;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
@@ -377,11 +379,7 @@ export function Conversation({
             }
           />
 
-          {!enabled && (
-            <p className="composer-error">
-              Bot replies are unavailable until provider setup is complete.
-            </p>
-          )}
+          {!enabled && !bot.deletingAt && disabledNotice}
         </div>
       </ThreadPrimitive.Root>
     </AssistantRuntimeProvider>

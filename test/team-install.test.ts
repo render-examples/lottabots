@@ -290,6 +290,16 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
     fields: {},
     revision: record(await (await request(wf, undefined, me.headers)).json()).revision,
   };
+  const diagnostic = { action: 'test', revision: release.revision };
+  const changeProvider = { action: 'select', provider: 'anthropic', revision: release.revision };
+  assert.equal((await request(wf, changeProvider, other.headers)).status, 403);
+  assert.equal((await request(wf, changeProvider, me.headers)).status, 400);
+  assert.equal((await request(wf, diagnostic, other.headers)).status, 403);
+  assert.equal((await request(wf, diagnostic, { cookie: me.headers.cookie })).status, 403);
+  assert.equal(
+    (await request(wf, diagnostic, { ...me.headers, origin: 'https://other.example' })).status,
+    403,
+  );
   assert.equal((await request(wf, release, { cookie: me.headers.cookie })).status, 403);
   assert.equal((await request(wf, release, other.headers)).status, 403);
   assert.equal(
@@ -310,6 +320,7 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
       .status,
     409,
   );
+  assert.equal((await request(wf, changeProvider, me.headers)).status, 409);
   assert.equal(render.releases.length, 1);
   await checkState(me.headers, true);
   await checkState(other.headers, true);
@@ -376,6 +387,179 @@ test('fresh install, owner-only invites, atomic enrollment and revocation throug
   await checkState(unqualified.headers, false);
   const blocked = await request(control, enable, unqualified.headers);
   assert.equal(blocked.status, 409);
-  assert.match(await blocked.text(), /shared tool catalog/);
+  assert.match(await blocked.text(), /Test your default model/);
   await checkState(unqualified.headers, false);
+});
+
+test('guided claim stores the verified workspace and chosen provider, including after a cold start', async (t) => {
+  const url = process.env.TEST_DATABASE_URL!;
+  const suffix = random().slice(0, 12);
+  const settings = {
+    url,
+    schema: 'setup_' + suffix,
+    runtime: 'runtime_' + suffix,
+    writer: 'writer_' + suffix,
+    runtimePassword: random(),
+    writerPassword: random(),
+    code: random(),
+  };
+  const secret = random();
+  const service = installerServer(settings, secret);
+  const host = 'localhost:' + (await listen(service, 0));
+  const frontend = createServer((_req, res) => res.end('test'));
+  const port = await listen(frontend, 0);
+  const origin = 'https://owner.example';
+  const workspaceId = 'tea-' + '1'.repeat(20);
+  const db = new URL(url);
+  db.username = settings.runtime;
+  db.password = settings.runtimePassword;
+  const config = () =>
+    hostedConfig({
+      TEAM_KEYS: 'true',
+      MULTI_USER: 'true',
+      TEAM_SERVICE: host,
+      TEAM_SECRET: secret,
+      BRIDGE_SECRET: secret,
+      DATABASE_URL: db.href,
+      DATABASE_SCHEMA: settings.schema,
+      APP_URL: origin,
+      EXECUTION_ENABLED: 'owner',
+      GUIDED_TEAM_SETUP: 'true',
+      RENDER_API_KEY: 'fake-key',
+      WORKFLOW_SLUG: 'bots',
+      RENDER_GIT_REPO_SLUG: 'demo/bots',
+      RENDER_GIT_COMMIT: 'a'.repeat(40),
+    });
+  let app: Awaited<ReturnType<typeof startHosted>> | undefined;
+  t.after(async () => {
+    await app?.close();
+    service.closeAllConnections();
+    service.close();
+    frontend.closeAllConnections();
+    frontend.close();
+    const admin = new pg.Client({ connectionString: url });
+    await admin.connect();
+    try {
+      await admin.query('DROP SCHEMA IF EXISTS ' + settings.schema + ' CASCADE');
+      await admin.query('DROP ROLE IF EXISTS ' + settings.runtime + ', ' + settings.writer);
+    } finally {
+      await admin.end();
+    }
+  });
+  let discoveries = 0;
+  const start = async () => {
+    const current = config();
+    current.app.port = 0;
+    assert.ok(current.guided);
+    current.guided.discover = async () => {
+      discoveries++;
+      return workspaceId;
+    };
+    app = await startHosted(current, {
+      host: '127.0.0.1',
+      renderDeps: {
+        dispatch: async () => {
+          throw Error('disabled');
+        },
+        terminate: async () => {},
+      },
+      startFrontend: () => ({ port, close: async () => {} }),
+    });
+    return { current, server: app, base: 'http://127.0.0.1:' + serverPort(app.server) };
+  };
+  const initial = await start();
+  for (let n = 0; n < 150 && !initial.server.isReady(); n++) await wait(20);
+  const publicConfig = record(await (await fetch(initial.base + '/api/auth/config')).json());
+  assert.equal(publicConfig.guided, true);
+  assert.equal(publicConfig.needsWorkspace, false);
+  assert.ok(!JSON.stringify(publicConfig).includes(workspaceId));
+  const ownerKey = issueTeamKey();
+  const claim = (provider: string) =>
+    fetch(initial.base + '/api/setup', {
+      method: 'POST',
+      headers: { origin, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        code: settings.code,
+        company: 'Test',
+        name: 'Alex',
+        provider,
+        workspaceId: 'tea-' + '2'.repeat(20),
+        subject: teamIdentity(ownerKey).subject,
+      }),
+    });
+  assert.equal((await claim('unsupported')).status, 400);
+  assert.equal((await claim('openai')).status, 200);
+  await initial.server.ready;
+  assert.equal(initial.current.app.modelProvider, 'openai');
+  assert.equal(initial.current.app.model, DEFAULT_MODELS.openai);
+  assert.deepEqual(await teamClient(host, secret)({ action: 'status' }), {
+    installed: true,
+    deployment: { provider: 'openai', workspaceId },
+  });
+  const request = (path: string, body?: unknown, extra: Record<string, string> = {}) =>
+    fetch(initial.base + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { origin, 'content-type': 'application/json', ...extra },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  const login = await request('/login', { password: ownerKey });
+  assert.equal(login.status, 200);
+  const cookie = login.headers.get('set-cookie')!.split(';')[0];
+  const profile = record(await (await request('/api/auth/session', undefined, { cookie })).json());
+  const headers = {
+    cookie,
+    'x-render-bots-session': encodeURIComponent(
+      JSON.stringify([record(profile.user).id, profile.workspaceId, profile.authorizationVersion]),
+    ),
+  };
+  const get = async (path: string) =>
+    record(await (await request(path, undefined, headers)).json());
+  assert.equal(record((await get('/api/model-settings')).effective).provider, 'openai');
+  const setup = initial.current.app.workflowSetup;
+  assert.ok(setup);
+  // Read only the local revision, without fetching a real Render Workflow.
+  const revision = setup.revision;
+  const change = { action: 'select', provider: 'anthropic', revision };
+  const switchTo = (input: unknown) => request('/api/team/workflow', input, headers);
+  assert.equal((await switchTo({ ...change, provider: 'unknown' })).status, 400);
+  assert.equal((await switchTo({ ...change, fields: { key: 'forbidden' } })).status, 400);
+  assert.equal((await switchTo(change)).status, 200);
+  assert.equal((await switchTo({ ...change, provider: 'openai' })).status, 409);
+  assert.equal(record((await get('/api/model-settings')).effective).provider, 'anthropic');
+  const ownerInfo = await get('/api/team/invitations');
+  assert.equal(ownerInfo.enabled, false);
+  assert.equal(ownerInfo.provider, 'anthropic');
+  const scope={userId:record(profile.user).id,workspaceId:profile.workspaceId,authorizationVersion:profile.authorizationVersion};
+  const directory={provider:'anthropic',ids:['claude-first','claude-selected']};
+  const deployment={provider:'anthropic',workspaceId,model:'claude-selected',directory};
+  const save=(value:unknown)=>teamClient(host,secret)({action:'enable-model',scope,deployment:value});
+  await assert.rejects(save({...deployment,model:'claude-missing'}));
+  await assert.rejects(save({...deployment,workspaceId:'tea-'+'9'.repeat(20)}));
+  const secondary={provider:'openai',ids:['gpt-first']};
+  const saveDirectory=(id:string)=>teamClient(host, secret)({action:'save-directory',scope,current:{workspaceId:id,provider:'anthropic'},directory:secondary});
+  await assert.rejects(saveDirectory('tea-'+'9'.repeat(20)));
+  assert.deepEqual(await saveDirectory(workspaceId),{owner:true,provider:'openai'});
+  assert.deepEqual(await save(deployment),{owner:true,enabled:true});
+  assert.deepEqual(record(record((await teamClient(host,secret)({action:'status'})).deployment).directories).openai,secondary);
+  secondary.ids=['gpt-updated'];
+  assert.deepEqual(await saveDirectory(workspaceId),{owner:true,provider:'openai'});
+  await assert.rejects(save({...deployment,model:'claude-first'}));
+  const changeDefault=(previousModel:string)=>teamClient(host,secret)({action:'change-default',scope,current:{workspaceId,provider:'anthropic'},previousModel,deployment:{provider:'openai',workspaceId,model:'gpt-updated',directory:secondary}})
+  await assert.rejects(changeDefault('claude-stale'))
+  assert.equal((await changeDefault('claude-selected')).model,'gpt-updated')
+  await assert.rejects(changeDefault('claude-selected'))
+  await teamClient(host,secret)({action:'change-default',scope,current:{workspaceId,provider:'openai'},previousModel:'gpt-updated',deployment})
+  await initial.server.close();
+  const restart = await start();
+  await restart.server.ready;
+  assert.equal(discoveries, 1);
+  assert.equal(restart.current.app.modelProvider, 'anthropic');
+  assert.equal(restart.current.app.model, deployment.model);
+  assert.ok('modelDirectory' in restart.current.app);
+  assert.deepEqual(restart.current.app.modelDirectory,directory);
+  assert.ok('modelDirectories' in restart.current.app);
+  assert.deepEqual(restart.current.app.modelDirectories,{anthropic:directory,openai:secondary});
+  assert.deepEqual(await teamClient(host,secret)({action:'read-tasks'}),{enabled:true});
+  assert.ok(restart.current.app.workflowSetup);
+  assert.equal(restart.current.app.executionEnabled, false);
 });

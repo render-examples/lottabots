@@ -57,7 +57,12 @@ export async function taskContext(this: Context, taskId: string, value: unknown)
           ? ('claude_code' as const)
           : undefined,
     stopped: false,
-    enabledTools: effectiveToolPolicy(task, bot),
+    enabledTools: effectiveToolPolicy(task, bot).filter(
+      (id) =>
+        id !== 'web_search' ||
+        !sharedTools(task) ||
+        Boolean(process.env.BRAVE_SEARCH_API_KEY?.trim()),
+    ),
     epoch: task.desktopEpoch ?? 0,
     desktop:
       task.computerRequest && s?.computerRequested ? { ...s.public(), stopped: s.stopped } : null,

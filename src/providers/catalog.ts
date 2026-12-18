@@ -1,7 +1,11 @@
 import { parseExecutionProfile } from '../../shared/contracts/execution-profile.ts';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { parseModelCatalog, type ModelCatalog } from '../../shared/contracts/model-catalog.ts';
+import {
+  eligibleModels,
+  parseModelCatalog,
+  type ModelCatalog,
+} from '../../shared/contracts/model-catalog.ts';
 import {
   normalizeModelSelection,
   type ModelSelection,
@@ -89,17 +93,23 @@ export function qualifiedSelection(
   catalog: ModelCatalog,
 ): ModelConfiguration & ModelSelection {
   selection = normalizeModelSelection(selection);
-  if (catalog.mode === 'legacy') {
-    if (selection.provider === 'openrouter' || selection.provider === 'gemini')
-      throw new Error('This provider requires the shared tool profile and a qualified model');
+  if (
+    catalog.mode === 'legacy' &&
+    selection.provider !== 'openrouter' &&
+    selection.provider !== 'gemini'
+  ) {
     return { ...selection, protocolVersion: 1 };
   }
-  const entry = catalog.models.find(
+  const entry = eligibleModels(selection.provider, catalog).find(
     (m) =>
       m.provider === selection.provider &&
       m.model === selection.model &&
       m.intensity === selection.intensity,
   );
+  if (!entry && catalog.mode === 'legacy')
+    throw Error(
+      'This model requires a current tool check. Test it in Team settings → Model providers.',
+    );
   if (!entry || Date.now() - Date.parse(entry.qualifiedAt) > 30 * 86400000)
     throw new Error(
       'Model is not qualified for the current tool profile. Choose a qualified model.',

@@ -10,6 +10,7 @@ export type ConnectorFlow = OperatorSession & {
   connectionId: string;
 };
 export type RouteContext = {
+  submissions: ReturnType<typeof import('./secret-submission.ts').secretSubmissions>;
   lab: Lab;
   store: Store;
   config: RuntimeConfig;

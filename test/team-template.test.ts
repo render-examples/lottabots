@@ -5,12 +5,22 @@ import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
 import { record } from '../shared/contracts/validation.ts';
 import { hostedConfig, frontendEnvironment } from '../src/hosted/config.ts';
+import { privateWriterConfig } from '../src/results/writer.ts';
 import { setupServer } from '../src/hosted/setup.ts';
 import { listen } from '../src/hosted.ts';
 import { issueTeamKey, teamIdentity } from '../src/identity/team-key.ts';
 import { testTenancy } from './helpers/model-database.ts';
 import { provisionIdentity, revokeMembership } from '../src/tenancy/admin.ts';
 import { createApp } from '../src/server.ts';
+
+import { teamSetupTab } from '../web/lib/team-setup.ts';
+
+test('setup links only accept a single known team setup tab', () => {
+  for (const tab of ['providers', 'tasks', 'team']) assert.equal(teamSetupTab(tab), tab);
+  for (const invalid of [undefined, null, '', 'unknown', ['providers'], { tab: 'tasks' }]) {
+    assert.equal(teamSetupTab(invalid), undefined);
+  }
+});
 
 const origin = 'https://hub.example';
 const env = {
@@ -35,6 +45,26 @@ test('setup offers no owner claim, API access or runtime readiness', async (t) =
   assert.equal((await fetch(base + '/login', { method: 'POST' })).status, 405);
   assert.match(await (await fetch(base)).text(), /administrator/);
 });
+test('web and Workflow use the allocated private database name with separate roles', () => {
+  const host = 'dpg-test123-a';
+  const web = { ...env, TEAM_DATABASE_HOST: host, RUNTIME_PASSWORD: 'r'.repeat(48) };
+  const writer = { RESULT_PRIVATE_HOST: host, WRITER_PASSWORD: 'w'.repeat(48) };
+  for (const name of ['render_bots_test', 'render_bots', undefined]) {
+    const url = new URL(hostedConfig({ ...web, BOTS_DATABASE_NAME: name }).databaseUrl);
+    const result = privateWriterConfig({ ...writer, BOTS_DATABASE_NAME: name });
+    assert.equal(url.pathname, '/' + (name ?? 'render_bots'));
+    assert.equal(result.database, url.pathname.slice(1));
+    assert.equal(url.hostname, host);
+    assert.equal(result.host, host);
+    assert.equal(url.username, 'bots_runtime');
+    assert.equal(result.user, 'bots_writer');
+  }
+  for (const name of ['', '../postgres', 'db?sslmode=disable', 'db#other', 'a'.repeat(64)]) {
+    assert.throws(() => hostedConfig({ ...web, BOTS_DATABASE_NAME: name }));
+    assert.throws(() => privateWriterConfig({ ...writer, BOTS_DATABASE_NAME: name }));
+  }
+});
+
 test('template enforces separate setup, private team login and disabled execution', async () => {
   const yaml = await readFile(new URL('../render.yaml', import.meta.url), 'utf8');
   const config = record(parse(yaml));
@@ -98,8 +128,35 @@ test('template enforces separate setup, private team login and disabled executio
     yaml,
     /tea-[a-z0-9]{20}|onrender\.com|APP_PASSWORD|ANTHROPIC_API_KEY|RENDER_OKTA/,
   );
+  const prompts: string[] = [];
   for (const service of services.map(record)) {
     assert.equal(service.autoDeployTrigger, 'off');
+    assert.ok(Array.isArray(service.envVars));
+    const entries = service.envVars.map(record);
+    for (const entry of entries)
+      if (entry.sync === false) prompts.push(`${service.name}.${entry.key}`);
+    const keys = entries.filter((entry) => entry.key === 'RENDER_API_KEY');
+    if (service.type === 'web')
+      assert.deepEqual(keys, [
+        {
+          key: 'RENDER_API_KEY',
+          fromService: { type: 'workflow', name: target.name, envVarKey: 'RENDER_API_KEY' },
+        },
+      ]);
+    else if (service.type === 'workflow')
+      assert.deepEqual(keys, [{ key: 'RENDER_API_KEY', sync: false }]);
+    else assert.deepEqual(keys, []);
+    if (service.type === 'web' || service.type === 'workflow') {
+      assert.deepEqual(
+        entries.filter((entry) => entry.key === 'BOTS_DATABASE_NAME'),
+        [
+          {
+            key: 'BOTS_DATABASE_NAME',
+            fromDatabase: { name: 'render-bots-db', property: 'database' },
+          },
+        ],
+      );
+    }
     const config = JSON.stringify(service.envVars);
     if (service.type !== 'pserv')
       assert.doesNotMatch(config, /SETUP_CODE|TENANCY_ADMIN|connectionString/);
@@ -107,8 +164,9 @@ test('template enforces separate setup, private team login and disabled executio
     if (service.type === 'workflow') assert.doesNotMatch(config, /TEAM_SECRET|RUNTIME_PASSWORD/);
   }
   assert.ok(vars.has('TEAM_SERVICE'));
-  assert.ok(vars.has('MODEL_PROVIDER'));
-  assert.match(yaml, /key: MODEL_PROVIDER\s+sync: false/);
+  assert.equal(vars.get('GUIDED_TEAM_SETUP'), 'true');
+  assert.ok(!vars.has('MODEL_PROVIDER') && !vars.has('RENDER_WORKSPACE_ID'));
+  assert.deepEqual(prompts, ['render-bots-tasks.RENDER_API_KEY']);
   const team = hostedConfig(env).app;
   assert.ok('teamKeys' in team && team.teamKeys);
   for (const patch of [

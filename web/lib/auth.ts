@@ -55,7 +55,14 @@ export function createAuthClient(transport: typeof fetch = fetch) {
   }
 
   return {
-    async setup(profile: { name: string; subject: string; code: string; company: string }) {
+    async setup(profile: {
+      name: string;
+      subject: string;
+      code: string;
+      company: string;
+      provider?: string;
+      workspaceId?: string;
+    }) {
       const result = await request('/api/setup', profile);
       if (result.ok !== true)
         throw Error(
@@ -67,9 +74,18 @@ export function createAuthClient(transport: typeof fetch = fetch) {
       if (result.ok !== true)
         throw Error('Joining the team could not be confirmed. Try signing in with your saved key.');
     },
-    async config(): Promise<{ mode: SignInMode | 'setup'; invitations?: boolean }> {
-      const { mode, configured, invitations } = await request('/api/auth/config');
-      if (mode === 'setup') return { mode };
+    async config(): Promise<{
+      mode: SignInMode | 'setup';
+      invitations?: boolean;
+      guided?: boolean;
+      needsWorkspace?: boolean;
+    }> {
+      const { mode, configured, invitations, guided, needsWorkspace } =
+        await request('/api/auth/config');
+      if (mode === 'setup')
+        return guided === true
+          ? { mode, guided, needsWorkspace: needsWorkspace === true }
+          : { mode };
       if (mode === 'team-key' && configured === true)
         return { mode, invitations: invitations === true };
       if (configured !== true || (mode !== 'password' && mode !== 'oidc' && mode !== 'render-okta'))

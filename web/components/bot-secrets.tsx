@@ -1,3 +1,5 @@
+import {EncryptionNotice} from './encryption-notice'
+import {protectBotSecret} from '../lib/bot-secret'
 import {SelectField} from './select-field'
 import {BotVaultManager} from './bot-secret-cards'
 import {useRef,useState} from 'react'
@@ -7,18 +9,20 @@ import {usePrivateSession} from './private-session'
 import './bot-secrets.css'
 
 export function BotSecrets({bot}:{bot:{id:string;name:string;workspace?:{stopped:boolean}|null}}){
- const {scope}=usePrivateSession(),lock=useRef(false),form=useRef<HTMLFormElement>(null)
+ const {scope}=usePrivateSession(),lock=useRef(false),field=useRef<HTMLInputElement>(null),form=useRef<HTMLFormElement>(null)
  const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState(''),[editing,setEditing]=useState<CredentialMetadata|null|undefined>(undefined),[remove,setRemove]=useState<string|null>(null),[uncertain,setUncertain]=useState(false)
  const [bearer,setBearer]=useState('yes')
  const active=()=>{try{scope.assertActive();return true}catch{return false}}
  const path=`/api/bots/${encodeURIComponent(bot.id)}/credentials`
  const query=useQuery({queryKey:['bot-secrets',bot.id],queryFn:({signal})=>scope.json<BotCredentialState>(path,undefined,signal),retry:false})
  const ready=query.data?.status==='ready'&&query.data.available!==false&&!uncertain
- async function write(action:string,payload:Record<string,unknown>){
+ async function write(action:string,payload:Record<string,unknown>,value?:string){
   if(lock.current)return
   lock.current=true;setBusy(true);setError('');setNotice('')
   try{
-   await scope.json(path+'/'+action,{...payload,...(action==='reconcile'?{}:{requestId:crypto.randomUUID()})});scope.assertActive()
+   const metadata={...payload,...(action==='reconcile'?{}:{requestId:crypto.randomUUID()})}
+   const body=value?await protectBotSecret(scope,path,action,metadata,value):metadata
+   await scope.json(path+'/'+action,body);scope.assertActive()
    setEditing(undefined);setRemove(null);setUncertain(false);setNotice(action==='delete'?'Credential removal accepted.':action==='setup'?'Isolated sandbox prepared.':action==='reconcile'?'Saved state reviewed. No operation was repeated.':'Saved in Render. Changes may take time to reach the gateway.')
   }catch(e){if(active()){setError(e instanceof Error?e.message:'The change could not be confirmed.');setUncertain(true)}}
   finally{form.current?.reset();lock.current=false;if(active()){setBusy(false);await query.refetch()}}
@@ -26,9 +30,9 @@ export function BotSecrets({bot}:{bot:{id:string;name:string;workspace?:{stopped
  function submit(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();const data=new FormData(event.currentTarget)
   const credential:CredentialMetadata={id:String(data.get('name')),domain:String(data.get('domain')),enabled:data.get('enabled')==='on',methods:String(data.get('methods')).split(',').map(s=>s.trim()).filter(Boolean),paths:String(data.get('paths')).split('\n').map(s=>s.trim()).filter(Boolean),injection:{type:'header',name:String(data.get('header')), ...(bearer==='yes'?{template:'Bearer ${SECRET}'}:{})}}
-  const value=String(data.get('secret')||'')
+  const value=field.current?.value
   // Keep the value out of React Query mutation caches, drafts, and browser storage.
-  void write(editing?'update':'create',{credential,...(value?{value}:{})})
+  void write(editing?'update':'create',{credential},value)
   event.currentTarget.reset()
  }
  return <><BotVaultManager botId={bot.id} botName={bot.name}/>{query.data?.configured&&<details className="bot-secrets"><summary>Advanced API access</summary><div className="secrets-content">
@@ -52,7 +56,9 @@ export function BotSecrets({bot}:{bot:{id:string;name:string;workspace?:{stopped
    <label>Header<input name="header" required defaultValue={editing?.injection.name||'Authorization'} disabled={busy}/></label>
    <label><input type="checkbox" name="enabled" defaultChecked={editing?.enabled??true} disabled={busy}/>Enable credential</label>
    <SelectField label="Value format" value={bearer} onChange={setBearer} disabled={busy} options={[{value:'yes',label:'Bearer token'},{value:'no',label:'Raw API key'}]}/>
-   <label>{editing?'Replacement secret (leave blank to keep)':'Secret'}<input name="secret" type="password" autoComplete="new-password" required={!editing} maxLength={5120} disabled={busy} spellCheck={false}/></label>
+   <label>{editing?'Replacement secret (leave blank to keep)':'Secret'}<input ref={field} type="password" autoComplete="new-password" required={!editing} maxLength={5120} disabled={busy} spellCheck={false}/></label>
+   <EncryptionNotice/>
+   <small>The app decrypts the secret briefly to send it to Render’s sandbox credential service.</small>
    <div className="secrets-actions"><button type="submit" disabled={busy||!ready}>{busy?'Saving…':'Save securely'}</button><button type="button" disabled={busy} onClick={()=>{form.current?.reset();setEditing(undefined)}}>Cancel</button></div>
   </form>}
  </div></details>}</>

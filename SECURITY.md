@@ -11,4 +11,4 @@ For an incident on a self-hosted installation, contact the team that operates it
 - Revoke an exposed provider or Render key with its issuer. Check recent runs, active sandboxes and service logs. Reconcile uncertain actions before starting another run.
 - If the setup code leaks before installation, restrict access to the site and replace the code on the private team service. Check whether an owner account already exists before continuing.
 
-Keep the database administrator URL on the private team service. Give the web service and Workflow separate credentials. Never enter administrator credentials in bot conversations or attach them to a sandbox. Review the [installation guide](docs/install.md) for deployment boundaries and recovery steps.
+Keep the database administrator URL on the private team service. The web service and Workflow share one workspace-scoped Render API key by default. If either service is compromised, rotate the key for both. Keep their database logins separate. Never enter administrator credentials in bot conversations or attach them to a sandbox. Review the [installation guide](docs/install.md) for deployment boundaries and recovery steps.

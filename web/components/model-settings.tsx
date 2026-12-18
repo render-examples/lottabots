@@ -1,3 +1,4 @@
+import {maxModelChoices} from '../../shared/contracts/model-shortlist.ts'
 import {modelChoices} from '../../shared/contracts/model-choices.ts'
 import {INTENSITY_LABELS,modelLabel} from '../../shared/contracts/model-options.ts'
 import {parseModelCatalog} from '../../shared/contracts/model-catalog.ts'
@@ -19,6 +20,7 @@ export function ModelFields({value,onChange,fallback,disabled=false,inheritLabel
  const selected=choices.find(m=>m.model===value?.model)
  const available=!!selected?.selections.some(s=>s.intensity===value?.intensity)
  const unknown=!!value&&!selected
+ const visibleChoices=unknown?choices.slice(0,maxModelChoices-1):choices
  return <fieldset className="flex min-w-0 flex-col gap-3" disabled={disabled}>
   <legend className="sr-only">AI model</legend>
   <SelectField label="Provider" value={value?.provider??''} disabled={disabled||!catalog.data} options={[{value:'',label:inheritLabel,icon:<Settings2 size={18} aria-hidden="true"/>},...MODEL_PROVIDERS.map(provider=>({value:provider,label:PROVIDER_LABELS[provider],icon:<ProviderLogo provider={provider}/>,disabled:!catalog.data||!modelChoices(provider,catalog.data).some(m=>m.selections.length),description:shared&&!catalog.data?.models.some(m=>m.provider===provider)?'No qualified models yet':undefined}))]} onChange={provider=>{
@@ -30,7 +32,7 @@ export function ModelFields({value,onChange,fallback,disabled=false,inheritLabel
    if(next)onChange(next)
   }}/>
   {value?<>
-   <SelectField label="Model" value={value.model} disabled={disabled||!catalog.data} options={[...(unknown?[{value:value.model,label:`${modelLabel(value)} — current model`,disabled:true,description:'Not in the current selection'}]:[]),...choices.map(m=>({value:m.model,label:m.label,description:m.selections.length?m.description:'Awaiting capability qualification',disabled:!m.selections.length}))]} onChange={model=>{
+   <SelectField label="Model" value={value.model} disabled={disabled||!catalog.data} options={[...(unknown?[{value:value.model,label:`${modelLabel(value)} — current model`,disabled:true,description:'Not in the current selection'}]:[]),...visibleChoices.map(m=>({value:m.model,label:m.label,description:m.selections.length?m.description:'Awaiting capability qualification',disabled:!m.selections.length}))]} onChange={model=>{
     const choice=choices.find(m=>m.model===model)
     const next=choice?.selections.find(s=>s.intensity===value.intensity)??choice?.selections[0]
     if(next)onChange(next)
@@ -39,7 +41,8 @@ export function ModelFields({value,onChange,fallback,disabled=false,inheritLabel
     <SelectField label="Intensity" value={value.intensity??'default'} disabled={disabled||!catalog.data} options={[{value:'default',label:'Model default',disabled:!selected.selections.some(s=>s.intensity===undefined)},...selected.intensities.map(intensity=>({value:intensity,label:INTENSITY_LABELS[intensity],description:intensity==='low'?'Less thinking, faster responses':intensity==='medium'?'A balance of speed and depth':'More thinking for demanding tasks',disabled:!selected.selections.some(s=>s.intensity===intensity)}))]} onChange={level=>{const next=selected.selections.find(s=>(s.intensity??'default')===level);if(next)onChange(next)}}/>
     <p className="text-xs text-muted">Higher intensity can take longer and use more tokens.</p>
    </>}
-   {catalog.data&&!available&&<p role="alert" className="text-xs text-muted">This saved model setting is unavailable for new tasks. Choose an available model and intensity.</p>}
+   {catalog.data&&unknown&&<p className="text-xs text-muted">Your saved model is outside the current list. It stays selected until you change it.</p>}
+   {catalog.data&&!unknown&&!available&&<p role="alert" className="text-xs text-muted">This saved model setting is unavailable for new tasks. Choose an available model and intensity.</p>}
   </>:<p className="text-sm text-muted">{fallback?`${PROVIDER_LABELS[fallback.provider]} · ${modelLabel(fallback)}${fallback.intensity?` · ${INTENSITY_LABELS[fallback.intensity]} intensity`:''}`:'Default will be resolved when saved.'}</p>}
   {shared&&<p className="text-xs text-muted">Qualified models use the same search, computer and shared coding tools. Switching providers preserves tool permissions.</p>}
   {shared&&!catalog.data?.models.length&&<p role="status" className="text-xs text-muted">No models have completed qualification. Your operator must configure provider access and publish passing parity evidence.</p>}

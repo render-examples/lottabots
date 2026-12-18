@@ -1,3 +1,4 @@
+import { discoverCertificate } from './pin.ts';
 import { request } from 'node:https';
 import { isRecord } from '../../shared/contracts/validation.ts';
 
@@ -16,6 +17,7 @@ export type VaultConfig = {
   roleId: string;
   secretId: string;
   ca: string;
+  pin?: string;
   servername: string;
 };
 type Transport = (path: string, body: unknown, token?: string) => Promise<unknown>;
@@ -25,7 +27,7 @@ const key = 'bot-secrets';
 /** Adapted from MARSL TransitCipher. AES-GCM derived context prevents row substitution.
  * Context is not authorization: callers must validate workspace and bot ownership first.
  * The trusted gateway is the only application with decrypt permission. */
-export class TransitCipher implements VaultCipher {
+class VaultClient {
   private config: VaultConfig;
   private token: { value: string; expiresAt: number } | null = null;
   private transport: Transport;
@@ -40,26 +42,23 @@ export class TransitCipher implements VaultCipher {
       url.pathname !== '/' ||
       !config.roleId ||
       !config.secretId ||
-      !config.ca ||
+      (!config.ca && (config.pin?.length ?? 0) < 32) ||
       !config.servername
     )
       throw unavailable();
     this.config = config;
     this.transport = transport ?? ((path, body, token) => this.post(path, body, token));
   }
-  private context(c: SecretContext) {
-    return Buffer.from(
-      JSON.stringify(['render-bots-vault-v1', c.workspaceId, c.botId, c.secretId, c.version]),
-    ).toString('base64');
-  }
-  private post(path: string, body: unknown, token?: string): Promise<unknown> {
+  private async post(path: string, body: unknown, token?: string): Promise<unknown> {
+    const ca =
+      this.config.ca || (await discoverCertificate(this.config.address, this.config.pin ?? ''));
     return new Promise((resolve, reject) => {
-      const payload = JSON.stringify(body);
+      const payload = body === undefined ? '' : JSON.stringify(body);
       const req = request(
         new URL(`/v1/${path}`, this.config.address),
         {
-          method: 'POST',
-          ca: this.config.ca,
+          method: body === undefined ? 'GET' : 'POST',
+          ca,
           servername: this.config.servername,
           rejectUnauthorized: true,
           signal: AbortSignal.timeout(10000),
@@ -70,6 +69,16 @@ export class TransitCipher implements VaultCipher {
           },
         },
         (res) => {
+          if (res.statusCode === 204 && path.startsWith('providers/') && body !== undefined) {
+            res.resume();
+            resolve({ data: { saved: true } });
+            return;
+          }
+          if (res.statusCode === 404 && body === undefined) {
+            res.resume();
+            resolve({ data: { missing: true } });
+            return;
+          }
           if (res.statusCode !== 200) {
             res.resume();
             reject(unavailable());
@@ -121,7 +130,7 @@ export class TransitCipher implements VaultCipher {
     };
     return this.token.value;
   }
-  private async call(path: string, body: unknown) {
+  protected async call(path: string, body: unknown) {
     try {
       const result = await this.transport(path, body, await this.login());
       if (!isRecord(result) || !isRecord(result.data)) throw unavailable();
@@ -131,6 +140,13 @@ export class TransitCipher implements VaultCipher {
       // Never replay an uncertain call or reflect provider bodies.
       throw unavailable();
     }
+  }
+}
+export class TransitCipher extends VaultClient implements VaultCipher {
+  private context(c: SecretContext) {
+    return Buffer.from(
+      JSON.stringify(['render-bots-vault-v1', c.workspaceId, c.botId, c.secretId, c.version]),
+    ).toString('base64');
   }
   async seal(value: string, context: SecretContext) {
     const result = await this.call(`transit/encrypt/${key}`, {
@@ -163,11 +179,46 @@ export function configuredVault(env: NodeJS.ProcessEnv = process.env): VaultCiph
   if (env.BOT_VAULT_ENABLED !== 'true') return null;
   const address =
     env.BOT_VAULT_ADDRESS || (env.BOT_VAULT_HOST ? `https://${env.BOT_VAULT_HOST}:8200` : '');
+  // Render can start a dependent service before the private hostname is
+  // assigned. It redeploys when the host resolves. Until then all secret
+  // operations stay disabled, just as on an installation without a vault.
+  if (!address && env.RENDER === 'true' && env.BOT_VAULT_TLS_PIN) return null;
   return new TransitCipher({
     address,
     roleId: 'render-bots-gateway',
     secretId: env.BOT_VAULT_SECRET_ID || '',
+    pin: env.BOT_VAULT_TLS_PIN,
     ca: env.BOT_VAULT_TLS_CA_PEM || '',
+    servername: 'render-bots-vault',
+  });
+}
+
+type Provider = 'gemini' | 'openrouter';
+function validKey(key: unknown): key is string {
+  return typeof key === 'string' && /^[!-~]{16,1024}$/.test(key);
+}
+class ProviderVault extends VaultClient {
+  async save(provider: Provider, key: unknown) {
+    if (!validKey(key)) throw unavailable();
+    const result = await this.call('providers/' + provider, { key });
+    if (result.saved !== true) throw unavailable();
+  }
+  async read(provider: Provider) {
+    const result = await this.call('providers/' + provider, undefined);
+    if (result.missing === true) return;
+    if (!validKey(result.key)) throw unavailable();
+    return result.key;
+  }
+}
+export function providerVault(role: 'worker' | 'gateway', env = process.env) {
+  const secretId = role === 'worker' ? env.BOT_VAULT_WORKER_SECRET_ID : env.BOT_VAULT_SECRET_ID;
+  if (!secretId || !env.BOT_VAULT_TLS_PIN || !env.BOT_VAULT_HOST) return null;
+  return new ProviderVault({
+    address: 'https://' + env.BOT_VAULT_HOST + ':8200',
+    secretId,
+    roleId: 'render-bots-' + role,
+    ca: '',
+    pin: env.BOT_VAULT_TLS_PIN,
     servername: 'render-bots-vault',
   });
 }

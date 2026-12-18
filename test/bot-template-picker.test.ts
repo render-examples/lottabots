@@ -23,6 +23,7 @@ const useMutation=options=>{const mutate=async()=>{const result=await options.mu
 const useModelSettings=()=>({data:{}}),useModelCatalog=()=>({}),modelLabel=()=>'',parseToolCatalogIds=()=>[],LEGACY_CORE_TOOLS=[];
 const Modal=({children,title})=>React.createElement('section',null,React.createElement('h2',null,title),children),LoadingLabel=({children})=>children;
 const Avatar=()=>null,Icon=()=>null,AvatarComposer=()=>null,BotAccessSettings=()=>null,AgentPluginPicker=()=>null,BotPermissions=()=>null,BotAutomations=()=>null;
+const BotProvider=()=>null;
 const ModelFields=({onChange})=>React.createElement('button',{type:'button',onClick:()=>onChange({provider:'openai',model:'gpt-6.1-sol'})},'Choose test model');
 const BotToolSettings=({onChange})=>React.createElement('button',{type:'button',onClick:()=>onChange(['web_search'])},'Enable test tool');
 const BotIcon=()=>null,BrainCircuit=()=>null,ShieldCheck=()=>null,Activity=()=>null,Pencil=()=>null,Plug=()=>null,UsersRound=()=>null,Hand=()=>null,Zap=()=>null,ChevronLeft=()=>null;

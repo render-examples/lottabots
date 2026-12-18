@@ -59,6 +59,13 @@ test('the frontend proxy rejects non-operator paths before forwarding headers', 
   }
 });
 
+test('guided setup exposes only the workspace fallback flag to the sign-in form', async () => {
+  const client = createAuthClient(async () =>
+    Response.json({ mode: 'setup', guided: true, needsWorkspace: true, workspaceId: 'private' }),
+  );
+  assert.deepEqual(await client.config(), { mode: 'setup', guided: true, needsWorkspace: true });
+});
+
 test('team setup, invite redemption and key sign-in stay local and require confirmation', async () => {
   const paths: string[] = [];
   let confirmed = true;

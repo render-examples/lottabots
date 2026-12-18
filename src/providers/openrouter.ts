@@ -25,7 +25,10 @@ export function openRouterBody(body: BodyInit | null | undefined, upstream?: str
     store: false,
     provider: {
       allow_fallbacks: false,
-      require_parameters: true,
+      // A pinned shared-tool route is checked with real calls. OpenRouter can
+      // otherwise discard it for optional SDK hints before a tool reaches it.
+      // Keep strict matching for custom reasoning effort and unpinned requests.
+      require_parameters: !upstream || request.reasoning !== undefined,
       ...(upstream ? { only: [upstream] } : {}),
     },
   });

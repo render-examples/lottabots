@@ -1,3 +1,4 @@
+import { testProviderConnection } from './providers/connection-test.ts';
 import { createProjectSandbox, confirmProjectDrive } from './project-drives/sandbox.ts';
 import { desktopStartupObserver } from './workspace/desktop-startup.ts';
 import { inspectDrive, type driveRequest } from './project-drives/reader.ts';
@@ -144,6 +145,14 @@ task(
     inspectProjectedIdentity({
       expectedIssuer: `https://oidc.render.com/${process.env.RENDER_WORKFLOW_WORKSPACE_ID ?? process.env.RENDER_WORKSPACE_ID}`,
     }),
+);
+task(
+  {
+    name: 'test-provider-connection',
+    timeoutSeconds: 360,
+    retry: { maxRetries: 0, waitDurationMs: 1000 },
+  },
+  async (_ctx, input: unknown) => testProviderConnection(input),
 );
 task(
   {
