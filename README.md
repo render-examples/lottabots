@@ -6,29 +6,66 @@
 </h1>
 
 <p align="center">
-  Before deploying, <a href="docs/install.md#render-api-key-permissions"><strong>set up one Render API key</strong></a> for your workspace.
-</p>
-
-<p align="center">
-  <a href="https://render.com/deploy-template/api/github/start?template_repo=render-bots"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"></a>
-</p>
-
-<p align="center">
-  <strong><a href="docs/install.md">Installation guide</a></strong> &nbsp; · &nbsp;
+  <strong><a href="#deploy-on-render">Deploy on Render</a></strong> &nbsp; · &nbsp;
   <a href="#take-a-tour">Take a tour</a> &nbsp; · &nbsp;
   <a href="#choose-a-model-provider">Model providers</a> &nbsp; · &nbsp;
-  <a href="MANUAL.md">OIDC setup</a>
+  <a href="docs/install.md">Installation guide</a>
 </p>
 
-Give each teammate a private space to build and run AI agents. Each bot has its own instructions, files and [Render Sandbox](https://render.com/docs/sandboxes). Share a bot with coworkers while keeping your personal conversations private.
+Give each teammate a private Bot Hub. Create bots with their own instructions, tools and files, then share individual bots with coworkers. Each bot runs tasks in its own [Render Sandbox](https://render.com/docs/sandboxes).
 
-**Budget about $63.00/month** for the default infrastructure in Oregon, plus usage and any workspace subscription. [Check the breakdown](docs/install.md#what-runs-in-your-account) before creating services.
+Connect **OpenAI, Anthropic, Gemini and OpenRouter** in the same workspace. Choose a default for the team and give individual bots a different model when they need one.
 
-![A teammate asks Personal to draft release notes, then asks for a shorter version that leads with the bug fix.](docs/media/workspace.png)
+![A conversation in Personal, with Team settings in the sidebar and the bot’s model and activity on the right.](docs/media/workspace.png)
+
+## Deploy on Render
+
+The default Blueprint costs about [**$63 per month in fixed infrastructure**](docs/install.md#what-runs-in-your-account) in Oregon, plus usage and any workspace subscription. You’ll need GitHub, a Render workspace with Workflows and Sandboxes, and access to one model provider.
+
+1. **[Create one Render API key](docs/install.md#render-api-key-permissions)** for the workspace. Include **Services → Read** so setup can find the environment for you.
+2. **Deploy a private copy.** Enter the key once as `RENDER_API_KEY` on `render-bots-tasks`. If you don’t see the field, [start from New → Blueprint](docs/install.md#1-deploy-a-private-copy) before syncing.
+
+   [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy-template/api/github/start?template_repo=render-bots)
+
+3. **[Create your account](docs/install.md#2-create-the-owner-account).** Copy `SETUP_CODE` from **render-bots-team → Environment** in Render. Open **render-bots-app**, enter the code and save your personal sign-in key. Choose **Skip team setup** if you’re starting solo.
+4. **[Connect one provider](#choose-a-model-provider).** Open **Team settings → Model providers** in the Bot Hub sidebar. You can leave setup and come back here at any time.
+5. **Choose the team default** and select **Finish setup**. This lets everyone on the team run bots and incur charges. Review the first draft message and send it when you’re ready.
+
+<details>
+<summary>Preview the setup screens</summary>
+
+**Pick your first provider.** You can add others later.
+
+![Team settings shows four provider choices and Skip for now.](docs/media/install.png)
+
+**Choose a default.** Review the usage notice before enabling replies for the whole team.
+
+![Team default selection with Finish setup and Do this later.](docs/media/enable-tasks.png)
+
+</details>
+
+[Full installation guide](docs/install.md) · [Use your own identity provider for sign-in](MANUAL.md) · [Stop charges](docs/install.md#remove-a-test-installation)
+
+## Choose a model provider
+
+| Provider | How to connect |
+| --- | --- |
+| OpenAI | [Link a project service account](docs/install.md#workload-identity-for-openai-and-anthropic) with workload identity. |
+| Anthropic | Use [workload identity](docs/install.md#workload-identity-for-openai-and-anthropic) or [set an API key in Render](docs/install.md#using-a-key-in-the-render-dashboard). |
+| Gemini | [Save a team key](docs/install.md#shared-tools-for-gemini-and-openrouter) and test a model. |
+| OpenRouter | [Save a team key](docs/install.md#shared-tools-for-gemini-and-openrouter) and test a model. Bots use the provider route that passed. |
+
+The Blueprint sets up a [private vault](docs/install.md#private-vault) for Gemini and OpenRouter. Your browser encrypts the key before sending it. The app briefly decrypts it to store it in the vault. Teammates can use the provider without seeing its key.
+
+**Add a second provider** from **Team settings → Model providers → Add provider**. Open **View models** to see what’s available. **Refresh** checks the list without changing the team default.
+
+![Gemini is the team default. OpenRouter is also connected and its model list is expanded.](docs/media/providers.png)
+
+For Gemini and OpenRouter, **Test and connect** can send up to three billable model requests. **Verified** means you can select **Connect** to [reuse a recent test](docs/install.md#reuse-a-model-test) without a new model prompt. **Connected** models are ready to use in Bot settings.
 
 ## Take a tour
 
-Say you write the release notes every Friday. Start with **Personal** to find the right wording. Once you know what works, turn those instructions into a bot that the rest of the team can use.
+Say you write the release notes every Friday. Start with **Personal** to find the right wording. Once you like the result, turn the instructions into a bot that coworkers can use.
 
 <details>
 <summary><strong>1. Build a release editor</strong> · Start with a template and give it a brief</summary>
@@ -44,16 +81,25 @@ Choose **New bot → Public Comms**, name your bot **Release editor** and try th
 </details>
 
 <details>
-<summary><strong>2. Choose its tools</strong> · Give it access to files</summary>
+<summary><strong>2. Give the editor its own model</strong> · Keep the team default for everyone else</summary>
 
-Open **Configure model and tools → Tools &amp; access**. If the editor needs to read a changelog, enable **Work with files**. Leave browser access and shell commands off unless the task needs them. Use **Permissions** to control which actions need approval.
+Open **Configure model and tools → AI model**. Keep **Use hub default** or choose a connected provider and model. Here the editor uses OpenRouter while the team keeps Gemini.
+
+![The AI model tab for a new bot shows the OpenRouter provider and model selection.](docs/media/models.png)
+
+</details>
+
+<details>
+<summary><strong>3. Decide what the editor can do</strong> · Choose tools and permissions</summary>
+
+Open **Tools &amp; access**. If the editor needs to read a changelog, enable **Work with files**. Leave browser access and shell commands off unless the task needs them. Use **Permissions** to control which actions need approval. Select **Create bot**.
 
 ![File access is enabled. Document tools, browsing, computer use and commands are unchecked.](docs/media/tools.png)
 
 </details>
 
 <details>
-<summary><strong>3. Bring in a teammate</strong> · Invite a coworker and share the bot</summary>
+<summary><strong>4. Bring in a teammate</strong> · Invite a coworker and share the bot</summary>
 
 Expand **Team settings → Teammates** in the sidebar. Select **Invite teammate**, label the link and choose **Create link**. Copy it immediately and send it privately. Anyone with the link can use it once within seven days. The recipient chooses a display name and saves their own sign-in key.
 
@@ -64,41 +110,13 @@ Inviting someone gives them a separate Hub. To share the editor, open **Bot sett
 </details>
 
 <details>
-<summary><strong>4. Pick up the conversation on your phone</strong> · Use the same Hub in a mobile browser</summary>
+<summary><strong>5. Pick up the conversation on your phone</strong> · Use the same Hub in a mobile browser</summary>
 
 <p align="center"><img src="docs/media/phone.png" width="310" alt="The same release-note conversation on a phone, with the shorter draft and a follow-up message field."></p>
 
 </details>
 
-The screenshots use fictional accounts and a sample conversation. For a full-screen walkthrough, open [docs/tour.html](docs/tour.html) in a browser from your local copy. It works offline.
-
-## Deploy on Render
-
-1. **[Create a Render API key](docs/install.md#render-api-key-permissions)** in the workspace that will run your bots. Include **Services → Read** so setup can detect the environment automatically. The web app and Workflow share this key.
-2. **[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots)** or [make a private copy](https://github.com/render-examples/render-bots/generate) and connect its [Blueprint](render.yaml). Enter the key once as `RENDER_API_KEY` for `render-bots-tasks`. [Review the plan](docs/install.md#1-deploy-a-private-copy) before applying.
-3. **Claim the installation.** Copy `SETUP_CODE` from the private team service’s environment and open the web app. The wizard detects your Render workspace. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
-4. **[Connect a provider](docs/install.md#4-connect-your-model-provider).** Open **Team settings → Model providers** in the sidebar. Follow the workload identity guide for OpenAI or Anthropic. For Gemini or OpenRouter, choose **Add a team API key** and pick a model to test. Render Bots sets up a private vault for the key automatically. Anthropic API keys stay in Render.
-5. **Choose a team default model.** Review the usage charges and select **Finish setup**. Your first message opens as a draft. Send it when you’re ready.
-
-**[Follow the installation guide →](docs/install.md)**
-
-> [!IMPORTANT]
-> Finishing setup lets every member incur Workflow, sandbox and model charges. Provisioned services can incur charges even when bots are idle. See [how to stop charges](docs/install.md#remove-a-test-installation).
-
-## Choose a model provider
-
-Expand **Team settings → Model providers** to view the models each provider offers, refresh one list or change the team default. The Workflow holds model credentials.
-
-**Want OpenAI and Claude on the same team?** Keep OpenAI as your team default. Select **Add provider → Anthropic**. [Connect and verify Anthropic](docs/install.md#connect-another-provider), then choose Claude in **Bot settings → AI model** for just one bot. Use **Settings → AI defaults** to change your own Hub default.
-
-| Provider | Workflow value | What you need |
-| --- | --- | --- |
-| OpenAI | `openai` | Workload identity |
-| Anthropic | `anthropic` | API key or workload identity |
-| Gemini | `gemini` | API key and a model test |
-| OpenRouter | `openrouter` | API key and a model test with automatic route selection |
-
-[Test a Gemini or OpenRouter model](docs/install.md#shared-tools-for-gemini-and-openrouter) directly in Team settings. See [provider configuration](docs/install.md#4-connect-your-model-provider) for the exact variables.
+Screenshots show the app with fictional accounts, a sample conversation and simulated provider responses. Available models vary by account. For a full-screen walkthrough, open [docs/tour.html](docs/tour.html) in a browser from your local copy. It works offline.
 
 ## How it runs
 

@@ -10,7 +10,7 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#14141c;color:#f8f6ff;--muted:#bbb8cc;--lilac:#ccb3ff}
 body{margin:0;padding:clamp(18px,4vw,70px);min-height:100svh;display:grid;align-content:center}
-main{width:min(1480px,100%);margin:auto}
+main{width:min(1480px,100%);min-width:0;margin:auto}
 header,nav,footer,.steps{display:flex;align-items:center;justify-content:space-between;gap:12px}
 header{margin-bottom:clamp(24px,6vh,80px)}
 h1{font-size:21px;font-weight:450;color:var(--muted);margin:0;display:flex;gap:9px;align-items:center}
@@ -18,13 +18,13 @@ h1 img{width:112px}
 .meta,small{font:500 13px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.08em;color:var(--lilac)}
 article{display:none;align-items:center;gap:clamp(24px,5vw,84px);grid-template-columns: minmax(230px,1fr) minmax(0,2.4fr)}
 article:target,main:not(:has(article:target)) article:first-of-type{display:grid}
-h2{font-size:clamp(32px,3.8vw,60px);font-weight:550;letter-spacing:-.045em;line-height:1.04;margin:16px 0 20px;text-wrap:balance}
+h2{font-size:clamp(30px,3.4vw,54px);font-weight:550;letter-spacing:-.045em;line-height:1.04;margin:16px 0 20px;text-wrap:balance}
 p{margin:0;color:var(--muted);max-width:38ch;text-wrap:pretty;font-size:clamp(16px,1.3vw,20px)}
-figure{display:grid;margin:0;height:clamp(410px,44vw,66vh);background:radial-gradient(ellipse at 60% 45%,#443567,transparent 83%),radial-gradient(#393343 1px,transparent 1px) 0 0/19px 19px,#1c1b27;border-radius:20px;align-items:center;justify-items:center;overflow:hidden;padding:clamp(16px,2.8vw,50px)}
-figure img{display:block;max-height:100%;max-width:100%;min-height:0;border-radius:10px;box-shadow:0 12px 42px #0e0a1f66}
-nav{margin-top:32px;justify-content:flex-start}
+figure{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);margin:0;height:clamp(410px,44vw,66vh);background:radial-gradient(ellipse at 60% 45%,#443567,transparent 83%),radial-gradient(#393343 1px,transparent 1px) 0 0/19px 19px,#1c1b27;border-radius:20px;align-items:center;justify-items:center;overflow:hidden;padding:clamp(16px,2.8vw,50px)}
+figure img{display:block;object-fit:contain;max-height:100%;max-width:100%;min-height:0;border-radius:10px;box-shadow:0 12px 42px #0e0a1f66}
+nav{flex-wrap:wrap;margin-top:32px;justify-content:flex-start}
 a{color:inherit;text-decoration:none}
-nav a,.steps a{padding:10px 16px;border-radius:8px;font-size:14px;white-space:nowrap}
+nav a,.steps a{padding:10px 12px;border-radius:8px;font-size:14px;white-space:nowrap}
 nav a{background:var(--lilac);color:#191623;font-weight:600}
 nav .back{color:white;background:#2c293a}
 footer{padding-top:24px;margin-top:clamp(20px,5vh,72px);border-top:1px solid #ffffff25;flex-wrap:wrap}
@@ -33,41 +33,53 @@ footer span{font-size:13px;color:var(--muted)}
 .steps a{color:var(--muted)}
 a:hover{filter:brightness(1.16)}
 a:focus-visible{outline:3px solid #a1e5d0;outline-offset:4px}
-.steps a:hover,main:not(:has(article:target)) a[href="#chat"].step,main:has(#chat:target) a[href="#chat"].step,main:has(#bot:target) a[href="#bot"].step,main:has(#tools:target) a[href="#tools"].step,main:has(#invite:target) a[href="#invite"].step,main:has(#phone:target) a[href="#phone"].step,main:has(#setup:target) a[href="#setup"].step{color:#fff;background:#302d40}
+.steps a:hover,main:not(:has(article:target)) a[href="#chat"].step,main:has(#chat:target) a[href="#chat"].step,main:has(#bot:target) a[href="#bot"].step,main:has(#model:target) a[href="#model"].step,main:has(#tools:target) a[href="#tools"].step,main:has(#invite:target) a[href="#invite"].step,main:has(#phone:target) a[href="#phone"].step,main:has(#setup:target) a[href="#setup"].step,main:has(#connect:target) a[href="#connect"].step,main:has(#team:target) a[href="#team"].step{color:#fff;background:#302d40}
 @media(prefers-reduced-motion:no-preference){figure img{animation:enter .35s ease-out both}@keyframes enter{from{transform:translateY(8px);opacity:.1}to{transform:none;opacity:1}}}
-@media(max-width:800px){body{display:block}article{grid-template-columns:1fr;gap:22px}figure{height:auto;min-height:180px}figure img{max-height:50svh}h2{font-size:32px;margin:10px 0}p{max-width:52ch}nav{margin-top:16px}.steps a{padding:8px}article{scroll-margin:78px}header{margin-bottom:22px}.meta{font-size:11px}}
+@media(max-width:800px){body{display:block}article{grid-template-columns:1fr;gap:22px}figure{height:auto;min-height:180px;grid-template-rows:auto}figure img{max-height:50svh}h2{font-size:32px;margin:10px 0}p{max-width:52ch}nav{margin-top:16px}.steps a{padding:8px}article{scroll-margin:78px}header{margin-bottom:22px}.meta{font-size:11px}}
 </style>
 </head>
 <body>
 <main>
 <header><h1><img src="../public/assets/logo/render-logo-white-full.svg" alt="Render"> Bots</h1><span class="meta">Product tour</span></header>
 <article id="chat" tabindex="-1">
- <div><small>01 / 06</small><h2>Start with a rough draft.</h2><p>Give Personal a few engineering notes. Read the draft, then ask for two sentences that lead with the fix customers care about.</p><nav><a href="#bot">Build a bot →</a></nav></div>
- <figure><img src="media/workspace.png" alt="A release note rewritten after a follow-up message in Personal."></figure>
+ <div><small>01 / 09</small><h2>Start with a rough draft.</h2><p>Give Personal a few engineering notes. Read the draft, then ask for two sentences that lead with the fix customers care about.</p><nav><a href="#bot">Build a bot →</a></nav></div>
+ <figure><img src="media/workspace.png" alt="Personal rewrites a release note in two sentences."></figure>
 </article>
 <article id="bot" tabindex="-1">
- <div><small>02 / 06</small><h2>Keep the instructions.</h2><p>Start from Public Comms and name your bot Release editor. Tell it which details to keep and when to ask for a review.</p><nav><a class="back" href="#chat">Back</a><a href="#tools">Choose tools →</a></nav></div>
+ <div><small>02 / 09</small><h2>Keep the instructions.</h2><p>Choose New bot, start from Public Comms and name it Release editor. Tell it which details to keep and when to ask for a review.</p><nav><a class="back" href="#chat">Back</a><a href="#model">Pick a model →</a></nav></div>
  <figure><img src="media/build.png" alt="The Release editor has a name and a short editorial brief."></figure>
 </article>
+<article id="model" tabindex="-1">
+ <div><small>03 / 09</small><h2>Choose a model for this bot.</h2><p>Open Configure model and tools. The editor can use OpenRouter while the team keeps Gemini as its default. You can change this later in Bot settings.</p><nav><a class="back" href="#bot">Back</a><a href="#tools">Choose tools →</a></nav></div>
+ <figure><img src="media/models.png" alt="The AI model tab has OpenRouter selected for the new bot."></figure>
+</article>
 <article id="tools" tabindex="-1">
- <div><small>03 / 06</small><h2>Set the limits.</h2><p>Let the editor work with changelog files. Keep browsing and shell commands off. Review the actions that require your approval in Permissions.</p><nav><a class="back" href="#bot">Back</a><a href="#invite">Invite a teammate →</a></nav></div>
+ <div><small>04 / 09</small><h2>Give it access to the changelog.</h2><p>Turn on Work with files. Leave browsing and shell commands off. Review which actions need approval in Permissions, then select Create bot.</p><nav><a class="back" href="#model">Back</a><a href="#invite">Invite a teammate →</a></nav></div>
  <figure><img src="media/tools.png" alt="Tools and access with file access enabled."></figure>
 </article>
 <article id="invite" tabindex="-1">
- <div><small>04 / 06</small><h2>Share the editor.</h2><p>The owner invites a teammate with a one-use link. Each person gets a private Hub. Choose who can use the editor in its collaboration settings.</p><nav><a class="back" href="#tools">Back</a><a href="#phone">See mobile →</a></nav></div>
- <figure><img src="media/invite.png" alt="Team invitations showing the members and a pending invitation."></figure>
+ <div><small>05 / 09</small><h2>Share the editor.</h2><p>In Team settings, open Teammates and create a one-use invitation link. Each person gets a private Hub. Share the editor separately in Bot settings under Access &amp; collaboration.</p><nav><a class="back" href="#tools">Back</a><a href="#phone">See mobile →</a></nav></div>
+ <figure><img src="media/invite.png" alt="A pending invitation with a Revoke button."></figure>
 </article>
 <article id="phone" tabindex="-1">
- <div><small>05 / 06</small><h2>Take the draft with you.</h2><p>Open the same Hub in a mobile browser. Use your personal key to sign in and pick up the conversation where you left off.</p><nav><a class="back" href="#invite">Back</a><a href="#setup">See setup →</a></nav></div>
- <figure><img src="media/phone.png" alt="The conversation with Personal in a mobile browser."></figure>
+ <div><small>06 / 09</small><h2>Take the draft with you.</h2><p>Open the same Hub in a mobile browser. Use your personal key to sign in and pick up the conversation where you left off.</p><nav><a class="back" href="#invite">Back</a><a href="#setup">See setup →</a></nav></div>
+ <figure><img src="media/phone.png" alt="The same conversation with Personal in a mobile browser."></figure>
 </article>
 <article id="setup" tabindex="-1">
- <div><small>06 / 06</small><h2>Run your own Hub.</h2><p>Deploy a private copy on Render. Enter the setup code from the private service and save your sign-in key. Follow the installation guide in docs/install.md to connect a provider and choose a model.</p><nav><a class="back" href="#phone">Back</a><a href="#chat">Replay tour ↻</a></nav></div>
- <figure><img src="media/install.png" alt="Choose a model provider after creating your account."></figure>
+ <div><small>07 / 09</small><h2>Run your own Hub.</h2><p>Deploy your private copy on Render. Copy the setup code from the private team service and open the web app. Save your personal sign-in key so you can get back in.</p><nav><a class="back" href="#phone">Back</a><a href="#connect">Connect a provider →</a></nav></div>
+ <figure><img src="media/claim.png" alt="Set up your team or skip team setup to start solo."></figure>
+</article>
+<article id="connect" tabindex="-1">
+ <div><small>08 / 09</small><h2>Start with one provider.</h2><p>Open Model providers in Team settings. Connect an account or save a Gemini or OpenRouter key in the private vault. Choose a default model and finish setup to enable replies.</p><nav><a class="back" href="#setup">Back</a><a href="#team">Add another →</a></nav></div>
+ <figure><img src="media/install.png" alt="Choose from OpenAI, Anthropic, OpenRouter and Gemini."></figure>
+</article>
+<article id="team" tabindex="-1">
+ <div><small>09 / 09</small><h2>Keep both providers.</h2><p>Use Add provider to connect a second account. View models shows what teammates can choose in Bot settings. Change default sets the starting model for the team.</p><nav><a class="back" href="#connect">Back</a><a href="#chat">Replay tour ↻</a></nav></div>
+ <figure><img src="media/providers.png" alt="Gemini is the team default with OpenRouter also connected."></figure>
 </article>
 <footer>
- <div class="steps" role="navigation" aria-label="Tour sections"><a class="step" href="#chat">Chat</a><a class="step" href="#bot">New bot</a><a class="step" href="#tools">Tools</a><a class="step" href="#invite">Invites</a><a class="step" href="#phone">Mobile</a><a class="step" href="#setup">Setup</a></div>
- <span>Sample conversation · Fictional accounts</span>
+ <div class="steps" role="navigation" aria-label="Tour sections"><a class="step" href="#chat">Chat</a><a class="step" href="#bot">New bot</a><a class="step" href="#model">Model</a><a class="step" href="#tools">Tools</a><a class="step" href="#invite">Invites</a><a class="step" href="#phone">Mobile</a><a class="step" href="#setup">Setup</a><a class="step" href="#connect">Providers</a><a class="step" href="#team">Team default</a></div>
+ <span>Sample team, chat and provider data</span>
 </footer>
 </main>
 </body>

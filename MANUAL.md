@@ -1,6 +1,16 @@
 # Manual installation
 
-Use this path only for administrator-provisioned accounts. Start with the [provider and service requirements](docs/install.md). In a private copy of the Blueprint, remove the entire `render-bots-team` service. Remove `BOTS_DATABASE_NAME` from both the web service and Workflow. Remove `TEAM_DATABASE_HOST`, `TEAM_SERVICE`, `TEAM_SECRET` and `RUNTIME_PASSWORD` from the web service, and `RESULT_PRIVATE_HOST` and `WRITER_PASSWORD` from the Workflow. Remove `GUIDED_TEAM_SETUP` and set `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER` explicitly on both the web service and Workflow. Use the same values on both. Add `BOTS_SETUP` with value `'true'` to the web service. Keep execution disabled. Deploy the Blueprint and note the web service's HTTPS origin. Manual setup serves a read-only landing page.
+Use this path for administrator-provisioned accounts, including [OIDC sign-in](#optional-oidc-sign-in). For the browser wizard and invitation links, follow the [guided installation](docs/install.md) instead. Manual installations manage providers and task activation in Render.
+
+## Prepare a private Blueprint
+
+Review the [workspace requirements and Render key permissions](docs/install.md#render-api-key-permissions). Edit your copy of [render.yaml](render.yaml) before deploying.
+
+1. Remove the entire `render-bots-team` service. Keep the private vault and its disk.
+2. On the web service, remove `TEAM_DATABASE_HOST`, `TEAM_SERVICE`, `TEAM_SECRET`, `RUNTIME_PASSWORD` and `GUIDED_TEAM_SETUP`. Set `BOTS_SETUP` to `'true'` and change `EXECUTION_ENABLED` from `'owner'` to `'false'`. Keep `MULTI_USER` set to `'true'`.
+3. On the Workflow, remove `RESULT_PRIVATE_HOST` and `WRITER_PASSWORD`.
+4. On both services, remove `BOTS_DATABASE_NAME`. Set the same `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER` on both. Use a provider from the [Workflow configuration table](docs/install.md#workflow-configuration). For OIDC, configure the [sign-in variables](#optional-oidc-sign-in) before starting the full app.
+5. Deploy the Blueprint and note the web service’s HTTPS origin. Manual setup serves a read-only landing page.
 
 ## Initialize the database
 
@@ -42,7 +52,7 @@ Allow only the verified outbound IP ranges for the Workflow and any temporary ad
 
 In the web service section of your copy's `render.yaml`, set `BOTS_SETUP` to `'false'` and change `healthCheckPath` to `/healthz` in the same revision. Keep execution disabled. Sync your Blueprint and deploy the web service. Confirm the new release responds successfully at `/healthz`.
 
-Open the URL in two separate browser profiles, sign in with different keys and confirm the private workspaces are distinct. Share a test bot with the company. Confirm the second member sees the shared bot and cannot access the owner's private files or chats.
+Open the URL in two separate browser profiles, sign in with different accounts and confirm the private workspaces are distinct. Share a test bot with the company. Confirm the second member sees the shared bot and cannot access the owner's private files or chats.
 
 ## Optional OIDC sign-in
 
@@ -55,6 +65,10 @@ node scripts/tenancy.ts provision --schema bots_private --issuer "$OIDC_ISSUER" 
 node scripts/tenancy.ts assign-company --schema bots_private --user-id "$USER_ID" --workspace-id "$WORKSPACE_ID" --company-id team --company-name "$TEAM_NAME"
 ```
 
-Membership is explicit. Matching email domains do not create accounts. Changing the sign-in mode does not link existing accounts. Provider-specific onboarding, including Google Workspace automatic enrollment, is outside this pilot.
+Membership is explicit. Matching email domains do not create accounts. Changing the sign-in mode does not link existing accounts.
 
-After checking sign-in, follow the [provider and activation instructions](docs/install.md#4-connect-your-model-provider).
+## Enable replies
+
+Configure the [provider credentials on the Workflow](docs/install.md#workflow-configuration) and release it. For the simplest manual setup, start with Anthropic or OpenAI. Gemini and OpenRouter need [qualified models](docs/install.md#optional-deployment-wide-catalog) when the guided owner controls are unavailable.
+
+Once sign-in and isolation checks pass, set `EXECUTION_ENABLED` to `'true'` on the web service in your Blueprint. Sync and deploy the web service. Every member can now incur model, Workflow and sandbox charges. Send a short message, check the reply and verify that the sandbox terminates when stopped.
