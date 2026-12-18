@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { equal } from '../session.ts';
 import { ownerId as workspaceId } from '../credentials/validation.ts';
 import { isRecord, record } from '../../shared/contracts/validation.ts';
+import { recentChecks } from './model-history.ts';
 import { beginCheck, pollCheck } from './connection-check.ts';
 import {
   validProviderId,
@@ -263,7 +264,16 @@ export function createWorkflowSetup(
             outcome.connection === 'incompatible' &&
             active.verifyModel &&
             active.saved?.provider === active.provider
-              ? { directory: active.saved, failedModel: active.verifyModel }
+              ? {
+                  directory: active.saved,
+                  failedModel: active.verifyModel,
+                  ...(active.reuse
+                    ? {
+                        reusable: state.reusable?.filter((c) => c.model !== active.verifyModel),
+                        modelIssue: 'stale' as const,
+                      }
+                    : {}),
+                }
               : {};
           state = { ...state, ...outcome, ...retry };
         }
@@ -281,6 +291,19 @@ export function createWorkflowSetup(
         }
       }
       return state;
+    },
+    invalidateProvider(target: ModelProvider) {
+      if (state.target !== target) return;
+      state = {
+        ...state,
+        revision: randomUUID(),
+        directory: undefined,
+        reusable: undefined,
+        connection: undefined,
+        failedModel: undefined,
+        modelStep: undefined,
+        modelIssue: undefined,
+      };
     },
     canUpdate(input: Record<string, unknown>) {
       const { action, ...fields } = input;
@@ -371,7 +394,10 @@ export function createWorkflowSetup(
         (input.provider !== undefined &&
           (!isModelProvider(input.provider) || (input.provider !== provider && !canSwitch))) ||
         Object.keys(input).some(
-          (k) => !['action', 'provider', 'revision', 'verifyModel', 'confirmed'].includes(k),
+          (k) =>
+            !['action', 'provider', 'revision', 'verifyModel', 'reuseModel', 'confirmed'].includes(
+              k,
+            ),
         )
       )
         return { code: 400, body: { error: 'Invalid connection check.' } };
@@ -384,11 +410,15 @@ export function createWorkflowSetup(
         return { code: 409, body: { error: 'Check the current release before testing.' } };
       const previous = state;
       const target = input.provider ?? provider;
-      const model = input.verifyModel;
+      const reusing = input.reuseModel !== undefined;
+      const model = reusing ? input.reuseModel : input.verifyModel;
+      const reuse = reusing ? previous.reusable?.find((item) => item.model === model) : undefined;
       if (model !== undefined || input.confirmed !== undefined) {
         if (
           !requiresCheck(target) ||
-          input.confirmed !== true ||
+          (reusing
+            ? !reuse || input.verifyModel !== undefined || input.confirmed !== undefined
+            : input.confirmed !== true) ||
           typeof model !== 'string' ||
           (previous.connection !== 'verified' && previous.connection !== 'incompatible') ||
           previous.target !== target ||
@@ -397,13 +427,17 @@ export function createWorkflowSetup(
         )
           return { code: 400, body: { error: 'Refresh the model list and confirm the test.' } };
       }
-      const prior = previous.directory?.provider === target ? previous.directory : saved?.[target];
+      // A paid result can finish after the dialog closed. Discovery only carries
+      // published models forward as connected. Unpublished proofs stay separate.
+      const last = previous.directory?.provider === target ? previous.directory : undefined;
+      const prior = model === undefined ? saved?.[target] : (last ?? saved?.[target]);
       state = {
         ...state,
         target,
         revision: randomUUID(),
         connection: 'checking',
         candidateSearch: model === undefined ? undefined : previous.candidateSearch,
+        reusable: model === undefined ? undefined : previous.reusable,
         failedModel: undefined,
         modelIssue: undefined,
         modelStep: undefined,
@@ -419,6 +453,17 @@ export function createWorkflowSetup(
           !(await authorize())
         )
           throw Error();
+        const hints =
+          model === undefined && requiresCheck(target) && canSwitch
+            ? [
+                ...(prior?.checks ?? []),
+                ...(last?.checks?.filter(
+                  (c) => !prior?.checks?.some((p) => p.qualificationId === c.qualificationId),
+                ) ?? []),
+                ...(await recentChecks(client, linked, target).catch(() => [])),
+              ]
+            : undefined;
+        if (hints && !(await authorize())) throw Error();
         submitted = true;
         check = await beginCheck(
           client,
@@ -426,6 +471,8 @@ export function createWorkflowSetup(
           target,
           prior,
           typeof model === 'string' ? model : undefined,
+          reuse,
+          hints,
         );
         state = { ...state, identity: linked };
         return { code: 202, body: state };
@@ -469,6 +516,7 @@ export function createWorkflowSetup(
         directory: undefined,
         connection: undefined,
         candidateSearch: undefined,
+        reusable: undefined,
         failedModel: undefined,
         modelIssue: undefined,
         modelStep: undefined,

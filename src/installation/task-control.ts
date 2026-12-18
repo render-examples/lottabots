@@ -212,6 +212,7 @@ export async function teamTaskControl(
             .catch(() => null);
           if (!key)
             return json(res, 400, { error: 'This secure form expired. Enter the key again.' });
+          setup.invalidateProvider(provider);
           await vault.save(provider, key);
           return json(res, 200, visibleState(setup.currentState));
         } catch {

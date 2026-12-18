@@ -9,11 +9,8 @@ import type {
   WorkflowSetupState,
 } from '../../shared/contracts/workflow-setup.ts';
 
-type Client = {
-  slug: string;
-  api: (path: string, method?: string, body?: unknown) => Promise<Response>;
-  read: (response: Response, expected?: number) => Promise<unknown>;
-};
+import { readReceipt, type CheckClient as Client } from './model-history.ts';
+import type { ModelCheck } from '../../shared/contracts/model-directory.ts';
 type Check = WorkflowIdentity & {
   nonce: string;
   runId: string;
@@ -21,10 +18,17 @@ type Check = WorkflowIdentity & {
   deadline: number;
   verifyModel?: string;
   saved?: ModelDirectory;
+  reuse?: ModelCheck;
 };
 type Outcome = Pick<
   WorkflowSetupState,
-  'connection' | 'subject' | 'directory' | 'candidateSearch' | 'modelIssue' | 'modelStep'
+  | 'connection'
+  | 'subject'
+  | 'directory'
+  | 'candidateSearch'
+  | 'modelIssue'
+  | 'modelStep'
+  | 'reusable'
 >;
 
 // Fixed, no-retry diagnostic. An owner cannot supply a task, run ID, or arbitrary arguments.
@@ -34,6 +38,8 @@ export async function beginCheck(
   provider: string,
   saved?: ModelDirectory,
   verifyModel?: string,
+  reuse?: ModelCheck,
+  priorChecks?: ModelCheck[],
 ): Promise<Check> {
   const nonce = randomUUID();
   const { workflowId, workspaceId } = identity;
@@ -45,7 +51,8 @@ export async function beginCheck(
         nonce,
         workflowId,
         workspaceId,
-        ...(verifyModel ? { verifyModel, confirmed: true } : {}),
+        ...(reuse ? { reuse } : verifyModel ? { verifyModel, confirmed: true } : {}),
+        ...(priorChecks?.length ? { priorChecks } : {}),
       },
     ],
   });
@@ -57,6 +64,7 @@ export async function beginCheck(
     nonce,
     runId: run.id,
     saved,
+    reuse,
     verifyModel,
     deadline: Date.now() + (verifyModel ? 420000 : 120000),
   };
@@ -96,6 +104,12 @@ export async function pollCheck(client: Client, check: Check): Promise<Outcome> 
         // Never promote a list (or an old diagnostic response) to proof of tool support.
         const { provider, ids } = directory;
         if (!check.verifyModel && result.candidateSearch === true) outcome.candidateSearch = true;
+        if (!check.verifyModel && Array.isArray(result.reusable)) {
+          outcome.reusable = result.reusable.slice(0, 512).flatMap((raw: unknown) => {
+            const receipt = readReceipt(provider, raw);
+            return receipt && ids.includes(receipt.model) ? [receipt] : [];
+          });
+        }
         const checks = (
           check.saved?.provider === provider ? (check.saved.checks ?? []) : []
         ).filter((c) => ids.includes(c.model) && c.model !== check.verifyModel);
@@ -109,6 +123,22 @@ export async function pollCheck(client: Client, check: Check): Promise<Outcome> 
             (provider !== 'openrouter' && upstream != null)
           )
             return { connection: 'incompatible' };
+          const receipt = readReceipt(provider, result.receipt);
+          if (
+            check.reuse &&
+            (result.reused !== true ||
+              !receipt ||
+              receipt.qualificationId !== check.reuse.qualificationId ||
+              receipt.qualifiedAt !== check.reuse.qualifiedAt ||
+              receipt.upstream !== check.reuse.upstream)
+          )
+            return { connection: 'incompatible', modelIssue: 'stale' };
+          if (
+            result.receipt !== undefined &&
+            (!receipt || receipt.model !== model || receipt.upstream !== upstream)
+          )
+            return { connection: 'incompatible' };
+          // Older releases may finish an explicitly paid check, never a reuse.
           const qualificationId = createHash('sha256')
             .update(
               JSON.stringify([
@@ -122,12 +152,14 @@ export async function pollCheck(client: Client, check: Check): Promise<Outcome> 
               ]),
             )
             .digest('hex');
-          checks.push({
-            model,
-            qualificationId,
-            qualifiedAt: new Date().toISOString(),
-            ...(typeof upstream === 'string' ? { upstream } : {}),
-          });
+          checks.push(
+            receipt ?? {
+              model,
+              qualificationId,
+              qualifiedAt: new Date().toISOString(),
+              ...(typeof upstream === 'string' ? { upstream } : {}),
+            },
+          );
         }
         outcome.directory = parseDirectory({ provider, ids, ...(checks.length ? { checks } : {}) });
       }

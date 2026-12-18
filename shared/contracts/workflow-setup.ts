@@ -21,6 +21,7 @@ export function validProviderId(value: unknown): value is string {
   );
 }
 export const modelTestFailures = [
+  'stale',
   'route',
   'privacy',
   'parameters',
@@ -74,6 +75,7 @@ export type WorkflowSetupState = {
   identity?: WorkflowIdentity;
   connection?: ConnectionStatus;
   candidateSearch?: true;
+  reusable?: import('./model-directory.ts').ModelCheck[];
   failedModel?: string;
   modelIssue?: ModelTestIssue;
   modelStep?: 'computer' | 'coding_agent' | 'web_search';

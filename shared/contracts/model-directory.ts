@@ -1,6 +1,11 @@
 import { isModelProvider, normalizeModelSelection, type ModelProvider } from './model-settings.ts';
 import { isRecord, record } from './validation.ts';
 
+export const modelCheckLifetime = 30 * 86400000;
+export function currentModelCheck(check: ModelCheck, now = Date.now()) {
+  const age = now - Date.parse(check.qualifiedAt);
+  return age >= 0 && age <= modelCheckLifetime;
+}
 export type ModelCheck = {
   model: string;
   qualifiedAt: string;

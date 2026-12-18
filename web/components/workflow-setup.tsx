@@ -139,6 +139,7 @@ export function ProviderDialog({
     mode: 'existing' | 'workload-identity' | 'check',
     testModel?: string,
     key?: string,
+    reuse = false,
   ) => {
     if (!id || phase) return;
     setError('');
@@ -206,9 +207,11 @@ export function ProviderDialog({
       }
       if (!update) {
         setPhase(
-          testModel
-            ? 'Testing ' + testModel + ' with simulated tools…'
-            : 'Checking ' + label + ' access and loading models…',
+          reuse
+            ? 'Connecting ' + testModel + ' using the verified result…'
+            : testModel
+              ? 'Testing ' + testModel + ' with simulated tools…'
+              : 'Checking ' + label + ' access and loading models…',
         );
         const result = await syncProvider(
           selected,
@@ -217,6 +220,7 @@ export function ProviderDialog({
           wait,
           enabled && (!automatic || !!testModel),
           testModel,
+          reuse,
         );
         if (automatic && !testModel) {
           const ids = modelShortlist(result.directory?.ids ?? []);
@@ -291,7 +295,7 @@ export function ProviderDialog({
             result={discovered}
             saved={saved}
             searchAvailable={!!catalog.sharedSearchAvailable}
-            onTest={(model) => void start('check', model)}
+            onTest={(model, reuse) => void start('check', model, undefined, reuse)}
             onSettings={() => {
               setDiscovered(undefined);
               setError('');

@@ -1,7 +1,8 @@
 import { MissingProviderKey } from './credentials.ts';
 import { requiresCheck } from '../../shared/contracts/model-directory.ts';
 import { modelCandidates } from '../../shared/contracts/model-shortlist.ts';
-import { probeModel, probeFailure } from './compatibility.ts';
+import { modelReceipts } from './model-receipts.ts';
+import { probeModel, probeFailure, toolRoute } from './compatibility.ts';
 import { discoverModels } from './model-directory.ts';
 import { createModelCredentials, validateModelAuthConfig } from './credentials.ts';
 import { providerEnvironment } from './configuration.ts';
@@ -13,7 +14,8 @@ import { record } from '../../shared/contracts/validation.ts';
 // Only the Workflow receives model credentials. Never return an upstream error,
 // a token or raw provider response. Only validated public model IDs leave the worker.
 export async function testProviderConnection(input: unknown, options: CredentialOptions = {}) {
-  const { provider, nonce, workflowId, workspaceId, verifyModel, confirmed } = record(input);
+  const { provider, nonce, workflowId, workspaceId, verifyModel, confirmed, reuse, priorChecks } =
+    record(input);
   const source = options.env ?? process.env;
   if (
     !isModelProvider(provider) ||
@@ -83,6 +85,37 @@ export async function testProviderConnection(input: unknown, options: Credential
     }
     // Listing models is a separate permission. Failure must not undo a successful authentication check.
     const directory = await discoverModels(provider, headers, options.fetch).catch(() => undefined);
+    const receipts = requiresCheck(provider)
+      ? modelReceipts(env.BRIDGE_SECRET, workspaceId, workflowId, provider, headers, options.now)
+      : undefined;
+    // A reuse request is read-only. Even a stale or malformed receipt must
+    // never fall through to a billable probe, including on an older worker.
+    if (reuse !== undefined) {
+      const check = receipts?.verify(reuse);
+      const stale = { ...result, status: 'incompatible', modelIssue: 'stale' };
+      if (
+        verifyModel !== undefined ||
+        confirmed !== undefined ||
+        !check ||
+        !directory ||
+        !modelCandidates(directory.ids).includes(check.model)
+      )
+        return stale;
+      if (provider === 'openrouter') {
+        const route = await toolRoute(check.model, headers, options.fetch).catch(() => undefined);
+        if (route !== check.upstream) return stale;
+      }
+      return {
+        ...result,
+        status: 'verified',
+        directory,
+        checkedModel: check.model,
+        probeVersion: 1,
+        upstream: check.upstream,
+        receipt: check,
+        reused: true,
+      };
+    }
     if (verifyModel !== undefined) {
       if (
         !requiresCheck(provider) ||
@@ -93,11 +126,13 @@ export async function testProviderConnection(input: unknown, options: Credential
       )
         return { ...result, status: 'incompatible', modelIssue: 'listing' };
       try {
+        const passed = await probeModel(provider, verifyModel, headers, env, options.fetch);
         return {
           ...result,
           status: 'verified',
           directory,
-          ...(await probeModel(provider, verifyModel, headers, env, options.fetch)),
+          ...passed,
+          ...(receipts ? { receipt: receipts.issue(verifyModel, passed.upstream) } : {}),
         };
       } catch (error) {
         return { ...result, status: 'incompatible', ...probeFailure(error) };
@@ -109,6 +144,9 @@ export async function testProviderConnection(input: unknown, options: Credential
       subject,
       ...(directory ? { directory } : {}),
       ...(directory && requiresCheck(provider) ? { candidateSearch: true } : {}),
+      ...(directory && receipts
+        ? { reusable: receipts.available(priorChecks, modelCandidates(directory.ids)) }
+        : {}),
     };
   } catch (error) {
     return {

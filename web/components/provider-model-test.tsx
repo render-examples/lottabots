@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import { currentModelCheck, modelCheckLifetime } from '../../shared/contracts/model-directory';
 import { maxModelChoices, testCandidates } from '../../shared/contracts/model-shortlist';
 import type { WorkflowSetupState, ModelTestIssue } from '../../shared/contracts/workflow-setup';
 import { PROVIDER_LABELS } from './provider-logo';
 import './provider-model-test.css';
 
 const issueText: Record<ModelTestIssue, string> = {
+  stale:
+    'This result no longer matches the current connection. Test the model again to connect it.',
   route: 'No route accepted the test request. Check your provider routing settings.',
   privacy:
     'Your provider’s data policy excludes this route. Review your account settings or choose a different model.',
@@ -39,14 +42,29 @@ type Props = {
   result: WorkflowSetupState;
   saved: boolean;
   searchAvailable: boolean;
-  onTest: (model: string) => void;
+  onTest: (model: string, reuse: boolean) => void;
   onSettings: () => void;
 };
 
 export function ProviderModelTest({ result, saved, searchAvailable, onTest, onSettings }: Props) {
   const directory = result.directory;
   const failed = result.failedModel;
-  const models = testCandidates(directory?.ids ?? [], result.candidateSearch);
+  const current = new Map(directory?.checks?.map((c) => [c.model, c]));
+  const verified = new Map(
+    result.reusable?.filter((c) => currentModelCheck(c)).map((c) => [c.model, c]),
+  );
+  const connected = (model: string) => {
+    const check = current.get(model);
+    return (
+      !!check &&
+      currentModelCheck(check) &&
+      (!saved || verified.get(model)?.qualificationId === check.qualificationId)
+    );
+  };
+  const reusable = (model: string) => verified.has(model) && !connected(model);
+  const models = testCandidates(directory?.ids ?? [], result.candidateSearch).sort(
+    (a, b) => Number(reusable(b)) - Number(reusable(a)),
+  );
   const issue = result.modelIssue;
   const limited = issue === 'limit' || issue === 'output_limit' || issue === 'context_limit';
   const retry = limited && issue !== 'context_limit' && failed ? failed : '';
@@ -54,21 +72,25 @@ export function ProviderModelTest({ result, saved, searchAvailable, onTest, onSe
   const [selected, choose] = useState(
     failed
       ? retry
-      : (models.find((m) => !directory?.checks?.some((c) => c.model === m)) ?? models[0] ?? ''),
+      : (models.slice(0, maxModelChoices).find((m) => !connected(m)) ?? models[0] ?? ''),
   );
   if (!directory) return null;
   const label = PROVIDER_LABELS[directory.provider];
   const matches = models.filter((m) => m.toLowerCase().includes(query.trim().toLowerCase()));
   const visible = matches.slice(0, maxModelChoices);
   const candidate = visible.includes(selected) ? selected : '';
+  const receipt = reusable(candidate) ? verified.get(candidate) : undefined;
+  const active = connected(candidate);
   return (
     <>
       <h3>
-        {limited
-          ? 'Test incomplete'
-          : failed
-            ? 'Choose another model'
-            : 'Test a ' + label + ' model'}
+        {issue === 'stale'
+          ? 'Test required'
+          : limited
+            ? 'Test incomplete'
+            : failed
+              ? 'Choose another model'
+              : 'Choose a model'}
       </h3>
       <div className="provider-test-summary">
         <strong>
@@ -77,14 +99,14 @@ export function ProviderModelTest({ result, saved, searchAvailable, onTest, onSe
         {failed ? (
           <p role="alert">
             <b>{failed}</b>
-            {limited ? <br /> : ' didn’t pass the test. '}
+            {limited || issue === 'stale' ? <br /> : ' didn’t pass the test. '}
             {limited && result.modelStep && progress[result.modelStep] + ' '}
             {issue
               ? issueText[issue]
               : 'The check couldn’t confirm tool support. You can try again or pick another model.'}
           </p>
         ) : (
-          <p>Models that pass the tool and image test become available in Bot settings.</p>
+          <p>Connect a model to make it available in Bot settings.</p>
         )}
       </div>
       {models.length > maxModelChoices && (
@@ -104,9 +126,11 @@ export function ProviderModelTest({ result, saved, searchAvailable, onTest, onSe
             Showing {visible.length}
             {matches.length > visible.length ? ' of ' + matches.length : ''}{' '}
             {matches.length === 1 ? 'model' : 'models'},{' '}
-            {directory.provider === 'openrouter'
-              ? 'newest first. OpenRouter lists tool support for these models.'
-              : 'ordered by version.'}
+            {models.some(reusable)
+              ? 'verified models first.'
+              : directory.provider === 'openrouter'
+                ? 'newest first. OpenRouter lists tool support for these models.'
+                : 'ordered by version.'}
           </>
         )}
       </small>
@@ -122,17 +146,36 @@ export function ProviderModelTest({ result, saved, searchAvailable, onTest, onSe
               />
               <span>{model}</span>
               {failed === model ? (
-                <small>{limited ? 'Incomplete' : 'Test failed'}</small>
-              ) : directory.checks?.some((c) => c.model === model) ? (
-                <small>Previously tested</small>
+                <small>
+                  {issue === 'stale' ? 'Retest' : limited ? 'Incomplete' : 'Test failed'}
+                </small>
+              ) : connected(model) ? (
+                <small>Connected</small>
+              ) : reusable(model) ? (
+                <small>Verified</small>
+              ) : current.has(model) ? (
+                <small>{currentModelCheck(current.get(model)!) ? 'Retest' : 'Expired'}</small>
               ) : null}
             </label>
           ))}
         </div>
       )}
-      <p>
-        Each test sends up to three billable requests with a sample image. No bot data is sent and
-        no sandbox starts.
+      <p aria-live="polite">
+        {receipt ? (
+          <>
+            Verified through{' '}
+            {new Date(Date.parse(receipt.qualifiedAt) + modelCheckLifetime).toLocaleDateString()}.
+            Connect uses the saved result without sending a model prompt.
+          </>
+        ) : active ? (
+          verified.has(candidate) ? (
+            'Already available in Bot settings. You can choose another model.'
+          ) : (
+            'Already in Bot settings. A new test uses up to three billable requests to verify the current connection.'
+          )
+        ) : (
+          'Each test sends up to three billable requests with a sample image. No bot data is sent and no sandbox starts.'
+        )}
       </p>
       {(!searchAvailable || directory.provider === 'openrouter') && (
         <details>
@@ -154,10 +197,18 @@ export function ProviderModelTest({ result, saved, searchAvailable, onTest, onSe
         <button
           type="button"
           className="button primary"
-          disabled={!candidate}
-          onClick={() => onTest(candidate)}
+          disabled={!candidate || (active && verified.has(candidate))}
+          onClick={() => onTest(candidate, !!receipt)}
         >
-          {candidate && candidate === failed ? 'Test again' : 'Test and connect'}
+          {active
+            ? verified.has(candidate)
+              ? 'Connected'
+              : 'Retest'
+            : receipt
+              ? 'Connect'
+              : candidate && candidate === failed
+                ? 'Test again'
+                : 'Test and connect'}
         </button>
       </div>
     </>

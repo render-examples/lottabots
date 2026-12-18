@@ -132,7 +132,7 @@ export function ProviderRow({
       <div className="provider-models" hidden={!open} id={panel}>
         {catalog.mode === 'legacy' && (provider === 'openrouter' || provider === 'gemini') && (
           <button className="button small" onClick={edit} disabled={disabled}>
-            Test a model
+            Add a model
           </button>
         )}
         {choices.length ? (

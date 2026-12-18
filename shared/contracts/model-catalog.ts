@@ -1,5 +1,5 @@
 import { modelLabel } from './model-options.ts';
-import { requiresCheck } from './model-directory.ts';
+import { requiresCheck, currentModelCheck } from './model-directory.ts';
 import {
   parseDirectories,
   type ModelDirectories,
@@ -75,12 +75,7 @@ export function eligibleModels(
   const directory = catalog.directories?.[provider] ?? catalog.directory;
   if (directory?.provider !== provider) return [];
   return (directory.checks ?? [])
-    .filter(
-      (check) =>
-        directory.ids.includes(check.model) &&
-        Date.parse(check.qualifiedAt) <= now &&
-        now - Date.parse(check.qualifiedAt) <= 30 * 86400000,
-    )
+    .filter((check) => directory.ids.includes(check.model) && currentModelCheck(check, now))
     .map(({ model, qualifiedAt, qualificationId, upstream }) => ({
       provider,
       model,

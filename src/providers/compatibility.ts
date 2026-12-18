@@ -189,15 +189,8 @@ export async function exerciseTools(
     );
   }
 }
-export async function probeModel(
-  provider: 'gemini' | 'openrouter',
-  model: string,
-  headers: Record<string, string>,
-  env: NodeJS.ProcessEnv,
-  request?: typeof fetch,
-) {
-  const upstream = provider === 'openrouter' ? await toolRoute(model, headers, request) : undefined;
-  const profile: ExecutionProfile = {
+export function probeProfile(upstream?: string): ExecutionProfile {
+  return {
     version: 1,
     adapterVersion: 1,
     tools: 'shared-v1',
@@ -206,9 +199,21 @@ export async function probeModel(
     qualificationId: '0'.repeat(64),
     ...(upstream ? { upstream } : {}),
   };
+}
+export async function probeModel(
+  provider: 'gemini' | 'openrouter',
+  model: string,
+  headers: Record<string, string>,
+  env: NodeJS.ProcessEnv,
+  request?: typeof fetch,
+) {
+  const upstream = provider === 'openrouter' ? await toolRoute(model, headers, request) : undefined;
+  const profile = probeProfile(upstream);
   const client = createModelClient({
     env,
     fetch: request,
+    // Use the credential that passed discovery for every turn, even during rotation.
+    credentials: { getHeaders: async () => headers, invalidate() {} },
     selection: { provider, model, executionProfile: profile },
   });
   await exerciseTools(client, provider, profile);

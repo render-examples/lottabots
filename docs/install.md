@@ -125,7 +125,7 @@ You can keep OpenAI as the team default and use Claude for individual bots. Each
 
 ![Two connected providers with the OpenAI model list expanded.](media/providers.png)
 
-Use **Refresh** beside a provider to check for new models. For Gemini and OpenRouter, open **View models → Test a model** to add another one.
+Use **Refresh** beside a provider to check for new models. For Gemini and OpenRouter, open **View models → Add a model** to add another one.
 
 If your Render key cannot edit Workflow secrets or create versions, configure and release the Workflow in Render. Then use **Already configured in Render? → Check connection**. Automatic releases require the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off.
 
@@ -154,8 +154,14 @@ Render Bots automatically sets up [OpenBao](#private-vault), a private vault in 
 
 1. Choose **Gemini** or **OpenRouter** under **Team settings → Model providers**. Under **Add a team API key**, follow the link to get a key from the provider and paste it into the form.
 2. Select **Save, release and find models** for the first connection or **Save and find models** if bots are already enabled. Saving immediately replaces any previous team key, even if the check fails. The Workflow uses the saved key on its next request, ahead of any Workflow variable. To check a connection without replacing the key, choose **Find models with an existing key**.
-3. Pick a model and choose **Test and connect**. The first 12 candidates are shown. On an updated Workflow, search the full filtered list by model or publisher. If the test fails, the key stays saved. Pick another model and start a new test when you’re ready. This may incur Workflow charges and up to three model calls with a synthetic image and simulated tool results. The test checks tool calling, image replay and structured arguments. Each step uses the same initial output budget as a bot request. A token limit leaves the test incomplete. Retesting requires another click and can incur new charges. It never starts a sandbox, executes commands or searches the web. It cannot guarantee that a real task will succeed. OpenRouter must provide a specific route that supports tools. The test prefers the model publisher’s standard route when available. It keeps the same provider for all three calls and subsequent tasks. If OpenRouter rejects the route, the model’s tool support is still unknown.
+3. Pick a model. **Connected** models are already in Bot settings. **Verified** models passed a recent test. Select **Connect** to recheck access and the provider route without sending a model prompt. For untested or expired models, choose **Test and connect**. The first 12 candidates are shown. On an updated Workflow, search the full filtered list by model or publisher. If the test fails, the key stays saved. Pick another model and start a new test when you’re ready. This may incur Workflow charges and up to three model calls with a synthetic image and simulated tool results. The test checks tool calling, image replay and structured arguments. Each step uses the same initial output budget as a bot request. A token limit leaves the test incomplete. Retesting requires another click and can incur new charges. It never starts a sandbox, executes commands or searches the web. It cannot guarantee that a real task will succeed. OpenRouter must provide a specific route that supports tools. The test prefers the model publisher’s standard route when available. It keeps the same provider for all three calls and subsequent tasks. If OpenRouter rejects the route, the model’s tool support is still unknown.
 4. Choose the tested model in Bot settings or finish first-time setup. Test again within 30 days to keep starting new tasks. **Refresh** lists models without running paid model tests. Web search on these models is optional and requires `BRAVE_SEARCH_API_KEY` on the web service.
+
+#### Reuse a model test
+
+A successful Gemini or OpenRouter test produces a signed result valid for 30 days from the original test. Listing models checks the saved results and the eight most recent connection runs for the current Workflow task. Results from the CLI can appear here too. Only an owner can connect a model to the team. Connecting uses a short Workflow run, does not extend the expiry date and never starts a paid model test automatically.
+
+Reuse requires the same workspace, Workflow, provider key, model, tool definitions and test protocol. OpenRouter also has to offer the same route. If a check fails or an older result lacks a signature, a new test requires explicit confirmation. A key change can invalidate a result even when the new key belongs to the same account.
 
 #### Optional deployment-wide catalog
 

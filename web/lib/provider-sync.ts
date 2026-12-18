@@ -5,6 +5,7 @@ type Operation = 'test' | 'publish-provider';
 type Request = (payload?: {
   action: Operation;
   verifyModel?: string;
+  reuseModel?: string;
   confirmed?: boolean;
   revision: string;
   provider: ModelProvider;
@@ -26,12 +27,15 @@ export async function syncProvider(
   pause: () => Promise<void>,
   publish = initial.canSwitch,
   verifyModel?: string,
+  reuse = false,
 ) {
+  if (reuse && (!verifyModel || !initial.reusable?.some((c) => c.model === verifyModel)))
+    throw Error('Refresh the model list to check this result.');
   let state = await request({
     action: 'test',
     provider,
     revision: initial.revision,
-    ...(verifyModel ? { verifyModel, confirmed: true } : {}),
+    ...(reuse ? { reuseModel: verifyModel } : verifyModel ? { verifyModel, confirmed: true } : {}),
   });
   const revision = state.revision;
   for (let poll = 0; state.connection === 'checking' && poll < (verifyModel ? 180 : 60); poll++) {
