@@ -32,6 +32,33 @@ projects:
                 generateValue: true
               - key: WRITER_PASSWORD
                 generateValue: true
+          - type: pserv
+            name: render-bots-vault
+            runtime: docker
+            region: oregon
+            plan: starter
+            numInstances: 1
+            dockerfilePath: ./infra/openbao/Dockerfile
+            dockerContext: ./infra/openbao
+            autoDeployTrigger: off
+            disk:
+              name: render-bots-vault-data
+              mountPath: /var/data/openbao
+              sizeGB: 1
+            envVars:
+              # Preserve these for the lifetime of the disk.
+              - key: BOT_VAULT_SEAL_SEED
+                generateValue: true
+              - key: BOT_VAULT_SECRET_ID
+                generateValue: true
+              - key: BOT_VAULT_OPERATOR_SECRET_ID
+                generateValue: true
+              - key: BOT_VAULT_WORKER_SECRET_ID
+                generateValue: true
+              - key: BOT_VAULT_WEB_PIN
+                generateValue: true
+              - key: BOT_VAULT_WORKER_PIN
+                generateValue: true
           - type: web
             name: render-bots-app
             runtime: node
@@ -51,6 +78,23 @@ projects:
                 value: '24'
               - key: NODE_ENV
                 value: production
+              - key: BOT_VAULT_ENABLED
+                value: 'true'
+              - key: BOT_VAULT_HOST
+                fromService:
+                  type: pserv
+                  name: render-bots-vault
+                  property: host
+              - key: BOT_VAULT_TLS_PIN
+                fromService:
+                  type: pserv
+                  name: render-bots-vault
+                  envVarKey: BOT_VAULT_WEB_PIN
+              - key: BOT_VAULT_SECRET_ID
+                fromService:
+                  type: pserv
+                  name: render-bots-vault
+                  envVarKey: BOT_VAULT_SECRET_ID
               - key: MULTI_USER
                 value: 'true'
               - key: TEAM_KEYS
@@ -120,6 +164,21 @@ projects:
                 value: '24'
               - key: NODE_ENV
                 value: production
+              - key: BOT_VAULT_HOST
+                fromService:
+                  type: pserv
+                  name: render-bots-vault
+                  property: host
+              - key: BOT_VAULT_TLS_PIN
+                fromService:
+                  type: pserv
+                  name: render-bots-vault
+                  envVarKey: BOT_VAULT_WORKER_PIN
+              - key: BOT_VAULT_WORKER_SECRET_ID
+                fromService:
+                  type: pserv
+                  name: render-bots-vault
+                  envVarKey: BOT_VAULT_WORKER_SECRET_ID
               - key: SANDBOX_AGENT_BUNDLE
                 value: dist/sandbox-agent.mjs
               - key: RESULT_DATABASE_SCHEMA
