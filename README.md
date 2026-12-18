@@ -57,7 +57,7 @@ The default Blueprint costs about [**$63 per month in fixed infrastructure**](do
 
 The Blueprint sets up a [private vault](docs/install.md#private-vault) for Gemini and OpenRouter. Your browser encrypts the key before sending it. The app briefly decrypts it to store it in the vault. Teammates can use the provider without seeing its key.
 
-**Add a second provider** from **Team settings → Model providers → Add provider**. Open **View models** to see what’s available. **Refresh** checks the list without changing the team default.
+To use **multiple models**, open **Team settings → Model providers**. Choose **Add provider** to connect more providers, then **View models** to see the choices for each one. **Refresh** checks the list without changing the team default.
 
 ![Gemini is the team default. OpenRouter is also connected and its model list is expanded.](docs/media/providers.png)
 
@@ -65,7 +65,9 @@ For Gemini and OpenRouter, **Test and connect** can send up to three billable mo
 
 ## Take a tour
 
-Say you write the release notes every Friday. Start with **Personal** to find the right wording. Once you like the result, turn the instructions into a bot that coworkers can use.
+The [interactive tour](docs/tour.html#setup) starts with account setup and walks through connecting your first model, enabling replies and sharing a bot. Open it in a browser from your local copy. It works offline.
+
+Once you’ve [enabled replies](docs/install.md#5-enable-tasks), try a task you repeat every week. Ask **Personal** to draft a release note from your engineering notes. When you like the result, turn the instructions into a bot your coworkers can use.
 
 <details>
 <summary><strong>1. Build a release editor</strong> · Start with a template and give it a brief</summary>
@@ -116,7 +118,7 @@ Inviting someone gives them a separate Hub. To share the editor, open **Bot sett
 
 </details>
 
-Screenshots show the app with fictional accounts, a sample conversation and simulated provider responses. Available models vary by account. For a full-screen walkthrough, open [docs/tour.html](docs/tour.html) in a browser from your local copy. It works offline.
+Screenshots show the app with fictional accounts, a sample conversation and simulated provider responses. Available models vary by account.
 
 ## How it runs
 
