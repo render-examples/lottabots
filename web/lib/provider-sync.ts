@@ -14,6 +14,7 @@ export async function syncProvider(
   initial: WorkflowSetupState,
   request: Request,
   pause: () => Promise<void>,
+  publish = initial.canSwitch,
 ) {
   let state = await request({ action: 'test', provider, revision: initial.revision });
   const revision = state.revision;
@@ -42,6 +43,7 @@ export async function syncProvider(
       'Authentication passed, but no model list came back. Check model listing permissions.',
     );
   // The coordinator validates the owner and revision and reads IDs only from the verified run.
-  if (initial.canSwitch) await request({ action: 'publish-provider', provider, revision });
+  if (publish && initial.canSwitch)
+    await request({ action: 'publish-provider', provider, revision });
   return state;
 }

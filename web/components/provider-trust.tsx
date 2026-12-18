@@ -42,11 +42,13 @@ function CopyClaim({ label, value }: { label: string; value: string }) {
 export function ProviderTrust({
   provider,
   state,
+  draft,
 }: {
+  draft?: Record<string, string>;
   provider: 'openai' | 'anthropic';
   state: WorkflowSetupState;
 }) {
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState(draft ? 2 : 1);
   const identity = state.identity;
   const openai = provider === 'openai';
   const storageKey = 'workflow-environment:' + identity?.workspaceId + ':' + identity?.workflowId;
@@ -222,7 +224,7 @@ export function ProviderTrust({
               {openai ? 'OpenAI organization security' : 'Anthropic admin'} settings.
             </small>
             <button className="button" type="button" onClick={() => setStep(2)}>
-              Continue to provider IDs
+              Find the IDs
             </button>
           </>
         ) : (
@@ -271,6 +273,7 @@ export function ProviderTrust({
                 id={name}
                 aria-describedby={openai ? name + '-help' : undefined}
                 name={name}
+                defaultValue={draft?.[name]}
                 type="text"
                 required
                 autoComplete="off"
@@ -288,11 +291,7 @@ export function ProviderTrust({
               />
             </div>
           ))}
-          <p>
-            Save these IDs on <strong>{state.slug}</strong> and release the Workflow. Bot tasks stay
-            off.
-          </p>
-          <button className="button primary">Save IDs and release</button>
+          <button className="button primary">Review changes</button>
         </div>
       )}
     </>

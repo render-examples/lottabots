@@ -55,7 +55,7 @@ Open **Configure model and tools → Tools &amp; access**. If the editor needs t
 <details>
 <summary><strong>3. Bring in a teammate</strong> · Invite a coworker and share the bot</summary>
 
-The owner can create an invitation link in **Team setup** as soon as the team is ready, or reopen **Team setup** from the Hub sidebar. Send the link privately. Anyone with the link can use it once within seven days. The recipient chooses a display name and saves their own sign-in key.
+Expand **Team settings → Teammates** in the sidebar. Select **Invite teammate**, label the link and choose **Create link**. Copy it immediately and send it privately. Anyone with the link can use it once within seven days. The recipient chooses a display name and saves their own sign-in key.
 
 ![Team invitations showing a pending invitation and the option to revoke it.](docs/media/invite.png)
 
@@ -76,20 +76,20 @@ The screenshots use fictional accounts and a sample conversation. For a full-scr
 
 1. **[Create a Render API key](docs/install.md#render-api-key-permissions)** in the workspace that will run your bots. Include **Services → Read** so setup can detect the environment automatically. The web app and Workflow share this key.
 2. **[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots)** or [make a private copy](https://github.com/render-examples/render-bots/generate) and connect its [Blueprint](render.yaml). Enter the key once as `RENDER_API_KEY` for `render-bots-tasks`. [Review the plan](docs/install.md#1-deploy-a-private-copy) before applying.
-3. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment, open the web app and choose a model provider. The wizard detects your Render workspace. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
-4. **Connect your provider.** In **Team setup → Model providers**, follow the workload identity guide for OpenAI or Anthropic. Select **Save IDs and release**, then **Test connection**. If you use an API key for Anthropic, Gemini or OpenRouter, add it directly to the Workflow in Render. [Verify access](docs/install.md#4-connect-your-model-provider) before enabling tasks.
-5. **Choose a model.** Select **Continue to bot tasks**, choose your team default and confirm usage charges. Select **Enable bot tasks**, then **Open Personal** to review and send a first message.
+3. **Claim the installation.** Copy `SETUP_CODE` from the private service’s environment and open the web app. The wizard detects your Render workspace. Save your personal sign-in key in a password manager. Choose **Skip team setup** to start on your own.
+4. **[Connect a provider](docs/install.md#4-connect-your-model-provider).** Open **Team settings → Model providers** in the sidebar. Follow the workload identity guide for OpenAI or Anthropic. If you use an API key for Anthropic, Gemini or OpenRouter, add it directly to the Workflow in Render.
+5. **Choose a team default model.** Review the usage charges and select **Finish setup**. Your first message opens as a draft. Send it when you’re ready.
 
 **[Follow the installation guide →](docs/install.md)**
 
 > [!IMPORTANT]
-> Tasks start disabled. Enabling them lets every member incur Workflow, sandbox and model charges. Turning tasks off leaves fixed infrastructure running. See [how to stop charges](docs/install.md#remove-a-test-installation).
+> Finishing setup lets every member incur Workflow, sandbox and model charges. Provisioned services can incur charges even when bots are idle. See [how to stop charges](docs/install.md#remove-a-test-installation).
 
 ## Choose a model provider
 
-Choose an initial provider when you create the owner account. In **Team setup → Model providers**, you can change the team default, connect the provider and test authentication while bot tasks are off. The Workflow holds model credentials.
+Expand **Team settings → Model providers** to view the models each provider offers, refresh one list or change the team default. The Workflow holds model credentials.
 
-**Want OpenAI and Claude on the same team?** Keep OpenAI as your team default. In **Team settings → Model providers**, choose **Add** next to Anthropic. [Connect and verify Anthropic](docs/install.md#connect-another-provider), then choose Claude in **Bot settings → AI model** for just one bot. Use **Settings → AI defaults** to change your own Hub default.
+**Want OpenAI and Claude on the same team?** Keep OpenAI as your team default. Select **Add provider → Anthropic**. [Connect and verify Anthropic](docs/install.md#connect-another-provider), then choose Claude in **Bot settings → AI model** for just one bot. Use **Settings → AI defaults** to change your own Hub default.
 
 | Provider | Workflow value | What you need |
 | --- | --- | --- |

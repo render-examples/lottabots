@@ -1,5 +1,6 @@
+import { useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, RefreshCw, ChevronRight } from 'lucide-react';
+import { CircleCheck, RefreshCw, ChevronDown, Check, Settings2 } from 'lucide-react';
 import { modelChoices } from '../../shared/contracts/model-choices';
 import type { ModelCatalog } from '../../shared/contracts/model-catalog';
 import type { ModelProvider } from '../../shared/contracts/model-settings';
@@ -40,106 +41,111 @@ export function useProviderSync() {
 export function ProviderRow({
   provider,
   primary,
-  connected,
   catalog,
   disabled,
-  onSetup,
   refresh,
   sync,
+  edit,
 }: {
   provider: ModelProvider;
   primary: boolean;
-  connected: boolean;
   catalog: ModelCatalog;
   disabled: boolean;
-  onSetup?: () => void;
   refresh: () => void;
   sync: ReturnType<typeof useProviderSync>;
+  edit: () => void;
 }) {
-  const label = PROVIDER_LABELS[provider];
-  const choices = modelChoices(provider, catalog).filter((m) => m.selections.length);
-  const busy = sync.isPending && sync.variables.provider === provider;
-
+  const panel = useId(),
+    [open, setOpen] = useState(false);
+  const label = PROVIDER_LABELS[provider],
+    choices = modelChoices(provider, catalog).filter((m) => m.selections.length);
   const error = sync.isError && sync.variables.provider === provider;
-  const count = choices.length;
+  const busy = sync.isPending && sync.variables.provider === provider;
+  const refreshed = sync.isSuccess && sync.data === provider;
   return (
     <li className="provider-row">
       <div className="provider-line">
         <div className="provider-title">
           <ProviderLogo provider={provider} />
           <div>
-            <h3>{label}</h3>
-            <div className="provider-state">
-              {connected && (
-                <>
-                  <CircleCheck size={14} aria-hidden="true" />
-                  Connected
-                </>
-              )}
-              {primary && <span>{connected ? ' · ' : ''}Team default</span>}
-              {!connected && !primary && 'Not connected'}
+            <h3>
+              {label} {primary && <small>Team default</small>}
+            </h3>
+            <div className="provider-state" role="status">
+              {!!choices.length && !error && <CircleCheck size={14} />}
+              {error
+                ? 'Refresh failed · Showing saved models'
+                : choices.length
+                  ? choices.length +
+                    (choices.length === 1 ? ' model' : ' models') +
+                    ' in Bot settings'
+                  : 'No eligible models'}
             </div>
+            {refreshed && (
+              <small role="status">
+                Models refreshed · {new Date(sync.submittedAt).toLocaleTimeString()}
+              </small>
+            )}
           </div>
         </div>
         <div className="provider-actions">
-          {connected && (
-            <button
-              className="button small"
-              type="button"
-              disabled={disabled}
-              aria-label={'Refresh ' + label + ' models'}
-              onClick={refresh}
-            >
-              {busy ? (
-                <LoadingLabel>Refreshing…</LoadingLabel>
-              ) : (
-                <>
-                  <RefreshCw size={14} aria-hidden="true" />
-                  Refresh
-                </>
-              )}
-            </button>
-          )}
-          {onSetup && (
-            <button
-              className="button small"
-              type="button"
-              disabled={disabled}
-              onClick={onSetup}
-              aria-label={(connected ? 'Manage ' : 'Add ') + label}
-            >
-              {connected ? 'Manage' : 'Add'}
-            </button>
-          )}
+          <button
+            className="button small"
+            aria-controls={panel}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? 'Hide details' : choices.length ? 'View models' : 'Review issue'}
+            <ChevronDown size={14} />
+          </button>
+          <button
+            className="button small"
+            disabled={disabled}
+            onClick={refresh}
+            aria-label={'Refresh ' + label + ' models'}
+          >
+            {busy ? (
+              <LoadingLabel>Refreshing…</LoadingLabel>
+            ) : (
+              <>
+                <RefreshCw size={14} />
+                Refresh
+              </>
+            )}
+          </button>
+          <button
+            className="icon-button"
+            disabled={disabled}
+            aria-label={'Connection settings for ' + label}
+            title={'Update ' + label + ' connection'}
+            onClick={edit}
+          >
+            <Settings2 size={16} />
+          </button>
         </div>
       </div>
-      {connected && (
-        <div className="provider-models">
-          {count > 0 ? (
-            <details>
-              <summary>
-                <ChevronRight size={14} aria-hidden="true" />
-                {count} {count === 1 ? 'model' : 'models'} in Bot settings
-              </summary>
-              <ul>
-                {choices.map((choice) => (
-                  <li key={choice.model}>{choice.label}</li>
-                ))}
-              </ul>
-            </details>
-          ) : (
-            <p>
-              No eligible models yet. Qualify a model in the shared tool catalog before using this
-              provider.
-            </p>
-          )}
-        </div>
-      )}
       {error && (
-        <p className="error" role="alert">
+        <p role="alert" className="error">
           {sync.error.message}
         </p>
       )}
+      <div className="provider-models" hidden={!open} id={panel}>
+        {choices.length ? (
+          <ul>
+            {choices.map((m) => (
+              <li key={m.model}>
+                <Check size={14} />
+                {m.label}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>
+            Check model listing access and refresh {label}. If you use shared tools, approve a
+            compatible model in the shared tool catalog first.
+          </p>
+        )}
+      </div>
     </li>
   );
 }

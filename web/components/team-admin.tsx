@@ -1,21 +1,33 @@
-import { ProviderRow, useProviderSync } from './refresh-models';
-import { SelectField } from './select-field';
-import { useModelCatalog } from './model-settings';
-import { modelShortlist } from '../../shared/contracts/model-shortlist';
-import { publicModelId } from '../../shared/contracts/model-directory';
-import { PERSONAL_FIRST_PROMPT } from '../features/onboarding/actions';
-import type { TeamSetupTab } from '../lib/team-setup';
-import { WorkflowSetup, useWorkflowStatus, workflowPending } from './workflow-setup';
-import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { usePrivateApi } from './private-session';
-import { CircleCheck, ArrowRight, Users, RefreshCw, Settings2, Bot } from 'lucide-react';
+import { useId, useState } from 'react';
+import {
+  ArrowLeft,
+  Users,
+  ChevronDown,
+  Bot,
+  RefreshCw,
+  Plus,
+  CircleCheck,
+  Settings2,
+} from 'lucide-react';
+import type { TeamSetupTab } from '../lib/team-setup';
+import type { useCollapsedSections } from '../lib/collapsed-sections';
 import { MODEL_PROVIDERS, type ModelProvider } from '../../shared/contracts/model-settings';
-import { Avatar, Logo } from './ui';
-import { ProviderLogo, PROVIDER_LABELS } from './provider-logo';
 import { TeamName, TeamInvitations, type TeamInfo, type useInvitations } from './team-invitations';
+import { ProviderRow, useProviderSync } from './refresh-models';
+import {
+  ProviderPicker,
+  ProviderDialog,
+  useWorkflowStatus,
+  workflowPending,
+} from './workflow-setup';
+import { TeamModel } from './team-model';
+import { useModelCatalog } from './model-settings';
+import { PROVIDER_LABELS } from './provider-logo';
+import { Logo, Modal } from './ui';
+import { LoadingLabel } from './loading';
 import './team-admin.css';
-
 const credentials: Record<ModelProvider, string> = {
   openai:
     'Use workload identity. Set OPENAI_IDENTITY_PROVIDER_ID and OPENAI_SERVICE_ACCOUNT_ID. Render supplies the token file.',
@@ -67,598 +79,385 @@ function KeyPermissions() {
   );
 }
 
-function ProviderSetup({ info, openTasks }: { info: Owner; openTasks: () => void }) {
-  const [extra, setExtra] = useState<ModelProvider>();
-  const sync = useProviderSync();
-  const managed = !!info.provider && info.canManageTasks && !info.local;
-  const workflow = useWorkflowStatus(managed);
-  const catalog = useModelCatalog(managed);
-  const defaultId = info.provider;
-  const state = workflow.data;
-  const disabled = sync.isPending || workflowPending(state);
-  const connect = (provider: ModelProvider) => {
-    if (!state || disabled) return;
-    sync.mutate(
-      { provider, state, adding: provider !== defaultId && !catalog.data?.directories?.[provider] },
-      { onSuccess: () => setExtra(undefined) },
-    );
-  };
-  if (managed && defaultId && extra && extra !== defaultId && workflow.data?.canSwitch) {
+type Sections = ReturnType<typeof useCollapsedSections>;
+type Tab = Exclude<TeamSetupTab, 'tasks'>;
+export function TeamSetupButton({
+  compact = false,
+  sections,
+  onClick,
+  tab,
+}: {
+  compact?: boolean;
+  sections: Sections;
+  onClick: (tab: Tab) => void;
+  tab?: Tab;
+}) {
+  const open = !sections.collapsed.has('team-settings'),
+    region = useId();
+  if (compact)
     return (
-      <section className="owner-card">
-        <button
-          className="underline"
-          disabled={disabled}
-          type="button"
-          onClick={() => setExtra(undefined)}
-        >
-          Back to providers
-        </button>
-        <p>
-          {PROVIDER_LABELS[defaultId]} stays the team default. Each bot can choose its own provider.
-        </p>
-        <WorkflowSetup
-          key={extra}
-          manual={null}
-          fallbackProvider={defaultId}
-          additional={{
-            provider: extra,
-            locked: info.enabled,
-            saved: !!catalog.data?.directories?.[extra],
-            pending: sync.isPending,
-            error: sync.error?.message,
-            connect: () => connect(extra),
-          }}
-        >
-          {null}
-        </WorkflowSetup>
-        {info.enabled && (
-          <button type="button" className="button provider-link" onClick={openTasks}>
-            Manage bot tasks <ArrowRight size={16} />
-          </button>
-        )}
-      </section>
+      <button
+        className="owner-entry"
+        title="Team settings"
+        aria-label="Team settings"
+        onClick={() => onClick('providers')}
+      >
+        <Settings2 size={17} />
+      </button>
     );
-  }
-  const manual = (
-    <ol className="owner-steps">
-      <li>
-        <h3>Connect {info.provider ? PROVIDER_LABELS[info.provider] : 'your model provider'}</h3>
-        <p>
-          In the{' '}
-          <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
-            Render Dashboard
-          </a>
-          , open your Workflow’s <strong>Environment</strong> page and add your provider
-          credentials. The app supplies its address automatically.{' '}
-          {info.provider && credentials[info.provider]}
-        </p>
-        {info.provider && (
-          <p>
-            For a manual release, also check that <code>MODEL_PROVIDER</code> is{' '}
-            <code>{info.provider}</code> and <code>RENDER_WORKSPACE_ID</code> matches the ID at the
-            top of Workspace Settings in Render.
-          </p>
-        )}
-        <details>
-          <summary>Other supported providers</summary>
-          {MODEL_PROVIDERS.filter((id) => id !== info.provider).map((id) => (
-            <p key={id}>
-              <strong>{PROVIDER_LABELS[id]}</strong> · {credentials[id]}
-            </p>
-          ))}
-        </details>
-      </li>
-      <li>
-        <h3>Release and check the Workflow</h3>
-        <p>
-          Save your changes and release the Workflow. Verify your provider before enabling tasks.
-          The optional <code>verify-model-tools</code> check makes a billable model request.
-        </p>
-      </li>
-    </ol>
-  );
   return (
-    <section className="owner-card">
-      <h2>Model providers</h2>
-      {info.enabled ? (
-        <>
-          <p>
-            {managed
-              ? 'Choose a model for each bot in Bot settings → AI model. Bots without an override use your Hub or team default.'
-              : 'Your provider is managed in Render.'}
-          </p>
-        </>
-      ) : info.local ? (
-        <p>Open Model providers on your deployed site to connect a Workflow.</p>
-      ) : info.canManageTasks && info.provider ? (
-        <WorkflowSetup manual={manual} fallbackProvider={info.provider}>
-          <button type="button" className="button primary provider-next" onClick={openTasks}>
-            Continue to bot tasks <ArrowRight size={16} />
-          </button>
-        </WorkflowSetup>
-      ) : (
-        manual
-      )}
-      {managed &&
-        defaultId &&
-        (catalog.isError || workflow.isError ? (
-          <p role="alert">
-            Couldn’t load your providers.{' '}
-            <button
-              className="underline"
-              onClick={() => {
-                void catalog.refetch();
-                void workflow.refetch();
-              }}
-            >
-              Try again
-            </button>
-          </p>
-        ) : !catalog.data || workflow.isPending ? (
-          <p role="status">Loading providers…</p>
-        ) : state ? (
-          <div className="provider-list">
-            {!info.enabled && state.canSwitch && <h3>Additional providers</h3>}
-            {sync.isSuccess && sync.data && (
-              <p className="provider-notice" role="status">
-                <CircleCheck size={16} />
-                {PROVIDER_LABELS[sync.data]}{' '}
-                {sync.variables.adding
-                  ? 'connected. Models saved for your team.'
-                  : 'models refreshed.'}{' '}
-                {new Date(sync.submittedAt).toLocaleTimeString()}
-              </p>
-            )}
-            <ul>
-              {[defaultId, ...MODEL_PROVIDERS.filter((id) => id !== defaultId)].map((id) => {
-                const primary = id === defaultId;
-                if (primary ? !info.enabled : !state.canSwitch) return null;
-                return (
-                  <ProviderRow
-                    key={id}
-                    provider={id}
-                    primary={primary}
-                    connected={primary || !!catalog.data?.directories?.[id]}
-                    catalog={catalog.data}
-                    disabled={disabled}
-                    sync={sync}
-                    refresh={() => connect(id)}
-                    onSetup={
-                      primary
-                        ? undefined
-                        : () => {
-                            sync.reset();
-                            setExtra(id);
-                          }
-                    }
-                  />
-                );
-              })}
-            </ul>
-          </div>
-        ) : (
-          <p>Check the Workflow configuration in Render to manage providers.</p>
-        ))}
-      {info.canManageTasks && <KeyPermissions />}
-    </section>
+    <nav className="team-nav" aria-label="Team settings">
+      <button
+        className="team-toggle"
+        aria-controls={region}
+        aria-expanded={open}
+        onClick={() => sections.toggle('team-settings')}
+      >
+        Team settings <ChevronDown size={15} />
+      </button>
+      <div id={region} hidden={!open}>
+        <button
+          aria-current={tab === 'providers' ? 'page' : undefined}
+          onClick={() => onClick('providers')}
+        >
+          <Bot size={17} />
+          Model providers
+        </button>
+        <button aria-current={tab === 'team' ? 'page' : undefined} onClick={() => onClick('team')}>
+          <Users size={17} />
+          Teammates
+        </button>
+      </div>
+    </nav>
   );
 }
-
-type Starter = { name: string; prepare: boolean; open: () => void };
-
-function TaskSetup({
-  info,
-  openProviders,
-  invite,
-  onClose,
-  starter,
-}: {
-  info: Owner;
-  openProviders: () => void;
-  invite: () => void;
-  onClose: () => void;
-  starter?: Starter;
-}) {
-  const workflow = useWorkflowStatus(
-    !info.enabled && !info.local && info.canManageTasks && !!info.provider,
-  );
-  const verified =
-    workflow.isSuccess &&
-    (workflow.data?.target ?? workflow.data?.provider) === info.provider &&
-    workflow.data?.connection === 'verified';
-  const request = usePrivateApi(),
-    client = useQueryClient();
-  const state = workflow.data;
-  const choose = !!state?.canSwitch && !info.enabled;
-  const catalog = useModelCatalog(choose);
-  const [choice, setChoice] = useState({ revision: '', id: '' });
-  const model = choice.revision === state?.revision ? choice.id : '';
-  const qualified =
-    catalog.data?.mode === 'legacy' &&
-    (info.provider === 'gemini' || info.provider === 'openrouter')
-      ? []
-      : catalog.data?.mode === 'shared-v1'
-        ? catalog.data.models
-            .filter((m) => m.provider === info.provider && !m.intensity)
-            .map((m) => m.model)
-        : undefined;
-  const directory = info.provider
-    ? state?.directory?.provider === info.provider
-      ? state.directory
-      : catalog.data?.directories?.[info.provider]
-    : undefined;
-  const eligible = directory?.ids.filter((id) => !qualified || qualified.includes(id)) ?? qualified;
-  const ids = eligible && modelShortlist(eligible);
-  const needsModel =
-    choose &&
-    (!model ||
-      !info.provider ||
-      !publicModelId(info.provider, model) ||
-      !!(ids && !ids.includes(model)) ||
-      !catalog.data);
-  const [confirmed, setConfirmed] = useState(false),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
-  async function change(enabled: boolean) {
-    if (busy || (enabled && (!confirmed || needsModel))) return;
-    setBusy(true);
-    setError('');
-    try {
-      await request('/api/team/tasks', {
-        enabled,
-        confirmed,
-        ...(enabled && choose ? { model, revision: state?.revision } : {}),
-      });
-      setConfirmed(false);
-    } catch (e) {
-      setError(
-        e instanceof Error ? e.message : 'Could not confirm the change. Refresh Team setup.',
-      );
-    } finally {
-      await Promise.all(
-        ['team-invitations', 'workspace', 'model-settings', 'model-catalog'].map((key) =>
-          client.invalidateQueries({ queryKey: [key] }),
-        ),
-      );
-      setBusy(false);
-    }
-  }
-  if (info.enabled)
-    return (
-      <section className="owner-card task-complete">
-        <h2 aria-live="polite">
-          <CircleCheck size={22} aria-hidden="true" /> Bot tasks are enabled
-        </h2>
-        <p>
-          Everyone on your team can now run bots. Runs can incur model, Workflow and sandbox
-          charges.
-        </p>
-        <div className="task-start">
-          <h3>{starter ? 'Try a message in ' + starter.name : 'Try a bot in Bot Hub'}</h3>
-          {starter?.prepare ? (
-            <p>
-              We’ll put “{PERSONAL_FIRST_PROMPT}” in the message box. Review it and press{' '}
-              <strong>Send</strong> when you’re ready.
-            </p>
-          ) : (
-            <p>
-              {starter ? 'Send a message' : 'Choose or create a bot and send a message'} to check
-              that your provider can reply.
-            </p>
-          )}
-          <div className="workflow-buttons">
-            <button type="button" className="button primary" onClick={starter?.open ?? onClose}>
-              {starter ? 'Open ' + starter.name : 'Open Bot Hub'} <ArrowRight size={16} />
-            </button>
-            <button type="button" className="button" onClick={invite}>
-              <Users size={16} /> Invite teammates
-            </button>
-          </div>
-        </div>
-        {info.canManageTasks && (
-          <details className="task-settings">
-            <summary>Bot task settings</summary>
-            <p>
-              To change the provider or release again, finish outstanding tasks, stop active
-              sandboxes and turn tasks off.
-            </p>
-            <button
-              type="button"
-              className="button"
-              disabled={busy}
-              onClick={() => void change(false)}
-            >
-              {busy ? 'Turning off…' : 'Turn off bot tasks'}
-            </button>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-            <KeyPermissions />
-          </details>
-        )}
-      </section>
-    );
+function Providers({ info, finish, skip }: { info: Owner; finish: () => void; skip: () => void }) {
+  const managed = !!info.provider && info.canManageTasks && !info.local;
+  const query = useWorkflowStatus(managed),
+    catalog = useModelCatalog(managed),
+    sync = useProviderSync();
+  const [dialog, show] = useState<ModelProvider | 'add' | 'default'>(),
+    [notice, say] = useState(''),
+    [choose, setChoose] = useState(true);
+  const state = query.data;
   if (info.local)
     return (
       <section className="owner-card">
-        <h2>Bot tasks are off in this local preview</h2>
-        <p>
-          You can test invitations, create bots and manage files here. A hosted Workflow can’t reach
-          this computer’s local address.
-        </p>
-        <p>
-          To run tasks, deploy the template on Render and open{' '}
-          <strong>Team setup → Bot tasks</strong> in the deployed app.
-        </p>
+        <h2>Model providers</h2>
+        <p>Connect a provider on your deployed site. You can try invitations here.</p>
       </section>
     );
-  const activation = info.canManageTasks ? (
-    <div className="owner-action">
-      <label className="team-confirm">
-        <input
-          type="checkbox"
-          checked={confirmed}
-          disabled={busy}
-          onChange={(e) => setConfirmed(e.target.checked)}
-        />
-        <span>
-          I’ve verified the Workflow and provider. I understand that anyone on this team can incur
-          model, Workflow and sandbox charges.
-        </span>
-      </label>
-      <button
-        type="button"
-        className="button primary"
-        disabled={!confirmed || busy || needsModel || workflow.isLoading}
-        onClick={() => void change(true)}
-      >
-        {busy ? 'Enabling…' : 'Enable bot tasks'}
-      </button>
-      {error && (
-        <p className="error" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  ) : (
-    <p>This deployment manages task access through its environment settings.</p>
-  );
-  return (
-    <section className="owner-card">
-      <h2 aria-live="polite">Enable bot tasks</h2>
-      {verified && info.provider ? (
-        <p role="status" className="task-verified">
-          <CircleCheck size={17} aria-hidden="true" />
-          {PROVIDER_LABELS[info.provider]} connection verified
-        </p>
-      ) : (
+  if (managed && (query.isPending || catalog.isPending))
+    return <LoadingLabel>Loading providers…</LoadingLabel>;
+  if (managed && (query.isError || catalog.isError))
+    return (
+      <p role="alert">
+        Couldn’t load providers. Check your Render key permissions.{' '}
+        <button
+          className="underline"
+          onClick={() => {
+            void query.refetch();
+            void catalog.refetch();
+          }}
+        >
+          Try again
+        </button>
+      </p>
+    );
+  if (!managed || !state || !catalog.data)
+    return (
+      <section className="owner-card">
+        <h2>Model providers</h2>
         <p>
-          Before enabling tasks, check your team’s{' '}
-          {info.provider ? PROVIDER_LABELS[info.provider] : 'model'} connection in{' '}
-          <button type="button" className="underline" onClick={openProviders}>
-            Model providers
-          </button>
-          .
+          Manage your Workflow in the{' '}
+          <a href="https://dashboard.render.com/" target="_blank" rel="noopener noreferrer">
+            Render Dashboard
+          </a>
+          . {info.provider && credentials[info.provider]}
+        </p>
+        {!info.enabled && info.canManageTasks && <ManualFinish finish={finish} />}
+        <KeyPermissions />
+      </section>
+    );
+  const data = catalog.data;
+  const primary = state.provider;
+  const connected = [
+    primary,
+    ...MODEL_PROVIDERS.filter((p) => p !== primary && !!data.directories?.[p]),
+  ];
+  const available = MODEL_PROVIDERS.filter((p) => !connected.includes(p));
+  const pending = workflowPending(state);
+  const verified =
+    !info.enabled &&
+    state.connection === 'verified' &&
+    state.target === primary &&
+    !pending &&
+    state.maintenance !== 'failed';
+  const disabled = pending || sync.isPending;
+  function done(provider: ModelProvider, updated: boolean) {
+    show(undefined);
+    setChoose(true);
+    say(
+      PROVIDER_LABELS[provider] +
+        (updated ? ' updated. Bots are back online.' : ' connected. Models saved for your team.'),
+    );
+  }
+  return (
+    <>
+      {state.maintenance === 'failed' && (
+        <p role="alert" className="error">
+          We couldn’t confirm the connection update. Check the release in Render.{' '}
+          {!info.enabled && 'Bots are off. Verify your default provider again to finish setup.'}
         </p>
       )}
-      {choose && state && (
-        <div className="owner-action">
-          {catalog.isLoading ? (
-            <p role="status">Loading models…</p>
-          ) : ids?.length ? (
-            <>
-              <SelectField
-                label="Team default model"
-                disabled={busy}
-                value={model}
-                options={[
-                  { value: '', label: 'Choose a model', disabled: true },
-                  ...ids.map((id) => ({ value: id, label: id })),
-                ]}
-                onChange={(id) => {
-                  setConfirmed(false);
-                  setChoice({ revision: state.revision, id });
-                }}
-              />
-              <p>
-                Bots use this model unless someone chooses another in Settings. Model access and
-                pricing depend on your provider.
-              </p>
-            </>
-          ) : eligible?.length ? (
-            <p role="alert">
-              No general-purpose models are available. Check access with your provider, then test
-              the connection again.
-            </p>
-          ) : qualified ? (
-            <p role="alert">
-              This provider needs a model that passed the shared tool checks. Set MODEL_TOOL_PROFILE
-              to shared-v1 and configure MODEL_CATALOG_FILE on the web service in Render.
-            </p>
-          ) : (
-            <>
-              <label>
-                Team default model ID
-                <input
-                  className="input"
-                  type="text"
-                  disabled={busy}
-                  maxLength={120}
-                  value={model}
-                  autoComplete="off"
-                  onChange={(e) => {
-                    setConfirmed(false);
-                    setChoice({ revision: state.revision, id: e.target.value.trim() });
-                  }}
-                />
-              </label>
-              <p>
-                {verified
-                  ? 'The Workflow returned no model list. Check model listing permissions or enter the model ID from your provider.'
-                  : 'Test the connection to load models, or enter a model ID from your provider.'}{' '}
-                Never enter an API key.
-              </p>
-              {model && needsModel && <p role="alert">Enter a valid model ID for this provider.</p>}
-            </>
-          )}
-          {catalog.isError && (
-            <p role="alert">
-              Couldn’t load the model catalog.{' '}
-              <button type="button" className="underline" onClick={() => void catalog.refetch()}>
-                Try again
-              </button>
-            </p>
-          )}
+      {pending && !dialog && (
+        <div role="status">
+          <LoadingLabel>Checking the Workflow…</LoadingLabel>{' '}
+          <button className="underline" onClick={() => void query.refetch()}>
+            Check status
+          </button>
         </div>
       )}
-      {activation}
-    </section>
+      {!info.enabled ? (
+        verified && choose ? (
+          <section className="owner-card">
+            <TeamModel state={state} catalog={data} first onCancel={skip} onDone={finish} />
+            <button className="underline mt-4" onClick={() => setChoose(false)}>
+              Choose another provider
+            </button>
+          </section>
+        ) : (
+          <section className="owner-card">
+            <small>Team setup · 1 of 2</small>
+            <h2>Connect a model provider</h2>
+            <p>Start with one provider. You can add others later.</p>
+            <ProviderPicker
+              ids={state.canSwitch ? MODEL_PROVIDERS : [primary]}
+              disabled={disabled}
+              onPick={show}
+            />
+            <button className="underline" onClick={skip}>
+              Skip for now
+            </button>
+          </section>
+        )
+      ) : (
+        <>
+          <div className="owner-count">
+            <h2>Provider connections</h2>
+            {state.canSwitch && available.length > 0 && (
+              <button className="button primary" disabled={disabled} onClick={() => show('add')}>
+                <Plus size={16} />
+                Add provider
+              </button>
+            )}
+          </div>
+          <p>Manage the models available to everyone on your team.</p>
+          {notice && (
+            <p className="provider-notice" role="status">
+              <CircleCheck size={16} />
+              {notice}
+            </p>
+          )}
+          <ul className="owner-card provider-list">
+            {connected.map((provider) => (
+              <ProviderRow
+                key={provider}
+                provider={provider}
+                primary={primary === provider}
+                catalog={data}
+                disabled={disabled}
+                sync={sync}
+                edit={() => show(provider)}
+                refresh={() => {
+                  say('');
+                  sync.mutate({ provider, state, adding: false });
+                }}
+              />
+            ))}
+          </ul>
+          <div className="owner-count default-summary">
+            <div>
+              <h3>Team default</h3>
+              <p>
+                {PROVIDER_LABELS[primary]}
+                {state.defaultModel && ' · ' + state.defaultModel}
+              </p>
+            </div>
+            {state.canSwitch && (
+              <button className="button" disabled={disabled} onClick={() => show('default')}>
+                Change default
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      <KeyPermissions />
+      {dialog === 'default' ? (
+        <Modal title="Change team default" onClose={() => show(undefined)} className="owner-dialog">
+          <TeamModel
+            first={false}
+            state={state}
+            catalog={data}
+            onCancel={() => show(undefined)}
+            onDone={() => {
+              show(undefined);
+              say('Team default saved.');
+            }}
+          />
+        </Modal>
+      ) : (
+        dialog && (
+          <ProviderDialog
+            state={state}
+            initial={dialog === 'add' ? undefined : dialog}
+            available={available}
+            enabled={info.enabled}
+            onClose={() => show(undefined)}
+            onDone={done}
+          />
+        )
+      )}
+    </>
   );
 }
-
-export function TeamSetupButton({
-  enabled,
-  compact,
-  onClick,
-}: {
-  enabled: boolean;
-  compact: boolean;
-  onClick: () => void;
-}) {
-  const title = enabled ? 'Team settings' : 'Team setup';
+function ManualFinish({ finish }: { finish: () => void }) {
+  const api = usePrivateApi(),
+    client = useQueryClient();
+  const [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true);
+    try {
+      await api('/api/team/tasks', { enabled: true, confirmed: true });
+      await Promise.all(
+        ['team-invitations', 'workspace'].map((k) => client.invalidateQueries({ queryKey: [k] })),
+      );
+      finish();
+    } catch {
+      setError('Could not confirm setup. Check your Workflow and refresh Team settings.');
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <button
-      type="button"
-      className="owner-entry"
-      aria-label={title}
-      title={title}
-      onClick={onClick}
-    >
-      <Users size={17} aria-hidden="true" />
-      {!compact && title}
-    </button>
+    <>
+      <p>
+        Verify the released Workflow before finishing setup. Everyone on the team will be able to
+        incur model, Workflow and sandbox charges.
+      </p>
+      <button className="button primary" disabled={busy} onClick={() => void save()}>
+        Finish setup
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </>
   );
 }
-
 export function TeamAdmin({
   team,
+  sections,
   starter,
   tab,
   setTab,
   onClose,
 }: {
   team: ReturnType<typeof useInvitations>;
-  starter?: Starter;
-  tab: TeamSetupTab;
-  setTab: (tab: TeamSetupTab) => void;
+  sections: Sections;
+  starter?: { open: () => void };
+  tab: Tab;
+  setTab: (tab: Tab) => void;
   onClose: () => void;
 }) {
-  const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    title.current?.focus();
-  }, []);
   const info = team.data;
-  const adminLabel = info?.owner && info.enabled ? 'Team settings' : 'Team setup';
+  const [invite, setInvite] = useState(false);
   return (
     <div className="owner-screen">
       <header>
         <Logo />
         <button className="button" onClick={onClose}>
-          Open Bot Hub <ArrowRight size={16} />
+          <ArrowLeft size={16} />
+          Open Bot Hub
         </button>
       </header>
-      <main>
-        <div className="owner-heading">
-          <div>
-            <p className="label">{adminLabel}</p>
-            <h1 ref={title} tabIndex={-1}>
-              {info?.owner ? info.team : 'Team setup'}
-            </h1>
-            {info?.owner && <TeamName team={info.team} />}
-          </div>
-          <div className="login-companions" aria-hidden="true">
-            <Avatar name="Pip" botId="welcome-pip" />
-            <Avatar name="Miso" botId="welcome-miso" />
-            <Avatar name="Nova" botId="welcome-nova" />
+      {team.isPending ? (
+        <main role="status">Opening Team settings…</main>
+      ) : !info ? (
+        <main role="alert">
+          Couldn’t load team settings.{' '}
+          <button className="underline" onClick={() => void team.refetch()}>
+            Try again
+          </button>
+        </main>
+      ) : !info.owner ? (
+        <main>Only the team owner can manage these settings.</main>
+      ) : (
+        <div className="owner-layout">
+          <aside>
+            <div className="owner-heading">
+              <strong>{info.team}</strong>
+              <TeamName team={info.team} />
+            </div>
+            <TeamSetupButton sections={sections} tab={tab} onClick={setTab} />
+          </aside>
+          <div className="owner-content">
+            <div className="owner-breadcrumb">
+              Team settings / {tab === 'team' ? 'Teammates' : 'Model providers'}
+            </div>
+            <main>
+              {tab === 'providers' ? (
+                <Providers info={info} finish={starter?.open ?? onClose} skip={onClose} />
+              ) : (
+                <>
+                  <div className="owner-count">
+                    <h2>Members ({info.members.length})</h2>
+                    <button className="button primary" onClick={() => setInvite(true)}>
+                      <Plus size={16} />
+                      Invite teammate
+                    </button>
+                  </div>
+                  <p>Invite one person per link. They can join without a Render account.</p>
+                  <ul className="owner-card members">
+                    {info.members.map((person, i) => (
+                      <li className="owner-member" key={i}>
+                        <strong>{person.name}</strong>
+                        <small>{person.owner ? 'Owner · You' : 'Member'}</small>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="owner-count">
+                    <h3>Pending invitations ({info.links.length})</h3>
+                    <button
+                      className="icon-button"
+                      disabled={team.isFetching}
+                      aria-label="Refresh team"
+                      onClick={() => void team.refetch()}
+                    >
+                      <RefreshCw size={16} />
+                    </button>
+                  </div>
+                  <section className="owner-card">
+                    <TeamInvitations manageOnly />
+                  </section>
+                  <p>
+                    {info.enabled
+                      ? 'Members can run bots and incur model, Workflow and sandbox charges.'
+                      : 'People can join now. They’ll be able to run bots once you finish setup.'}
+                  </p>
+                  {invite && (
+                    <Modal
+                      title="Invite a teammate"
+                      className="owner-dialog"
+                      onClose={() => setInvite(false)}
+                    >
+                      <TeamInvitations createOnly onDone={() => setInvite(false)} />
+                    </Modal>
+                  )}
+                </>
+              )}
+            </main>
           </div>
         </div>
-        {team.isPending ? (
-          <p role="status">Opening team setup…</p>
-        ) : team.isError && !info ? (
-          <p role="alert">
-            Couldn’t load your team.{' '}
-            <button className="button" onClick={() => void team.refetch()}>
-              Try again
-            </button>
-          </p>
-        ) : !info?.owner ? (
-          <p>This page is only available to the team owner.</p>
-        ) : (
-          <>
-            <nav aria-label={adminLabel}>
-              <button aria-pressed={tab === 'team'} onClick={() => setTab('team')}>
-                <Users size={16} /> Teammates
-              </button>
-              <button aria-pressed={tab === 'providers'} onClick={() => setTab('providers')}>
-                <Bot size={16} /> Model providers
-              </button>
-              <button aria-pressed={tab === 'tasks'} onClick={() => setTab('tasks')}>
-                <Settings2 size={16} /> Bot tasks <span>{info.enabled ? 'On' : 'Off'}</span>
-              </button>
-            </nav>
-            <div hidden={tab !== 'team'}>
-              <section className="owner-card">
-                <h2>Invite teammates</h2>
-                <TeamInvitations />
-              </section>
-              <section className="owner-card">
-                <div className="owner-count">
-                  <h2>Members ({info.members.length})</h2>
-                  <button
-                    className="icon-button"
-                    disabled={team.isFetching}
-                    aria-label="Refresh team"
-                    title="Refresh team"
-                    onClick={() => void team.refetch()}
-                  >
-                    <RefreshCw size={16} />
-                  </button>
-                </div>
-                <ul>
-                  {info.members.map((person, index) => (
-                    <li className="owner-member" key={index}>
-                      <span>{person.name}</span>
-                      <small>{person.owner ? 'Owner · You' : 'Member'}</small>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            </div>
-            {tab === 'providers' && <ProviderSetup info={info} openTasks={() => setTab('tasks')} />}
-            {tab === 'tasks' && (
-              <TaskSetup
-                key={String(info.enabled) + ':' + info.provider}
-                starter={starter}
-                invite={() => setTab('team')}
-                onClose={onClose}
-                info={info}
-                openProviders={() => setTab('providers')}
-              />
-            )}
-            {!info.enabled && (
-              <p className="owner-later">
-                You can return to Team setup from the Bot Hub sidebar.{' '}
-                <button className="underline" onClick={onClose}>
-                  Skip for now
-                </button>
-              </p>
-            )}
-          </>
-        )}
-      </main>
+      )}
     </div>
   );
 }

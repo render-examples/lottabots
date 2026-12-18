@@ -37,7 +37,7 @@ The web app and Workflow share **one Render API key**. Use a dedicated workspace
 | Sandbox execution and file transfer | Execute | Run commands and move files |
 | Manage sandbox credentials | Write | Add, edit and delete bot credentials. You can leave this off if you don’t use that feature. |
 
-**Already have a key for this installation?** Open [API Keys](https://dashboard.render.com/u/settings#api-keys), select the key’s [permissions](https://render.com/docs/api-keys) (for example, **Restricted**) and add **Services → Read**. Leave its other permissions unchanged. Click **Save changes** and reload **Team setup → Model providers**. No redeploy is needed. If you prefer to keep this permission off, paste the environment link during provider setup.
+**Already have a key for this installation?** Open [API Keys](https://dashboard.render.com/u/settings#api-keys), select the key’s [permissions](https://render.com/docs/api-keys) (for example, **Restricted**) and add **Services → Read**. Leave its other permissions unchanged. Click **Save changes** and reload **Team settings → Model providers**. No redeploy is needed. If you prefer to keep this permission off, paste the environment link during provider setup.
 
 ## 1. Deploy a private copy
 
@@ -67,12 +67,12 @@ The Blueprint generates separate database credentials. Only the private service 
 
 ## 2. Create the owner account
 
-![The owner enters the setup code and names, then chooses a model provider.](media/install.png)
+![Choose a provider after creating your account.](media/install.png)
 
 1. Open **render-bots-team → Environment** in the Dashboard. Copy the generated `SETUP_CODE`. Treat it as an administrator credential.
-2. Visit the HTTPS URL for **render-bots-app**. Enter the code and your name, then choose the [model provider](#4-connect-your-model-provider) for the installation. The app looks up the workspace using the linked Workflow. If the lookup fails, paste the ID starting with `tea-` from the top of **Workspace Settings** in Render. Enter a team name or choose **Skip team setup** to start on your own.
+2. Visit the HTTPS URL for **render-bots-app**. Enter the code and your name, then continue. The app looks up the workspace using the linked Workflow. If the lookup fails, paste the ID starting with `tea-` from the top of **Workspace Settings** in Render. Enter a team name or choose **Skip team setup** to start on your own.
 3. Save your personal sign-in key in a password manager. Select **Create team** or **Create account** to initialize Postgres, install schema 20, create the limited database roles and register your account as the owner.
-4. If you skipped team setup, you’ll go straight to your personal Bot Hub. Open **Team setup** from the sidebar whenever you’re ready. Use **Edit team name** to change the default name, **My team**. Otherwise, **Team setup** opens automatically and you can invite people or select **Skip for now**.
+4. Provider setup opens after you create the team. If you skipped team setup, you’ll go straight to your personal Bot Hub. Expand **Team settings** in the sidebar and select **Model providers** when you’re ready. Use **Edit team name** to change the default name, **My team**.
 
 Loading the site does not initialize anything. The setup code only works on a fresh installation. If setup is interrupted, try signing in with the saved key. Have an administrator inspect any partially created roles and schema before further action. Never reset an existing database to reopen setup.
 
@@ -82,29 +82,29 @@ The Blueprint checks `/setup-health` during both stages. The response includes `
 
 ![Team invitations with a labeled pending link and a Revoke button.](media/invite.png)
 
-In **Team setup → Teammates**, give the link a label and select **Create link**. Copy it immediately and send it privately. The label helps you identify a pending link. Anyone who receives it can redeem it once within seven days. The owner can revoke unused links from the same screen.
+Expand **Team settings → Teammates** and select **Invite teammate**. Give the link a label and select **Create link**. Copy it immediately and send it privately. Anyone with the link can redeem it once within seven days. Revoke unused links under **Pending invitations**.
 
 Each recipient opens their link, enters their name, saves a new personal key and selects **Accept invitation**. Opening a link alone does not consume it. A signed-in recipient can use another browser profile. The database stores digests of keys and pending links. Your teammates don't need Render Dashboard access or your provider credentials.
 
 ## 4. Connect your model provider
 
-As the installation owner, select **Set up a model provider** below the chat box while replies are off, or open **Team setup → Model providers** from the sidebar. Once bot tasks are enabled, the sidebar entry becomes **Team settings**. You can also bookmark `/?setup=providers` on your Bot Hub. To change the default on a guided installation, turn off bot tasks, select a provider under **Team default** and confirm your choice. This saves the default in Postgres and keeps personal and per-bot overrides. Releasing the Workflow is a separate step. You can invite teammates while tasks stay off.
+As the owner, expand **Team settings → Model providers** in the sidebar and choose your first provider. You can bookmark `/?setup=providers`. Choose **Skip for now** to explore the Hub or invite teammates before enabling replies.
 
 If the web service pins `MODEL_PROVIDER` or the installation predates guided setup, manage the default in Render. Update the private team service before the web app when upgrading.
 
 ### Workload identity for OpenAI and Anthropic
 
-1. Open **Team setup → Model providers**. You need a Render Pro workspace or higher and access to your provider’s security settings. Copy the **Subject**, **Issuer URL** and **Audience** from the guide. If the app suggests the web service’s environment, check that the Workflow runs there too. To choose the environment yourself, open the linked Workflow in Render. From **Project → Overview**, select the Workflow in the resource list first. Click **← Environment** above the Workflow name in the left sidebar. Copy the full URL from the address bar and paste it into **Environment link**. The app extracts the ID and remembers it in this tab. The **Environment** option under **Manage** opens variables. Choose **Use the default environment** only for a Workflow outside a project. Avoid wildcard access. See [Render’s OIDC guide](https://render.com/docs/oidc).
+1. Open **Team settings → Model providers**. You need a Render Pro workspace or higher and access to your provider’s security settings. Copy the **Subject**, **Issuer URL** and **Audience** from the guide. If the app suggests the web service’s environment, check that the Workflow runs there too. To choose the environment yourself, open the linked Workflow in Render. From **Project → Overview**, select the Workflow in the resource list first. Click **← Environment** above the Workflow name in the left sidebar. Copy the full URL from the address bar and paste it into **Environment link**. The app extracts the ID and remembers it in this tab. The **Environment** option under **Manage** opens variables. Choose **Use the default environment** only for a Workflow outside a project. Avoid wildcard access. See [Render’s OIDC guide](https://render.com/docs/oidc).
 2. In [OpenAI Security](https://platform.openai.com/settings/organization/security/workload-identity-provider), create a workload identity provider with the issuer and audience. Map your project service account by matching the `sub` claim to the complete **Subject** value. For Anthropic, ask an admin to create a Developer service account, add the issuer and paste **Subject** into the federation rule’s **Subject pattern** field in the [Claude Console](https://platform.claude.com/settings/workload-identity-federation).
-3. Select **Continue to provider IDs**. For OpenAI, copy both IDs from [Workload Identity Providers](https://platform.openai.com/settings/organization/security/workload-identity-provider).
+3. Select **Find the IDs**. For OpenAI, copy both IDs from [Workload Identity Providers](https://platform.openai.com/settings/organization/security/workload-identity-provider).
    - **Identity provider ID** — Copy **Provider ID** from your provider’s row.
    - **Service account user ID** — Click the provider name, then the mapping name. Click the ⓘ next to **Service account** and copy **User ID**. You can also select the service account in [People](https://platform.openai.com/settings/organization/people/members).
-4. Select **Save IDs and release**. Render supplies the rotating token file and releases the linked Workflow at the app’s current revision. The page updates automatically while Render builds the Workflow and registers tasks. If updates pause, select **Check status**. Team tasks stay off.
-5. When the Workflow is ready, select **Test connection**. This starts a short Workflow run that can incur compute charges. It checks token exchange without sending a model prompt or allocating a sandbox. If the provider rejects the mapping, compare the reported subject with the exact subject on the provider side. Check model access separately before enabling tasks.
+4. Enter the IDs, select **Review changes** and confirm with **Connect OpenAI** or **Connect Anthropic**. Render supplies the rotating token file and releases the linked Workflow at the app’s current revision.
+5. The app follows the build and checks the connection automatically. This short Workflow run can incur compute charges. It sends no model prompt and starts no sandbox. If the provider rejects the mapping, compare the reported subject with the subject in your provider’s rule.
 
 ### Using a key in the Render Dashboard
 
-For Anthropic, Gemini or OpenRouter, open **Use an API key in Render**. Follow the link to the linked Workflow’s **Environment** page. Set the variables listed below and save them in Render. Return to the app and select **Release with existing settings**. **Test connection** checks model list access for Anthropic and Gemini or key metadata access for OpenRouter. OpenAI requires workload identity.
+For Anthropic, choose **Use an API key in Render**. Gemini and OpenRouter show key instructions directly. Open the linked Workflow’s **Environment** page and save the variables listed below. For your first provider, return to the app and select **Release and check connection**. OpenAI requires workload identity.
 
 Provider API keys belong in Render. The app accepts provider IDs only. The web service still has a Render workspace key with permission to manage Workflow secrets. Restrict its scope and access to your installation.
 
@@ -116,14 +116,16 @@ The web service forwards the submitted values to Render over HTTPS. It does not 
 
 You can keep OpenAI as the team default and use Claude for individual bots. Each provider has its own credentials and model list.
 
-1. Open **Team settings → Model providers** and click **Add** next to Anthropic. Leave **Team default** unchanged.
-2. If the released Workflow already has Anthropic credentials, skip to the connection test. For a new API key, open the linked Workflow’s **Environment** in Render. Set `ANTHROPIC_AUTH_MODE=api-key` and `ANTHROPIC_API_KEY`. Keep `MODEL_PROVIDER`, the global auth mode and your OpenAI credentials unchanged. Save and release the Workflow in Render. For workload identity, turn off bot tasks before saving IDs and releasing from the app.
-3. Return to the app and click **Connect Anthropic**. The app tests the credentials and saves the available models in one step. Expand the model count to see what your bots can choose. If you turned tasks off, re-enable them under **Bot tasks**.
+1. Open **Team settings → Model providers → Add provider** and choose **Anthropic**.
+2. For workload identity, follow the guide above. For an API key, set `ANTHROPIC_AUTH_MODE=api-key` and `ANTHROPIC_API_KEY` on the Workflow in Render. Keep `MODEL_PROVIDER`, the global auth mode and your OpenAI credentials unchanged. Save and release the Workflow in Render.
+3. If the credentials are already on a released Workflow, expand **Already configured in Render?** and select **Check connection**. Once verified, choose **View models** to inspect the list.
 4. Choose **Anthropic** and a Claude model in **Bot settings → AI model** for one bot, or **Settings → AI defaults** for your Hub. Other teammates keep their defaults.
 
-Use **Refresh** beside a connected provider to check for new models. Gemini and OpenRouter still require qualified models in the shared tool catalog.
+![Two connected providers with the OpenAI model list expanded.](media/providers.png)
 
-For manual setup, choose **Prefer the Render Dashboard?** and follow the instructions there. This also works for a Render key without permission to edit Workflow secrets or create versions. The automatic release path requires the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off. To change credentials later, first turn off tasks, then open **Model providers → Connection settings → Update connection settings** if connected.
+Use **Refresh** beside a provider to check for new models. Gemini and OpenRouter require qualified models in the shared tool catalog.
+
+If your Render key cannot edit Workflow secrets or create versions, configure and release the Workflow in Render. Then use **Already configured in Render? → Check connection**. Automatic releases require the standard GitHub Blueprint, the matching repository and build commands, and automatic Workflow deploys turned off.
 
 The web service signs its HTTPS address for each run. The Workflow verifies that address before sending updates. New Blueprint installations need no `RELAY_URL`. Existing Workflow overrides (`RELAY_URL` or `PUBLIC_URL`) still take precedence. Keep them during upgrades until both services are updated and previous runs have finished. The [manual setup](../MANUAL.md) still requires a callback address.
 
@@ -136,13 +138,13 @@ The web service signs its HTTPS address for each run. The Workflow verifies that
 
 For Anthropic workload identity, use `ANTHROPIC_AUTH_MODE=workload-identity`, `ANTHROPIC_FEDERATION_RULE_ID`, `ANTHROPIC_ORGANIZATION_ID`, `ANTHROPIC_SERVICE_ACCOUNT_ID` and `ANTHROPIC_WORKSPACE_ID`. The app sets the auth mode for you. Remove federation settings in the Dashboard before switching to an API key. For multiple providers use provider-specific modes such as `ANTHROPIC_AUTH_MODE` and configure each provider on the Workflow.
 
-**Test connection** asks the Workflow to list models using the connected account. Only model IDs return to the app. A listing does not guarantee billing access or support for every tool. OpenAI and Anthropic show text model candidates. Gemini and OpenRouter also require matching shared tool evidence.
+The connection check asks the Workflow to list models using the connected account. Only model IDs return to the app. A listing does not guarantee billing access or support for every tool. OpenAI and Anthropic show text model candidates. Gemini and OpenRouter also require matching shared tool evidence.
 
 The picker shows up to 12 general-purpose models per provider. It filters known specialist names, groups dated snapshots with their aliases and uses provider creation dates where available. For Gemini, it uses version order as an approximation. A shorter list does not change saved defaults or bot overrides.
 
-If the list is unavailable, enter the model ID from your provider in **Bot tasks**. The app saves the selected ID and available choices when you enable tasks. Members can override the default in **Settings → AI defaults** or on individual bots.
+If the list is unavailable, check your provider permissions and verify the connection again. After setup, use **Change default** to choose a model from a connected provider. Personal and per-bot overrides stay in place.
 
-Open **Team settings → Model providers** and click **Refresh** next to the provider. This starts one short Workflow run. Guided installations save the verified list across restarts. Expand the model count to review the same shortlist shown in Bot settings. The team default and running tasks stay unchanged. Older installations need an updated Workflow release for discovery.
+Open **Team settings → Model providers** and click **Refresh** next to the provider. This starts one short Workflow run. Guided installations save the verified list across restarts. Select **View models** to review the same shortlist shown in Bot settings. The team default and running tasks stay unchanged. Older installations need an updated Workflow release for discovery.
 
 ### Shared tools for Gemini and OpenRouter
 
@@ -156,13 +158,13 @@ A ready release confirms task registration. Verify your provider and the Workflo
 
 For a separate Claude Sonnet 5.5 keyboard check, run `diagnose-computer-protocol` with `["desktop-input"]`. This makes one billable model request for a simulated browser address bar. The result reports whether the model requested a URL paste followed by a separate Return keypress. The check starts no sandbox and executes no desktop actions.
 
-After authentication succeeds, select **Continue to bot tasks**. You can also open **Team setup → Bot tasks** directly. Choose your **Team default model**. Confirm that you verified the Workflow and accept usage charges. Select **Enable bot tasks**. This changes access for everyone on the team immediately and saves your choice in Postgres. No Blueprint edit or redeploy is needed. The app checks that the default model is eligible. It does not test provider credentials or start a run.
+After verification, choose your **Team default** model. Review the usage charges and select **Finish setup**. This saves the model in Postgres and lets everyone on the team run bots immediately. No Blueprint edit or redeploy is needed.
 
-![The owner checks the usage confirmation and selects Enable bot tasks.](media/enable-tasks.png)
+![Choose the team default and review usage charges before finishing setup.](media/enable-tasks.png)
 
-Select **Open Personal** to try a message. For an empty chat, the app prepares a sample message for you to review and send. Use **Invite teammates** to create invitation links when you’re ready.
+Review the draft in your starter bot and send it when you’re ready. You can invite people later from **Team settings → Teammates**.
 
-To turn tasks off, finish or cancel outstanding work and stop active sandboxes. Open **Bot task settings** and select **Turn off bot tasks**. This setting does not stop charges for provisioned services.
+To update workload identity, use the settings button beside a connected provider. Finish or cancel outstanding work and stop active sandboxes first. The app pauses bots during the update and brings them back online after verification. If the update fails, inspect the release in Render and verify the default provider again before finishing setup.
 
 The supplied Blueprint uses `EXECUTION_ENABLED=owner` on the web service. New installations start with tasks off. Older copies with fixed environment settings need the updated private service and web app, plus a one-time sync of the new Blueprint to use owner controls. Keep one coordinator, the deployment disk and the separate bridge secret. Prewarming and routines start disabled. Start with one small task. Check the reply and persisted command output, record the sandbox ID, stop the sandbox and verify termination in Render. Reconcile ambiguous creates, dispatches and commands before another attempt.
 
@@ -201,9 +203,9 @@ There is no self-service key reset. The database stores a digest, so an operator
 **Upgrading from two Render keys?** The new Blueprint takes the web service’s key from the Workflow. Before syncing, either keep your existing web `RENDER_API_KEY` entry to retain separate keys or verify the Workflow key has the permissions [listed above](#render-api-key-permissions). Retire the old web key only after checking that no other service uses it and the new deployment works.
 
 1. Record the current web, team service and Workflow revisions. Review the changes in your own repository, including database migrations, credentials and any changes to the sandbox image contract. Back up Postgres and verify a restore in isolation.
-2. Finish or cancel active work, stop bot sandboxes and turn off tasks in **Team setup → Bot tasks**. Check the Dashboard for runs whose status is uncertain. Plan for a brief web interruption and fresh sign-ins.
+2. Finish or cancel active work and stop bot sandboxes. Check the Dashboard for runs whose status is uncertain. Plan for a brief web interruption and fresh sign-ins. Keep users out of the Hub during maintenance.
 3. Automatic deploys are off in the supplied Blueprint. Review any Blueprint sync before approving it. Preserve the deployment disk, database, generated credentials and single coordinator. For schema changes, stop the coordinator and follow that release's migration instructions before starting incompatible code.
-4. Deploy the private team service and web app from the selected revision. Wait for `/healthz`, sign in and release the matching Workflow from **Team setup**. Verify provider access, enable tasks and run a small test before inviting more people. Check that the sandbox terminates when stopped.
+4. Deploy the private team service and web app from the selected revision. Wait for `/healthz`, sign in and release the matching Workflow in Render. Open **Team settings → Model providers** and refresh the connected providers. Run a small test before inviting more people. Check that the sandbox terminates when stopped.
 5. If verification fails, pause tasks and inspect the failing service. Restore previous revisions only when compatible with the database and Workflow contracts. Test recovery against an isolated copy before restoring production.
 
 ### Recover a partial install

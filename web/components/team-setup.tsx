@@ -2,13 +2,6 @@ import { useState } from 'react';
 import { Check, Copy, ArrowRight } from 'lucide-react';
 import { authClient } from '../lib/auth';
 import { Avatar, Logo } from './ui';
-import { SelectField } from './select-field';
-import { ProviderLogo, PROVIDER_LABELS } from './provider-logo';
-import {
-  isModelProvider,
-  MODEL_PROVIDERS,
-  type ModelProvider,
-} from '../../shared/contracts/model-settings';
 import './team.css';
 
 function newKey() {
@@ -92,12 +85,12 @@ export function TeamSetup({
   const [error, setError] = useState(''),
     [pending, setPending] = useState(false);
   const [solo, setSolo] = useState(false);
-  const [provider, setProvider] = useState<ModelProvider>('anthropic');
+
   const [workspaceId, setWorkspaceId] = useState('');
   const steps = owner
     ? solo
       ? ['Your account', 'Save your key', 'Open your Hub']
-      : ['Name your team', 'Save your key', 'Invite teammates']
+      : ['Name your team', 'Save your key', 'Connect a provider']
     : ['Your profile', 'Save your key', 'Open your hub'];
   async function submit() {
     if (pending) return;
@@ -115,7 +108,7 @@ export function TeamSetup({
             ...profile,
             code: code.trim(),
             company: solo ? 'My team' : company.trim(),
-            ...(guided && { provider }),
+
             ...(needsWorkspace && { workspaceId: workspaceId.trim() }),
           });
         else {
@@ -155,7 +148,7 @@ export function TeamSetup({
           <p>
             {owner
               ? solo
-                ? 'Start with your own Bot Hub. You can name your team and invite people later from Team setup.'
+                ? 'Start with your own Bot Hub. You can name your team and invite people later from Team settings.'
                 : 'Create your account and invite teammates. You can also skip team setup and start on your own.'
               : 'You’ll get your own bots, files and conversations. Your teammates can share bots with you.'}
           </p>
@@ -242,25 +235,6 @@ export function TeamSetup({
                       </small>
                     </label>
                   )}
-                  <SelectField
-                    label="Model provider"
-                    value={provider}
-                    options={MODEL_PROVIDERS.map((id) => ({
-                      value: id,
-                      label: PROVIDER_LABELS[id],
-                      icon: <ProviderLogo provider={id} />,
-                    }))}
-                    onChange={(value) => {
-                      if (isModelProvider(value)) setProvider(value);
-                    }}
-                  />
-                  <small>
-                    {provider === 'gemini' || provider === 'openrouter'
-                      ? 'You’ll need a qualified model in the shared tool catalog before enabling tasks.'
-                      : provider === 'openai'
-                        ? 'Connect OpenAI with workload identity in Team setup → Model providers.'
-                        : 'Connect Anthropic with workload identity in Team setup → Model providers. You can also use an API key in Render.'}
-                  </small>
                 </>
               )}
               {!owner && (
@@ -289,10 +263,10 @@ export function TeamSetup({
               <p>
                 {owner
                   ? solo
-                    ? 'You’ll go straight to your Bot Hub. Team setup will be available in the sidebar.'
+                    ? 'You’ll go straight to your Bot Hub. Team settings will be available in the sidebar.'
                     : 'You’ll own ' +
                       company.trim() +
-                      '. Next, you can invite teammates or go straight to your Hub.'
+                      '. Next, connect a model provider or skip to your Hub.'
                   : 'Accepting this invitation creates a private Hub for ' + name + '.'}
               </p>
             </>
@@ -305,7 +279,7 @@ export function TeamSetup({
                     ? 'Opening your Bot Hub…'
                     : 'Your account is ready. Open your Hub or sign in with your saved key.'
                   : pending
-                    ? 'Your team is ready. Opening team setup…'
+                    ? 'Your team is ready. Opening Team settings…'
                     : 'Your team was created. Open team setup to invite people, or sign in with your saved key.'
                 : 'Your account is ready. Use the key you saved to sign in on other devices.'}
             </p>

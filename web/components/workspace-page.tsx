@@ -331,8 +331,6 @@ export function WorkspacePage() {
         team={team}
         starter={
           personal && {
-            name: personal.name,
-            prepare,
             open: () => {
               if (prepare) {
                 draftVersions.current[personal.id] = (draftVersions.current[personal.id] || 0) + 1;
@@ -349,7 +347,8 @@ export function WorkspacePage() {
             },
           }
         }
-        tab={setup ?? 'team'}
+        tab={setup === 'team' ? 'team' : 'providers'}
+        sections={peopleSections}
         setTab={(tab) =>
           void navigate({ search: (previous) => ({ ...previous, setup: tab }), replace: true })
         }
@@ -366,11 +365,12 @@ export function WorkspacePage() {
   }
   const teamButton = team.data?.owner && (
     <TeamSetupButton
-      enabled={team.data.enabled}
+      sections={peopleSections}
       compact={!!data?.bots.length && !panels.leftOpen && !roster}
-      onClick={() => {
+      onClick={(tab) => {
         setRoster(false);
-        setDialog('team');
+        setDialog(null);
+        void navigate({ search: (previous) => ({ ...previous, setup: tab }) });
       }}
     />
   );
@@ -400,14 +400,11 @@ export function WorkspacePage() {
           <Link from="/" to="/" search={(previous) => ({ ...previous, setup: 'providers' })}>
             Set up a model provider
           </Link>
-          <Link from="/" to="/" search={(previous) => ({ ...previous, setup: 'tasks' })}>
-            Manage bot tasks
-          </Link>
         </>
       ) : team.data?.owner && team.data.local ? (
         'Bot replies are off in this local preview. Open your deployed Bot Hub to run tasks.'
       ) : team.data?.owner === false ? (
-        'Bot replies are off. Ask your team owner to connect a model provider and enable bot tasks.'
+        'Bot replies are off. Ask your team owner to finish provider setup.'
       ) : (
         'Bot replies are off. Contact the administrator of this installation to enable them.'
       )}

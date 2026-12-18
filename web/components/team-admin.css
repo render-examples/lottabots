@@ -58,37 +58,6 @@
   width: 56px;
   height: 56px;
 }
-.owner-screen nav {
-  display: flex;
-  gap: 24px;
-  border-bottom: 1px solid var(--border);
-  margin: 24px 0 18px;
-}
-.owner-screen nav button,
-.owner-entry {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-.owner-screen nav button {
-  padding: 12px 0;
-  color: var(--text-secondary);
-  border-bottom: 2px solid transparent;
-  white-space: nowrap;
-  min-height: 44px;
-}
-.owner-screen nav button[aria-pressed='true'] {
-  border-color: var(--text);
-  color: var(--text);
-  font-weight: 550;
-}
-.owner-screen nav span {
-  font: 12px var(--font-default);
-  color: var(--text-secondary);
-  background: var(--bg);
-  border-radius: 8px;
-  padding: 2px 6px;
-}
 .owner-card {
   padding: clamp(18px, 3vw, 28px);
   border: 1px solid var(--border);
@@ -198,13 +167,6 @@
   }
   .owner-screen header .brand-lockup img {
     max-width: 90px;
-  }
-  .owner-screen nav {
-    gap: 16px;
-    font-size: 13px;
-  }
-  .owner-screen nav button {
-    gap: 5px;
   }
   .owner-screen .team-links form > * {
     width: 100%;
@@ -406,9 +368,6 @@
   }
 }
 
-.owner-card .provider-link {
-  margin-top: 12px;
-}
 .owner-card .workflow-setup {
   margin-top: 14px;
   padding-top: 0;
@@ -443,21 +402,6 @@
 }
 .subject-panel .field {
   font-size: 13px;
-}
-@media (max-width: 560px) {
-  .owner-screen nav {
-    gap: 8px;
-    justify-content: space-between;
-    font-size: 13px;
-  }
-  .owner-screen nav svg,
-  .owner-screen nav span {
-    display: none;
-  }
-  .owner-screen nav button {
-    white-space: normal;
-    line-height: 1.25;
-  }
 }
 
 .bot-setup-notice {
@@ -576,7 +520,7 @@
 @media (max-width: 520px) {
   .provider-actions:has(button + button) {
     width: 100%;
-    margin-left: 34px;
+    margin-left: 31px;
   }
   .provider-actions .button {
     min-height: 38px;
@@ -589,5 +533,330 @@
   }
   .provider-models {
     padding-left: 31px;
+  }
+}
+
+.owner-screen {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.owner-screen header {
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--border);
+}
+.owner-layout {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.owner-layout aside {
+  border-right: 1px solid var(--border);
+  background: var(--bg-secondary);
+  padding: 24px 12px;
+  overflow: auto;
+}
+.owner-heading {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 12px 20px;
+  gap: 4px;
+}
+.owner-heading strong {
+  font-size: 16px;
+}
+.owner-heading .owner-rename {
+  display: grid;
+  width: 100%;
+}
+.owner-heading input {
+  width: 100%;
+  min-width: 0;
+}
+.owner-content {
+  overflow: auto;
+}
+.owner-breadcrumb {
+  padding: 18px 30px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.owner-screen main {
+  width: min(780px, calc(100% - 48px));
+  margin: clamp(28px, 6vh, 72px) auto;
+}
+.owner-screen h2 {
+  font-size: clamp(21px, 3vw, 26px);
+  font-weight: 550;
+  letter-spacing: -0.03em;
+}
+.owner-screen h3 {
+  font-size: 17px;
+  font-weight: 550;
+}
+.owner-screen main p,
+.owner-dialog p {
+  color: var(--text-secondary);
+  margin: 7px 0;
+}
+.owner-screen main p.error,
+.owner-dialog p.error {
+  color: var(--error);
+}
+.owner-count {
+  flex-wrap: wrap;
+}
+.owner-screen .owner-card {
+  margin: 18px 0 28px;
+  background: var(--bg-secondary);
+  padding: 22px;
+}
+.owner-screen .owner-card.provider-list,
+.owner-screen .members {
+  padding: 0;
+}
+.provider-row,
+.owner-member {
+  padding: 20px;
+  margin-top: 0;
+}
+.provider-row:first-child,
+.owner-member:first-child,
+.owner-screen .team-link:first-child {
+  border-top: 0;
+}
+.owner-screen .team-link:first-child {
+  padding-top: 0;
+}
+.provider-row:last-child {
+  border-bottom: 0;
+}
+.provider-title h3 small {
+  font-size: 11px;
+  font-weight: 500;
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--selection);
+  color: var(--link);
+}
+.provider-line .provider-state {
+  margin-top: 5px;
+  color: var(--text-secondary);
+}
+.provider-models ul {
+  background: var(--bg);
+  font: 14px/1.5 var(--font-default);
+}
+.provider-models li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.provider-models li svg {
+  color: var(--success);
+  flex-shrink: 0;
+}
+.provider-actions button[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.default-summary {
+  margin: 26px 0;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 22px;
+}
+.team-nav {
+  flex-shrink: 0;
+  padding: 6px 12px 12px;
+  color: var(--text-secondary);
+  font: 14px/1.45 var(--font-default);
+}
+.team-nav button,
+.owner-entry,
+.workflow-context,
+.owner-options button,
+.update-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.team-nav button {
+  width: 100%;
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  min-height: 38px;
+  text-align: left;
+}
+.team-nav button:hover,
+.team-nav [aria-current='page'] {
+  background: var(--selection);
+  color: var(--text);
+}
+.team-nav [aria-current='page'] svg {
+  color: var(--link);
+}
+.team-nav .team-toggle {
+  justify-content: space-between;
+  font: 12px/1.35 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+}
+.team-toggle[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.owner-layout .team-nav {
+  padding: 0;
+}
+.owner-dialog.modal {
+  max-width: min(540px, calc(100vw - 28px));
+  max-height: 92dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font: 14px/1.55 var(--font-default);
+}
+.owner-dialog.modal > div:first-child {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 2;
+  padding: 18px 22px;
+}
+.owner-dialog .workflow-buttons {
+  justify-content: space-between;
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  padding: 12px 0;
+}
+.owner-dialog .workflow-setup {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.owner-dialog .workflow-setup > * {
+  min-width: 0;
+  margin: 0;
+}
+.owner-dialog .workflow-setup a,
+.owner-dialog .workflow-setup summary {
+  color: var(--link);
+}
+.owner-dialog .workflow-setup .underline {
+  justify-self: start;
+}
+.workflow-context,
+.update-note {
+  padding: 14px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.update-note {
+  margin: 20px 0;
+  align-items: flex-start;
+}
+.update-note svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+  color: var(--link);
+}
+.owner-options {
+  margin: 18px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.owner-options button {
+  width: 100%;
+  padding: 16px 18px;
+  text-align: left;
+  gap: 14px;
+}
+.owner-options button:hover {
+  background: var(--selection);
+}
+.owner-options button + button {
+  border-top: 1px solid var(--border);
+}
+.owner-options span:not(.provider-logo) {
+  flex: 1;
+}
+.owner-options small {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.team-model .select-field {
+  margin: 20px 0;
+}
+.team-model .workflow-buttons {
+  justify-content: space-between;
+}
+.owner-dialog .team-copy input,
+.owner-dialog .team-links input {
+  padding: 10px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+@media (max-width: 760px) {
+  .owner-screen header {
+    padding: 12px 16px;
+  }
+  .owner-layout {
+    display: block;
+  }
+  .owner-layout aside {
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+  }
+  .owner-layout .team-nav > div:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .owner-layout .team-nav > div button {
+    width: auto;
+  }
+  .owner-heading {
+    padding: 6px 10px 0;
+    flex-direction: row;
+    align-items: center;
+  }
+  .owner-breadcrumb {
+    display: none;
+  }
+  .owner-screen main {
+    width: calc(100% - 32px);
+    margin: 22px auto 42px;
+  }
+  .owner-screen .owner-card {
+    padding: 16px;
+  }
+  .owner-screen .owner-card.provider-list,
+  .owner-screen .members {
+    padding: 0;
+  }
+  .provider-row,
+  .owner-member {
+    padding: 15px;
+  }
+  .provider-actions .button {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+  .provider-actions {
+    gap: 4px;
+  }
+  .owner-dialog.modal > div {
+    padding: 16px;
+  }
+  .owner-dialog .team-links form {
+    display: grid;
+  }
+  .owner-dialog .workflow-buttons .button {
+    width: auto;
   }
 }

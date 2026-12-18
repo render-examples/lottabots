@@ -92,7 +92,11 @@ export function TeamName({ team }: { team: string }) {
     </form>
   );
 }
-export function TeamInvitations() {
+export function TeamInvitations({
+  manageOnly = false,
+  createOnly = false,
+  onDone,
+}: { manageOnly?: boolean; createOnly?: boolean; onDone?: () => void } = {}) {
   const request = usePrivateApi(),
     list = useInvitations();
   const local = list.data?.owner && list.data.local;
@@ -126,64 +130,79 @@ export function TeamInvitations() {
   }
   return (
     <div className="team-links">
-      <p>
-        {local
-          ? 'Create a link and open it in a private window on this computer to try joining as a teammate.'
-          : 'Create a link for one person and send it privately. Anyone with the link can join once within seven days.'}
-      </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void update();
-        }}
-      >
-        <label className="field">
-          Invitation label
-          <input
-            placeholder="Teammate’s name"
-            maxLength={100}
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            required
-          />
-        </label>
-        <button className="button primary" disabled={busy || !label.trim()}>
-          Create link
-        </button>
-      </form>
-      {issued && list.data?.links.some((x) => x.id === issued.id) && (
-        <div>
-          <p role="status">
+      {!manageOnly && (
+        <>
+          <p>
             {local
-              ? 'Copy this link now and open it in a private window.'
-              : 'Copy this link now. It won’t be shown again.'}
+              ? 'Create a link and open it in a private window on this computer to try joining as a teammate.'
+              : 'Create a link for one person and send it privately. Anyone with the link can join once within seven days.'}
           </p>
-          <CopyValue value={issued.url} label="Invitation link" key={issued.id} />
-        </div>
+          {(!createOnly || !issued) && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void update();
+              }}
+            >
+              <label className="field">
+                Invitation label
+                <input
+                  placeholder="Teammate’s name"
+                  maxLength={100}
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  required
+                />
+              </label>
+              <button className="button primary" disabled={busy || !label.trim()}>
+                Create link
+              </button>
+            </form>
+          )}
+          {issued && list.data?.links.some((x) => x.id === issued.id) && (
+            <div>
+              <p role="status">
+                {local
+                  ? 'Copy this link now and open it in a private window.'
+                  : 'Copy this link now. It won’t be shown again.'}
+              </p>
+              <CopyValue value={issued.url} label="Invitation link" key={issued.id} />
+            </div>
+          )}
+          {createOnly && (
+            <button className="button" disabled={busy} onClick={onDone}>
+              {issued ? 'Done' : 'Cancel'}
+            </button>
+          )}
+        </>
       )}
       {(error || list.error) && (
         <p className="error" role="alert">
           {error || list.error?.message}
         </p>
       )}
-      <h4>Pending invitations</h4>
-      {list.data?.links.length === 0 && <p>No pending invitations.</p>}
-      {list.data?.links.map((link) => (
-        <div className="team-link" key={link.id}>
-          <div>
-            {link.label}
-            <small>Expires {new Date(link.expiresAt).toLocaleString()}</small>
-          </div>
-          <button
-            className="button"
-            type="button"
-            disabled={busy}
-            onClick={() => void update(link.id)}
-          >
-            Revoke
-          </button>
-        </div>
-      ))}
+      {!createOnly && (
+        <>
+          {!manageOnly && <h4>Pending invitations</h4>}
+          {list.data?.links.length === 0 && <p>No pending invitations.</p>}
+          {list.data?.links.map((link) => (
+            <div className="team-link" key={link.id}>
+              <div>
+                {link.label}
+                <small>Expires {new Date(link.expiresAt).toLocaleString()}</small>
+              </div>
+              <button
+                className="button"
+                type="button"
+                disabled={busy}
+                onClick={() => void update(link.id)}
+              >
+                Revoke
+              </button>
+            </div>
+          ))}
+        </>
+      )}
     </div>
   );
 }
