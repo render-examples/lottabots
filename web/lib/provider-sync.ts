@@ -10,6 +10,14 @@ type Request = (payload?: {
   provider: ModelProvider;
 }) => Promise<WorkflowSetupState>;
 
+export class ModelTestFailure extends Error {
+  readonly state: WorkflowSetupState;
+  constructor(state: WorkflowSetupState) {
+    super('This model didn’t pass the tool and image test.');
+    this.state = state;
+  }
+}
+
 // One explicit owner action, one dispatch. Only read the status while the check is pending.
 export async function syncProvider(
   provider: ModelProvider,
@@ -36,6 +44,14 @@ export async function syncProvider(
     state.target !== provider
   )
     throw Error('Another provider check started. Check the latest list before continuing.');
+  if (
+    state.connection === 'incompatible' &&
+    verifyModel &&
+    state.failedModel === verifyModel &&
+    state.directory?.provider === provider &&
+    state.directory.ids.includes(verifyModel)
+  )
+    throw new ModelTestFailure(state);
   if (state.connection === 'incompatible')
     throw Error(
       'This model didn’t pass the tool and image test. Check provider access and credits, or choose another model.',

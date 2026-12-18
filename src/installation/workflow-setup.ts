@@ -1,5 +1,5 @@
 import { requiresCheck, type ModelDirectories } from '../../shared/contracts/model-directory.ts';
-import { modelShortlist } from '../../shared/contracts/model-shortlist.ts';
+import { testCandidates } from '../../shared/contracts/model-shortlist.ts';
 import { readResponseJson } from '../http/response-body.ts';
 import { randomUUID } from 'node:crypto';
 import { equal } from '../session.ts';
@@ -257,7 +257,15 @@ export function createWorkflowSetup(
         const outcome = await pollCheck(client, active);
         if (check === active && outcome.connection !== 'checking') {
           check = undefined;
-          state = { ...state, ...outcome };
+          // Restore only the list validated before this test. Never publish an
+          // incompatible result or trust a new list returned with a failure.
+          const retry =
+            outcome.connection === 'incompatible' &&
+            active.verifyModel &&
+            active.saved?.provider === active.provider
+              ? { directory: active.saved, failedModel: active.verifyModel }
+              : {};
+          state = { ...state, ...outcome, ...retry };
         }
       }
       const previous = current;
@@ -382,10 +390,10 @@ export function createWorkflowSetup(
           !requiresCheck(target) ||
           input.confirmed !== true ||
           typeof model !== 'string' ||
-          previous.connection !== 'verified' ||
+          (previous.connection !== 'verified' && previous.connection !== 'incompatible') ||
           previous.target !== target ||
           previous.directory?.provider !== target ||
-          !modelShortlist(previous.directory.ids).includes(model)
+          !testCandidates(previous.directory.ids, previous.candidateSearch).includes(model)
         )
           return { code: 400, body: { error: 'Refresh the model list and confirm the test.' } };
       }
@@ -395,6 +403,9 @@ export function createWorkflowSetup(
         target,
         revision: randomUUID(),
         connection: 'checking',
+        candidateSearch: model === undefined ? undefined : previous.candidateSearch,
+        failedModel: undefined,
+        modelIssue: undefined,
         directory: undefined,
         subject: undefined,
       };
@@ -456,6 +467,9 @@ export function createWorkflowSetup(
         target: selected,
         directory: undefined,
         connection: undefined,
+        candidateSearch: undefined,
+        failedModel: undefined,
+        modelIssue: undefined,
         subject: undefined,
         revision: randomUUID(),
         status: 'saving',

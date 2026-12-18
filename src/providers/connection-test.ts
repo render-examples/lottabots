@@ -1,7 +1,7 @@
 import { MissingProviderKey } from './credentials.ts';
 import { requiresCheck } from '../../shared/contracts/model-directory.ts';
-import { modelShortlist } from '../../shared/contracts/model-shortlist.ts';
-import { probeModel } from './compatibility.ts';
+import { modelCandidates } from '../../shared/contracts/model-shortlist.ts';
+import { probeModel, probeFailure } from './compatibility.ts';
 import { discoverModels } from './model-directory.ts';
 import { createModelCredentials, validateModelAuthConfig } from './credentials.ts';
 import { providerEnvironment } from './configuration.ts';
@@ -89,9 +89,9 @@ export async function testProviderConnection(input: unknown, options: Credential
         typeof verifyModel !== 'string' ||
         confirmed !== true ||
         !directory ||
-        !modelShortlist(directory.ids).includes(verifyModel)
+        !modelCandidates(directory.ids).includes(verifyModel)
       )
-        return { ...result, status: 'incompatible' };
+        return { ...result, status: 'incompatible', modelIssue: 'listing' };
       try {
         return {
           ...result,
@@ -99,11 +99,17 @@ export async function testProviderConnection(input: unknown, options: Credential
           directory,
           ...(await probeModel(provider, verifyModel, headers, env, options.fetch)),
         };
-      } catch {
-        return { ...result, status: 'incompatible' };
+      } catch (error) {
+        return { ...result, status: 'incompatible', ...probeFailure(error) };
       }
     }
-    return { ...result, status: 'verified', subject, ...(directory ? { directory } : {}) };
+    return {
+      ...result,
+      status: 'verified',
+      subject,
+      ...(directory ? { directory } : {}),
+      ...(directory && requiresCheck(provider) ? { candidateSearch: true } : {}),
+    };
   } catch (error) {
     return {
       ...result,

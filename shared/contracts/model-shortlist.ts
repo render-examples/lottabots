@@ -72,12 +72,21 @@ export function generalPurposeModel(id: string): boolean {
 // The directory already has provider creation order (numeric version order
 // when unavailable). Apply qualification first so ineligible models never
 // consume slots. Prefer a stable alias over a dated snapshot of the same ID.
-export function modelShortlist(ids: readonly string[]): string[] {
+export function modelCandidates(ids: readonly string[]): string[] {
   const families = new Map<string, string>();
   for (const id of ids) {
     if (!generalPurposeModel(id)) continue;
     const base = id.replace(/-(?:20\d{2}-?\d{2}-?\d{2}|latest)(?=:free$|$)/, '');
     if (!families.has(base) || base === id) families.set(base, id);
   }
-  return [...families.values()].slice(0, maxModelChoices);
+  return [...families.values()];
+}
+
+export function modelShortlist(ids: readonly string[]): string[] {
+  return modelCandidates(ids).slice(0, maxModelChoices);
+}
+
+// Older Workflows only accept the first page. Never offer a test they cannot run.
+export function testCandidates(ids: readonly string[], searchable?: boolean) {
+  return searchable ? modelCandidates(ids) : modelShortlist(ids);
 }

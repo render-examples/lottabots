@@ -20,6 +20,27 @@ export function validProviderId(value: unknown): value is string {
     !/^(sk-|sk_|rnd-|rbk_|AIza|Bearer|eyJ)/i.test(value)
   );
 }
+export const modelTestFailures = [
+  'route',
+  'access',
+  'credits',
+  'rate',
+  'service',
+  'tool',
+  'image',
+  'replay',
+  'listing',
+  'limit',
+  'request',
+  'schema',
+  'response',
+  'filtered',
+] as const;
+export type ModelTestIssue = (typeof modelTestFailures)[number];
+export function isModelTestIssue(value: unknown): value is ModelTestIssue {
+  return modelTestFailures.some((issue) => issue === value);
+}
+
 export type ConnectionStatus =
   | 'checking'
   | 'verified'
@@ -48,6 +69,9 @@ export type WorkflowSetupState = {
   status: 'idle' | 'saving' | 'building' | 'registering' | 'ready' | 'failed' | 'uncertain';
   identity?: WorkflowIdentity;
   connection?: ConnectionStatus;
+  candidateSearch?: true;
+  failedModel?: string;
+  modelIssue?: ModelTestIssue;
   providerVault?: 2;
   directory?: import('./model-directory.ts').ModelDirectory;
   subject?: string;

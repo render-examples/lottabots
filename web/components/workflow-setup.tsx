@@ -2,7 +2,7 @@ import { EncryptionNotice } from './encryption-notice';
 import { encryptProviderKey } from '../lib/key-submission';
 import { requiresCheck } from '../../shared/contracts/model-directory';
 import { modelShortlist } from '../../shared/contracts/model-shortlist';
-import { SelectField } from './select-field';
+import { ProviderModelTest } from './provider-model-test';
 import { EnvironmentLink, keyLinks } from './provider-requirements';
 import { useState, useRef, useEffect, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +16,7 @@ import { ProviderLogo, PROVIDER_LABELS } from './provider-logo';
 import { usePrivateApi } from './private-session';
 import { LoadingLabel } from './loading';
 import { Modal } from './ui';
-import { syncProvider } from '../lib/provider-sync';
+import { ModelTestFailure, syncProvider } from '../lib/provider-sync';
 const path = '/api/team/workflow';
 const queryKey = ['team-workflow'];
 const wait = () => new Promise<void>((resolve) => window.setTimeout(resolve, 2400));
@@ -105,7 +105,7 @@ export function ProviderDialog({
   onDone,
 }: Props) {
   const [discovered, setDiscovered] = useState<WorkflowSetupState>();
-  const [candidate, choose] = useState('');
+  const [saved, setSaved] = useState(false);
   const [id, pick] = useState(initial);
   const [phase, setPhase] = useState(''),
     [error, setError] = useState('');
@@ -125,6 +125,11 @@ export function ProviderDialog({
   const label = PROVIDER_LABELS[selected];
   const identity = selected === 'openai' || selected === 'anthropic';
   const automatic = catalog.mode === 'legacy' && requiresCheck(selected);
+  const useCurrentKey =
+    automatic &&
+    (saved ||
+      !!(initial && enabled) ||
+      (state.target === selected && state.connection === 'incompatible' && !!state.failedModel));
   const inline =
     state.providerVault === 2 &&
     requiresCheck(selected) &&
@@ -158,6 +163,7 @@ export function ProviderDialog({
           confirmed: true,
           revision: current.revision,
         });
+        setSaved(true);
       }
       if (!enabled && selected !== current.provider) {
         current = await send({ action: 'select', provider: selected, revision: current.revision });
@@ -217,7 +223,6 @@ export function ProviderDialog({
           if (!ids.length)
             throw Error('No compatible models found. Check model permissions with ' + label + '.');
           setDiscovered(result);
-          choose(ids.find((m) => !result.directory?.checks?.some((c) => c.model === m)) ?? ids[0]);
           await refresh();
           return;
         }
@@ -225,8 +230,14 @@ export function ProviderDialog({
       await refresh();
       if (active.current) onDone(selected, update);
     } catch (e) {
-      setDiscovered(undefined);
-      setError(e instanceof Error ? e.message : 'Check the Workflow in Render before continuing.');
+      if (e instanceof ModelTestFailure) {
+        setDiscovered(e.state);
+      } else {
+        setDiscovered(undefined);
+        setError(
+          e instanceof Error ? e.message : 'Check the Workflow in Render before continuing.',
+        );
+      }
       await refresh();
     } finally {
       if (active.current) setPhase('');
@@ -276,44 +287,16 @@ export function ProviderDialog({
             </div>
           </div>
         ) : discovered ? (
-          <>
-            <h3>Test a {label} model</h3>
-            <p>Access verified. Choose a model to make available in Bot settings.</p>
-            <SelectField
-              label="Model"
-              value={candidate}
-              options={modelShortlist(discovered.directory?.ids ?? []).map((model) => ({
-                value: model,
-                label: model,
-              }))}
-              onChange={choose}
-            />
-            <p>
-              We’ll send up to three short, billable requests with a sample image to test tool
-              calls. No bot data is sent. No sandbox starts.
-            </p>
-            {selected === 'openrouter' && (
-              <p>OpenRouter will use the same provider route for the test and future tasks.</p>
-            )}
-            {!catalog.sharedSearchAvailable && (
-              <small>
-                Web search is off for these models. To enable it later, set BRAVE_SEARCH_API_KEY on
-                the web service.
-              </small>
-            )}
-            <div className="workflow-buttons">
-              <button
-                className="button primary"
-                disabled={!candidate}
-                onClick={() => void start('check', candidate)}
-              >
-                Test and connect
-              </button>
-              <button className="button" onClick={close}>
-                Cancel
-              </button>
-            </div>
-          </>
+          <ProviderModelTest
+            result={discovered}
+            saved={saved}
+            searchAvailable={!!catalog.sharedSearchAvailable}
+            onTest={(model) => void start('check', model)}
+            onSettings={() => {
+              setDiscovered(undefined);
+              setError('');
+            }}
+          />
         ) : needsModelSetup(selected, catalog, !enabled && state.canSwitch) ? (
           <ProviderRequirements provider={selected} state={state} onClose={onClose} />
         ) : (
@@ -357,20 +340,22 @@ export function ProviderDialog({
               </>
             ) : (
               <>
-                {initial && enabled && automatic && (
+                {(useCurrentKey || inline) && (
                   <button
                     type="button"
-                    className="button primary"
+                    className={useCurrentKey ? 'button primary' : 'button'}
                     disabled={workflowPending(state)}
                     onClick={() => void start('check')}
                   >
-                    Find models with the current key
+                    {useCurrentKey
+                      ? 'Find models with the current key'
+                      : 'Find models with an existing key'}
                   </button>
                 )}
                 {inline && requiresCheck(selected) && (
-                  <details open={!initial || !enabled} className="connection-options">
+                  <details open={!useCurrentKey} className="connection-options">
                     <summary>
-                      {initial && enabled ? 'Replace the team API key' : 'Add a team API key'}
+                      {useCurrentKey ? 'Replace the team API key' : 'Add a team API key'}
                     </summary>
                     <form
                       method="post"
@@ -430,11 +415,9 @@ export function ProviderDialog({
                     </form>
                   </details>
                 )}
-                {!(initial && enabled && automatic) && (
+                {!inline && !useCurrentKey && (
                   <details className="connection-options">
-                    <summary>
-                      {inline ? 'Use an existing key' : 'Already configured in Render?'}
-                    </summary>
+                    <summary>Already configured in Render?</summary>
                     <p>
                       Check {label} on the released Workflow and load its models for your team. This
                       runs a short Workflow check without sending a prompt.

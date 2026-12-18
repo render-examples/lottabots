@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isModelTestIssue } from '../../shared/contracts/workflow-setup.ts';
 import type { ModelDirectory } from '../../shared/contracts/model-directory.ts';
 import { parseDirectory } from '../../shared/contracts/model-directory.ts';
 import { randomUUID } from 'node:crypto';
@@ -21,7 +22,10 @@ type Check = WorkflowIdentity & {
   verifyModel?: string;
   saved?: ModelDirectory;
 };
-type Outcome = Pick<WorkflowSetupState, 'connection' | 'subject' | 'directory'>;
+type Outcome = Pick<
+  WorkflowSetupState,
+  'connection' | 'subject' | 'directory' | 'candidateSearch' | 'modelIssue'
+>;
 
 // Fixed, no-retry diagnostic. An owner cannot supply a task, run ID, or arbitrary arguments.
 export async function beginCheck(
@@ -72,7 +76,11 @@ export async function pollCheck(client: Client, check: Check): Promise<Outcome> 
   if (result.nonce !== check.nonce || result.provider !== check.provider)
     return { connection: 'unavailable' };
   const connection = result.status;
-  if (check.verifyModel && connection === 'incompatible') return { connection: 'incompatible' };
+  if (check.verifyModel && connection === 'incompatible')
+    return {
+      connection: 'incompatible',
+      ...(isModelTestIssue(result.modelIssue) ? { modelIssue: result.modelIssue } : {}),
+    };
   if (connection !== 'verified' && connection !== 'rejected' && connection !== 'missing')
     return { connection: 'unavailable' };
   const outcome: Outcome = { connection };
@@ -82,6 +90,7 @@ export async function pollCheck(client: Client, check: Check): Promise<Outcome> 
       if (directory.provider === check.provider) {
         // Never promote a list (or an old diagnostic response) to proof of tool support.
         const { provider, ids } = directory;
+        if (!check.verifyModel && result.candidateSearch === true) outcome.candidateSearch = true;
         const checks = (
           check.saved?.provider === provider ? (check.saved.checks ?? []) : []
         ).filter((c) => ids.includes(c.model) && c.model !== check.verifyModel);
