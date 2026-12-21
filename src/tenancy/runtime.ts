@@ -397,7 +397,7 @@ export async function createTenantApp(
         }
         if (path.startsWith('/api/')) {
           const session = await validSession(req);
-          if (!session) return json(res, 401, { error: "Sign in to Pack o' Bots" });
+          if (!session) return json(res, 401, { error: 'Sign in to LottaBots' });
           if (path === '/api/auth/session' && req.method === 'GET')
             return json(res, 200, {
               ...(await tenancy.sessionProfile(session)),

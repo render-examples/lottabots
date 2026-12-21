@@ -1,7 +1,7 @@
 import type { Client } from 'pg';
 import { randomUUID } from 'node:crypto';
 
-export const ownershipConflictMessage = "Another Pack o' Bots process already owns this database";
+export const ownershipConflictMessage = 'Another LottaBots process already owns this database';
 
 /** Nonsecret metadata retained for compatibility with stopped older revisions.
  * The session advisory lock remains authoritative. Reservations must expire before

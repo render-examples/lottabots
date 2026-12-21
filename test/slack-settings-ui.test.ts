@@ -95,7 +95,7 @@ test('Slack linking shows a copyable one-time command, then the linked view once
  const click=async(label:RegExp)=>{const found=[...host.querySelectorAll('button')].find(b=>label.test(b.textContent??''));assert.ok(found,`missing ${label}`);await act(async()=>{found.dispatchEvent(new window.Event('click',{bubbles:true}));});await flush();};
  try{
   await act(async()=>root.render(createElement(QueryClientProvider,{client},createElement(Harness))));await flush();
-  assert.match(host.textContent??'',/Copy your link code.*Open your DM with Pack o' Bots.*Paste the code and press Enter/s);
+  assert.match(host.textContent??'',/Copy your link code.*Open your DM with LottaBots.*Paste the code and press Enter/s);
   assert.equal(host.querySelector('input'),null,'no code until requested');
   assert.match(host.querySelector('a')?.getAttribute('href')??'',/app_redirect\?app=A123&team=T123/);
   await click(/^Get link code$/);
@@ -157,7 +157,7 @@ test('Connect with Slack opens Slack sign-in, keeps the code as a fallback and e
   assert.doesNotMatch(host.textContent??'',/Copy your link code/);
   // A failed return is a fresh page load after Slack's redirect.
   await act(async()=>root.unmount());root=createRoot(host);failure='in_use';await paint();
-  assert.match(host.querySelector('[role="alert"]')?.textContent??'',/already linked to another Pack o' Bots account/);
+  assert.match(host.querySelector('[role="alert"]')?.textContent??'',/already linked to another LottaBots account/);
   assert.deepEqual(posts,['/api/slack/connect','/api/slack/connect']);
  }finally{
   await act(async()=>root.unmount());client.clear();

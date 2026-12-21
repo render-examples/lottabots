@@ -220,7 +220,7 @@ export class SlackService {
           message,
           aliases.length
             ? `Your bots: ${aliases.join(', ')}. Start a new thread with “alias your request”. Replies in that thread stay with the same bot.`
-            : "Enable a bot in Pack o' Bots Connections → Slack.",
+            : 'Enable a bot in LottaBots Connections → Slack.',
         );
       } else if (conversation) {
         this.allowed(account, conversation);
@@ -238,11 +238,11 @@ export class SlackService {
             message,
             message.direct
               ? account.preferences.bots.length
-                ? `Choose a bot by starting a new DM with “${account.preferences.bots[0].alias} your request”. Your aliases: ${account.preferences.bots.map((bot) => bot.alias).join(', ')}. To send messages without an alias, set a default bot in Pack o' Bots Connections → Slack.`
-                : "Enable a bot in Pack o' Bots Connections → Slack, then choose it as your default bot."
+                ? `Choose a bot by starting a new DM with “${account.preferences.bots[0].alias} your request”. Your aliases: ${account.preferences.bots.map((bot) => bot.alias).join(', ')}. To send messages without an alias, set a default bot in LottaBots Connections → Slack.`
+                : 'Enable a bot in LottaBots Connections → Slack, then choose it as your default bot.'
               : account.preferences.bots.length
-                ? `Choose a bot by mentioning the app with “${account.preferences.bots[0].alias} your request”. Your aliases: ${account.preferences.bots.map((bot) => bot.alias).join(', ')}. To send requests without an alias, set a default bot in Pack o' Bots Connections → Slack.`
-                : "Enable a bot in Pack o' Bots Connections → Slack, then choose it as your default bot.",
+                ? `Choose a bot by mentioning the app with “${account.preferences.bots[0].alias} your request”. Your aliases: ${account.preferences.bots.map((bot) => bot.alias).join(', ')}. To send requests without an alias, set a default bot in LottaBots Connections → Slack.`
+                : 'Enable a bot in LottaBots Connections → Slack, then choose it as your default bot.',
           );
         } else {
           await this.multiplayer.ensureOwned(scope, selected.botId);
@@ -329,15 +329,15 @@ export class SlackService {
                     .filter((message) => message.taskId === task.id && message.kind === 'bot')
                     .map((message) => message.content)
                     .join('\n\n')
-                : "The task stopped before completion. Open this conversation in Pack o' Bots to inspect it. It has not been retried.";
+                : 'The task stopped before completion. Open this conversation in LottaBots to inspect it. It has not been retried.';
             const content =
               replies.trim() ||
-              "The task completed. Open this conversation in Pack o' Bots to inspect its result.";
+              'The task completed. Open this conversation in LottaBots to inspect its result.';
             const points = Array.from(content),
               limited = points.length > 60000;
             const display = limited
               ? points.slice(0, 59500).join('') +
-                "\n\nResponse preview ends here. Read the complete response in Pack o' Bots."
+                '\n\nResponse preview ends here. Read the complete response in LottaBots.'
               : content;
             const groupId = slackHash([task.id, task.status, task.finishedAt]);
             // A reply's pages are enqueued together. Never re-page a group that already has rows,
@@ -471,7 +471,7 @@ export class SlackService {
               scope,
               account,
               row.json.message,
-              "This request could not be started. Check your bot’s sharing settings and Slack settings in Pack o' Bots, then start a new Slack thread.",
+              'This request could not be started. Check your bot’s sharing settings and Slack settings in LottaBots, then start a new Slack thread.',
             );
         });
       }

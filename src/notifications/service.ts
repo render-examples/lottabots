@@ -33,10 +33,10 @@ type DeliveryRow = {
   created_at: string;
 };
 const bodies: Record<NotificationKind, string> = {
-  reply: "A bot has replied. Open Pack o' Bots to read it.",
-  'task-completed': "A bot finished its task. Open Pack o' Bots for details.",
-  'task-failed': "A bot task needs your attention. Open Pack o' Bots for details.",
-  reminder: "You have a reminder. Open Pack o' Bots to view it.",
+  reply: 'A bot has replied. Open LottaBots to read it.',
+  'task-completed': 'A bot finished its task. Open LottaBots for details.',
+  'task-failed': 'A bot task needs your attention. Open LottaBots for details.',
+  reminder: 'You have a reminder. Open LottaBots to view it.',
 };
 
 export class NotificationService {
@@ -284,7 +284,7 @@ export class NotificationService {
             workspaceId: registration.json.workspaceId,
             serverOrigin: this.#origin,
             kind: delivery.kind,
-            title: "Pack o' Bots",
+            title: 'LottaBots',
             body: bodies[delivery.kind],
             url: `/?bot=${encodeURIComponent(delivery.bot_id)}`,
           };

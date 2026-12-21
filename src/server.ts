@@ -223,7 +223,7 @@ export async function createApp(
               (key) => operatorSession[key] !== config.tenantScope![key],
             ))
         )
-          return json(res, 401, { error: "Sign in to Pack o' Bots" });
+          return json(res, 401, { error: 'Sign in to LottaBots' });
         if (!path.startsWith('/api/auth/') && !matchesOperatorSession(req.headers, operatorSession))
           return json(res, 401, { error: 'Your sign-in changed' });
         const principal = config.tenantScope

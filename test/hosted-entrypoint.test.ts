@@ -52,7 +52,7 @@ async function productionStartCommand(): Promise<string> {
     .flatMap((environment) => list(record(environment).services))
     .map(record)
     .filter((service) => service.type === 'web' && service.name === 'render-bots-app');
-  assert.equal(services.length, 1, "Expected one production Pack o' Bots web service");
+  assert.equal(services.length, 1, "Expected one production LottaBots web service");
   const command = services[0].startCommand;
   assert.ok(
     typeof command === 'string' && command.length > 0,

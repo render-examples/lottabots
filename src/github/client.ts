@@ -101,7 +101,7 @@ export class GitHubClient implements ConnectorClient {
         redirect: 'error',
         signal: AbortSignal.timeout(30000),
         headers: {
-          'User-Agent': 'packobots',
+          'User-Agent': 'lottabots',
           Authorization: `Bearer ${this.#token}`,
           Accept: accept,
           'X-GitHub-Api-Version': '2022-11-28',
@@ -250,7 +250,7 @@ export class GitHubClient implements ConnectorClient {
         redirect: 'error',
         signal: AbortSignal.timeout(110_000),
         headers: {
-          'User-Agent': 'packobots',
+          'User-Agent': 'lottabots',
           Authorization: `Basic ${Buffer.from(`x-access-token:${this.#token}`).toString('base64')}`,
           ...(body === undefined ? {} : { 'Content-Type': `application/x-${service}-request` }),
           ...(protocol === 'version=2' ? { 'Git-Protocol': 'version=2' } : {}),

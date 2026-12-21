@@ -27,15 +27,15 @@ export function SlackSettingsPanel({signInFailure=null}:{signInFailure?:SlackSig
  const query=useSlackSettings()
  const disconnect=useMutation({mutationFn:()=>api('/api/slack/disconnect',{}),onSuccess:()=>{void client.invalidateQueries({queryKey:['slack-settings']})}})
  if(query.isPending)return <p role="status">Loading Slack settings…</p>
- if(query.isError)return <p role="alert" className="error">Slack settings are unavailable. Individual Pack o' Bots sign-in is required.</p>
+ if(query.isError)return <p role="alert" className="error">Slack settings are unavailable. Individual LottaBots sign-in is required.</p>
  const state=query.data
- if(!state.configured)return <p>Slack is not connected to this Pack o' Bots installation yet. Your administrator needs to complete the Slack app setup.</p>
+ if(!state.configured)return <p>Slack is not connected to this LottaBots installation yet. Your administrator needs to complete the Slack app setup.</p>
  return <div className="flex flex-col gap-5 slack-connection-settings">
-  <p>Talk to your bots through <strong>Pack o' Bots</strong>. Each Slack thread has its own conversation, using the bot’s shared instructions and tools. Your private chats and connected accounts stay separate.</p>
+  <p>Talk to your bots through <strong>LottaBots</strong>. Each Slack thread has its own conversation, using the bot’s shared instructions and tools. Your private chats and connected accounts stay separate.</p>
   {state.linked?<div className="slack-linked"><p><Icon name="check" size={16}/>Your Slack account is linked <span className="slack-linked-id">Slack ID {state.linked.userId}</span></p><button className="button" disabled={disconnect.isPending} onClick={()=>disconnect.mutate()}>Disconnect Slack</button></div>:<SlackLinkSteps state={state} failure={signInFailure}/>}
   {disconnect.error&&<p role="alert" className="error">{disconnect.error.message}</p>}
   {state.linked&&<SlackPreferencesForm key={`${state.linked.userId}:${state.linked.linkedAt}`} state={state}/>}
-  {state.deliveries.some(item=>['uncertain','blocked','sending'].includes(item.status))&&<p role="status">Some Slack replies could not be confirmed. They will not be resent automatically. Open the conversation in Pack o' Bots to read its results.</p>}
+  {state.deliveries.some(item=>['uncertain','blocked','sending'].includes(item.status))&&<p role="status">Some Slack replies could not be confirmed. They will not be resent automatically. Open the conversation in LottaBots to read its results.</p>}
  </div>
 }
 export const SIGN_IN_FAILURES:Record<SlackSignInFailure,string>={
@@ -43,8 +43,8 @@ export const SIGN_IN_FAILURES:Record<SlackSignInFailure,string>={
  expired:'That Slack sign-in expired or was started in another window. Try again.',
  denied:'Slack sign-in was cancelled. Try again when you are ready.',
  wrong_workspace:'That Slack account belongs to a different workspace. Sign in to the workspace where the app is installed.',
- already_linked:"Your Pack o' Bots account is already linked to Slack.",
- in_use:"That Slack account is already linked to another Pack o' Bots account.",
+ already_linked:"Your LottaBots account is already linked to Slack.",
+ in_use:"That Slack account is already linked to another LottaBots account.",
  failed:'Slack sign-in did not finish. Try again.',
 }
 /** One click when Sign in with Slack is configured; otherwise the DM code. */
@@ -55,11 +55,11 @@ function SlackLinkSteps({state,failure}:{state:SlackSettings;failure:SlackSignIn
  return <div className="slack-link">
   <p>Link your Slack account to talk to your bots in Slack and show your profile photo to coworkers.</p>
   <button type="button" className="button primary w-fit" disabled={connect.isPending} onClick={()=>connect.mutate()}>{connect.isPending?'Opening Slack…':'Connect with Slack'}</button>
-  <p className="slack-link-hint">Slack only shares who you are. Pack o' Bots can’t read your messages. <button type="button" className="slack-link-text-button" onClick={()=>setManual(true)}>Use a link code instead</button></p>
+  <p className="slack-link-hint">Slack only shares who you are. LottaBots can’t read your messages. <button type="button" className="slack-link-text-button" onClick={()=>setManual(true)}>Use a link code instead</button></p>
   {(connect.error||failure)&&<p role="alert" className="error">{connect.error?connect.error.message:SIGN_IN_FAILURES[failure!]}</p>}
  </div>
 }
-/** Linking happens in Slack: the user DMs Pack o' Bots a one-time code. Polling flips this panel to the linked view. */
+/** Linking happens in Slack: the user DMs LottaBots a one-time code. Polling flips this panel to the linked view. */
 function SlackCodeSteps({state,onBack}:{state:SlackSettings;onBack?:()=>void}){
  const api=usePrivateApi(),[code,setCode]=useState<{command:string;expiresAt:number}|null>(null),[copied,setCopied]=useState<'no'|'yes'|'manual'>('no')
  const link=useMutation({mutationFn:async()=>{
@@ -78,7 +78,7 @@ function SlackCodeSteps({state,onBack}:{state:SlackSettings;onBack?:()=>void}){
  }
  const slackUrl=state.teamId&&state.appId?`https://slack.com/app_redirect?app=${encodeURIComponent(state.appId)}&team=${encodeURIComponent(state.teamId)}`:''
  return <div className="slack-link">
-  <p>Link your Slack account once by sending <strong>Pack o' Bots</strong> a one-time code in a direct message.</p>
+  <p>Link your Slack account once by sending <strong>LottaBots</strong> a one-time code in a direct message.</p>
   <ol className="slack-link-steps">
    <li><span className="slack-link-step-title">Copy your link code</span>
     {code&&!expired?<>
@@ -90,11 +90,11 @@ function SlackCodeSteps({state,onBack}:{state:SlackSettings;onBack?:()=>void}){
      <button type="button" className="button primary w-fit" disabled={link.isPending} onClick={()=>link.mutate()}>{link.isPending?'Getting code…':'Get link code'}</button>
     </>}
    </li>
-   <li><span className="slack-link-step-title">Open your DM with Pack o' Bots</span>
-    {slackUrl?<a className="button w-fit" href={slackUrl} target="_blank" rel="noreferrer">Open Pack o' Bots in Slack<Icon name="arrow" size={15}/></a>:<p className="slack-link-hint">In Slack, find <strong>Pack o' Bots</strong> under Apps and open its Messages tab.</p>}
+   <li><span className="slack-link-step-title">Open your DM with LottaBots</span>
+    {slackUrl?<a className="button w-fit" href={slackUrl} target="_blank" rel="noreferrer">Open LottaBots in Slack<Icon name="arrow" size={15}/></a>:<p className="slack-link-hint">In Slack, find <strong>LottaBots</strong> under Apps and open its Messages tab.</p>}
    </li>
    <li><span className="slack-link-step-title">Paste the code and press Enter</span>
-    <p className="slack-link-hint">Send it only in that DM: whoever sends it gets linked to your Pack o' Bots account. This page updates when Slack confirms.</p>
+    <p className="slack-link-hint">Send it only in that DM: whoever sends it gets linked to your LottaBots account. This page updates when Slack confirms.</p>
    </li>
   </ol>
   {link.error&&<p role="alert" className="error">{link.error.message}</p>}

@@ -54,7 +54,7 @@ export function ProviderRequirements({
     <>
       <h3>{label} needs setup on the web service</h3>
       <p>
-        Before you add a key, ask the person who deployed Pack o' Bots to verify a {label} model for
+        Before you add a key, ask the person who deployed LottaBots to verify a {label} model for
         bot tools like search and browser control.
       </p>
       <details className="setup-instructions">

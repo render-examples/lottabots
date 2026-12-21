@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Pack o' Bots",
-  "short_name": "Pack o' Bots",
+  "name": "LottaBots",
+  "short_name": "LottaBots",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

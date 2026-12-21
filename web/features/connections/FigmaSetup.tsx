@@ -6,7 +6,7 @@ export function FigmaSetup({statusMessage}:{statusMessage?:string}) {
     <div className="cn-detail-heading"><AppIcon pluginId="figma" large/><div><h3>Set up Figma</h3><p className="cn-help">Needs administrator setup</p></div></div>
     <p className="cn-copy" role="status">{statusMessage}</p>
     <ol className="cn-copy cn-setup-steps">
-      <li>Your administrator requests approval for Pack o' Bots as a custom Figma MCP client.</li>
+      <li>Your administrator requests approval for LottaBots as a custom Figma MCP client.</li>
       <li>After approval, they register this server’s callback URL and configure the approved client on the server.</li>
       <li>Refresh Connections, choose Connect, and sign in to Figma. Then choose which bots get access.</li>
     </ol>

@@ -44,7 +44,7 @@ export function AppUpdate() {
             <RefreshCw size={18} aria-hidden="true" />
             <div role="status">
               <h2>New version available</h2>
-              <p>Refresh to get the latest version of Pack o' Bots.</p>
+              <p>Refresh to get the latest version of LottaBots.</p>
             </div>
           </div>
           <div className="app-update-actions">
