@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="250" viewBox="0 0 1280 250" role="img" aria-labelledby="title description">
- <title id="title">Pack o' Bots</title>
+ <title id="title">LottaBots</title>
  <desc id="description">Three pixel bots pass a message along a dotted line. The final bot checks it off.</desc>
  <style>
  @keyframes hop {0%,6%,27%,100%{transform:translateY(0)}16%{transform:translateY(-13px)}}
@@ -21,7 +21,7 @@
  </defs>
  <g clip-path="url(#panel)">
   <rect width="1280" height="250" fill="url(#haze)"/><rect width="1280" height="250" fill="url(#grid)"/><rect width="1280" height="250" fill="url(#fade)"/>
-  <text x="61" y="126" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="80" letter-spacing="-3" fill="#f8f6ff">Pack o' <tspan fill="#c6a9ff">Bots</tspan></text>
+  <text x="61" y="126" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="80" letter-spacing="-3" fill="#f8f6ff">Lotta<tspan fill="#c6a9ff">Bots</tspan></text>
   <text x="65" y="181" font-family="Helvetica Neue,Arial,sans-serif" font-size="28" fill="#d1cedf">A private AI workspace for your team</text>
   <path d="M735 132H880M990 132H1120" stroke="#a591c2" stroke-width="2.5" stroke-dasharray="4 8"/>
   <g transform="translate(745 122)"><g class="packet" style="animation-delay:0s"><rect width="30" height="21" rx="3" fill="#f3edff"/><path d="M1 2L15 12L29 2" stroke="#7f619f" stroke-width="2.5" fill="none"/></g></g>

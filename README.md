@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/packobots.png">
-    <img src="docs/media/packobots.svg" alt="Pack o' Bots. A private AI workspace for your team" width="100%">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/lottabots.png">
+    <img src="docs/media/lottabots.svg" alt="LottaBots. A private AI workspace for your team" width="100%">
   </picture>
 </h1>
 
@@ -12,7 +12,7 @@
   <a href="docs/install.md">Installation guide</a>
 </p>
 
-Pack o' Bots gives each teammate a private Bot Hub. Create bots with their own instructions, tools and files, then share individual bots with coworkers. Each bot runs tasks in its own [Render Sandbox](https://render.com/docs/sandboxes).
+LottaBots gives each teammate a private Bot Hub. Create bots with their own instructions, tools and files, then share individual bots with coworkers. Each bot runs tasks in its own [Render Sandbox](https://render.com/docs/sandboxes).
 
 Connect **OpenAI, Anthropic, Gemini and OpenRouter** in the same workspace. Choose a default for the team and give individual bots a different model when they need one.
 
