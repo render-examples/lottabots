@@ -5,7 +5,7 @@ import { verifyResultStorage } from '../src/results/diagnostics.ts';
 import type { ResultReservation } from '../shared/contracts/result-outbox.ts';
 
 const reservation: ResultReservation = { version: 1, id: randomUUID(), token: 'a'.repeat(64) };
-const expected = { stdout: 'Render Bots durable result storage check', exitCode: 0 };
+const expected = { stdout: "Pack o' Bots durable result storage check", exitCode: 0 };
 
 void test('storage verification probes before saving the same fixed result on repeated invocations', async () => {
   const calls: string[] = [],

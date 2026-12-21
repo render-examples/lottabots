@@ -185,7 +185,7 @@ export class McpClient {
       await this.request('initialize', {
         protocolVersion: this.#version,
         capabilities: {},
-        clientInfo: { name: 'render-bots', version: '0.1.0' },
+        clientInfo: { name: 'packobots', version: '0.1.0' },
       }),
     );
     if (

@@ -125,7 +125,7 @@ export class ConnectionService {
         ? {
             availability: codexAuth ? 'available' : 'setup_required',
             statusMessage: codexAuth
-              ? 'Connect through official Codex using the Render Bots Mac sign-in relay.'
+              ? "Connect through official Codex using the Pack o' Bots Mac sign-in relay."
               : 'Browser-only Figma sign-in is not available on this Bot Hub.',
           }
         : provider(pluginId, definitionId);

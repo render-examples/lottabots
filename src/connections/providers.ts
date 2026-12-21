@@ -395,7 +395,7 @@ export function connectorProvider(
     if (env.CONNECTOR_FIGMA_CLIENT_APPROVED !== 'true')
       return publicStatus(
         'setup_required',
-        'Figma client approval has not been confirmed. Your administrator must obtain approval for Render Bots, register its callback URL, and configure the approved client before you can sign in.',
+        "Figma client approval has not been confirmed. Your administrator must obtain approval for Pack o' Bots, register its callback URL, and configure the approved client before you can sign in.",
       );
     if (!client)
       return publicStatus(

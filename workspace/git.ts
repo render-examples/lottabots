@@ -56,10 +56,10 @@ export function gitEnvironment(value: unknown): Record<string, string> {
   const result: Record<string, string> = {
     GIT_CONFIG_COUNT: String(pairs.length),
     GIT_TERMINAL_PROMPT: '0',
-    GIT_AUTHOR_NAME: 'Render Bots',
-    GIT_AUTHOR_EMAIL: 'render-bots@users.noreply.github.com',
-    GIT_COMMITTER_NAME: 'Render Bots',
-    GIT_COMMITTER_EMAIL: 'render-bots@users.noreply.github.com',
+    GIT_AUTHOR_NAME: "Pack o' Bots",
+    GIT_AUTHOR_EMAIL: 'packobots@users.noreply.github.com',
+    GIT_COMMITTER_NAME: "Pack o' Bots",
+    GIT_COMMITTER_EMAIL: 'packobots@users.noreply.github.com',
   };
   pairs.forEach(([key, value], i) => {
     result[`GIT_CONFIG_KEY_${i}`] = key;

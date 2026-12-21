@@ -131,7 +131,7 @@ PY`);
       { type: 'keypress', keys: ['CTRL', 'L'] },
       {
         type: 'type',
-        text: 'data:text/html,<title>Render Bots navigation passed</title>Local navigation test',
+        text: 'data:text/html,<title>Browser navigation passed</title>Local navigation test',
       },
       { type: 'keypress', keys: ['ENTER'] },
     ] satisfies NativeAction[]
@@ -146,7 +146,7 @@ for action in json.load(open('/tmp/navigation-check.json')): bridge.execute(acti
 deadline=time.monotonic()+5
 while True:
  title=subprocess.check_output(['xdotool','getactivewindow','getwindowname']).decode()
- if 'Render Bots navigation passed' in title: break
+ if 'Browser navigation passed' in title: break
  assert time.monotonic()<deadline, 'Browser did not navigate after translated Ctrl+L'
  time.sleep(.1)
 PY`);

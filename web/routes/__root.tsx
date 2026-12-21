@@ -10,7 +10,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Render Bots' },
+      { title: "Pack o' Bots" },
     ],
     links: [
       { rel: 'manifest', href: '/manifest.webmanifest' },

@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Render Bots",
-  "short_name": "Render Bots",
+  "name": "Pack o' Bots",
+  "short_name": "Pack o' Bots",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

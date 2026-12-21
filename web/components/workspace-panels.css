@@ -19,7 +19,7 @@
 .panel-resizer:hover::after,.panel-resizer:focus-visible::after,.resizing-panels .panel-resizer:active::after{background:var(--accent)}
 .resizing-panels,.resizing-panels *{cursor:col-resize!important;user-select:none!important}
 .roster-heading{gap:8px;padding:10px 12px;min-height:58px;height:58px}
-.roster-heading .brand-lockup{gap:5px;min-width:0}.roster-heading .brand-lockup img{height:17px}.roster-heading .brand-section{font-size:14px}
+.roster-heading .brand-lockup{gap:4px;font-size:15px}.roster-heading .brand-lockup img{width:22px;height:22px}
 .roster-header-actions{display:flex;gap:3px;flex-shrink:0}
 .roster-header-actions .icon-button,.roster-header-actions .round-action{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:var(--radius-control);border:0;background:transparent;color:var(--text-secondary);flex-shrink:0}
 .roster-header-actions button:hover{background:var(--border);color:var(--text)}
@@ -35,7 +35,7 @@
 /* The bot rail keeps its toggle visible in both sizes. */
 .inspector-dock-heading .sidebar-round,.bot-heading .sidebar-reopen,.modal:has(.bot-inspector)>div:first-child>.icon-button{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:var(--radius-control);background:var(--bg-secondary);color:var(--text-secondary);flex-shrink:0}
 .inspector-dock-heading .sidebar-round:hover,.bot-heading .sidebar-reopen:hover,.modal:has(.bot-inspector)>div:first-child>.icon-button:hover{background:var(--selection);color:var(--text)}
-@container(max-width:260px){.roster-heading .brand-section{display:none}}
+@container(max-width:260px){.roster-heading .brand-lockup{font-size:14px}.roster-heading .brand-lockup img{display:none}}
 @media(max-width:700px){.bot-heading .desktop-sidebar-toggle{display:none}.bot-heading .sidebar-reopen,.modal:has(.bot-inspector)>div:first-child>.icon-button{width:36px;height:36px;min-height:36px}.roster-header-actions .desktop-sidebar-toggle{display:none}}
 
 .roster>.roster-footer{margin-top:auto}

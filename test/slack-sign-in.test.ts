@@ -146,7 +146,7 @@ test('Connect with Slack links the identity Slack confirms, only for the session
   assert.equal(await reason(signIn.complete(sessionA, linked.callback())), 'expired', 'no replay');
   assert.equal(await reason(signIn.begin(sessionA)), 'already_linked');
 
-  // The same Slack person cannot be linked to a second Renderbots account.
+  // The same Slack person cannot be linked to a second Pack o' Bots account.
   const taken = await fake.begin(signIn, sessionB);
   assert.equal(await reason(signIn.complete(sessionB, taken.callback())), 'in_use');
   assert.equal(await repository.account(f.b), null);

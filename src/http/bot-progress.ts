@@ -53,7 +53,7 @@ export function createBotProgressStreams({ read, authorize, changes, lifetimeMs 
       }
       if (!(await authorize(request, session, false))) {
         response.writeHead(401, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({ error: 'Sign in to Render Bots' }));
+        response.end(JSON.stringify({ error: "Sign in to Pack o' Bots" }));
         return;
       }
       // Establish bot ownership and initial data before committing SSE headers.

@@ -1,4 +1,4 @@
-import { claimOwnership, type Ownership } from '../hosted/ownership.ts';
+import { claimOwnership, ownershipConflictMessage, type Ownership } from '../hosted/ownership.ts';
 import { randomUUID } from 'node:crypto';
 import type { Authorization } from '../../shared/contracts/entities.ts';
 import { record } from '../../shared/contracts/validation.ts';
@@ -108,7 +108,7 @@ export class TenancyStore {
           "SELECT pg_try_advisory_lock(hashtextextended(current_database() || '.' || current_schema(),0)) AS acquired",
         )
       ).rows[0];
-      if (!lock.acquired) throw new Error('Another Render Bots process already owns this database');
+      if (!lock.acquired) throw new Error(ownershipConflictMessage);
       store.ownership = await claimOwnership(client, ownerId);
       return store;
     } catch (error) {

@@ -1,3 +1,4 @@
+import { ownershipConflictMessage } from './hosted/ownership.ts';
 import { firstRun } from './installation/http.ts';
 import { listen, serverPort, launchFrontend, frontendReady } from './hosted/process.ts';
 export { listen, launchFrontend, frontendReady } from './hosted/process.ts';
@@ -46,11 +47,7 @@ export async function acquireStore<T>(
     } catch (error) {
       // Only known, read-only lock contention is retryable. Migrations, connection
       // failures and uncertain SQL are not replayed by this launcher.
-      if (
-        !(error instanceof Error) ||
-        error.message !== 'Another Render Bots process already owns this database'
-      )
-        throw error;
+      if (!(error instanceof Error) || error.message !== ownershipConflictMessage) throw error;
       if (Date.now() >= deadline)
         throw new Error(
           'Relay ownership wait expired. Stop the previous instance before starting this deploy.',
@@ -258,7 +255,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         },
       });
       await hosted.ready;
-      console.log(`Render Bots ready on 0.0.0.0:${config.app.port}`);
+      console.log(`Pack o' Bots ready on 0.0.0.0:${config.app.port}`);
     } catch {
       console.error(
         'Hosted startup failed. Check required configuration, database ownership and frontend build; no operation was automatically replayed.',

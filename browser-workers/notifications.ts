@@ -93,7 +93,7 @@ self.addEventListener('push', (event) => {
               : accepted?.kind === 'reply'
                 ? 'A bot has replied.'
                 : 'Open your Bot Hub to check for updates.';
-      await self.registration.showNotification('Render Bots', {
+      await self.registration.showNotification("Pack o' Bots", {
         body,
         icon: '/assets/brand/pixel-bot-app-icon-192.png',
         tag: accepted ? `render-bots:${String(accepted.notificationId)}` : 'render-bots:update',
