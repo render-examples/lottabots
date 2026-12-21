@@ -1,6 +1,6 @@
-# Install Render Bots on Render
+# Install Pack o' Bots on Render
 
-[← Back to Render Bots](../README.md)
+[← Back to Pack o' Bots](../README.md)
 
 For a new installation, use the Render Dashboard and the browser wizard. No terminal, shared login server or Google OAuth app is required. Each team runs its own services. Tasks stay disabled until you configure the Workflow and enable execution.
 
@@ -29,7 +29,7 @@ Add your workspace plan, applicable bandwidth, build and storage usage, Workflow
 
 The web app and Workflow share **one Render API key**. Use a dedicated workspace because the key can manage other Workflows and sandboxes in that workspace.
 
-1. Open [Create API key](https://dashboard.render.com/u/settings?add-api-key=) in **Account Settings → API Keys**. Name the key `Render Bots` and select the workspace where you’ll deploy.
+1. Open [Create API key](https://dashboard.render.com/u/settings?add-api-key=) in **Account Settings → API Keys**. Name the key `Pack o' Bots` and select the workspace where you’ll deploy.
 2. Click **Clear all** on the new key and select the recommended permissions below. Under **Services**, set **Web and private services, static sites, background workers, and cron jobs** to **Read** for automatic environment detection. Leave **Environment variables and secret files** off.
 3. Click **Generate API key** and save it in a password manager. Render shows the full key once.
 
@@ -48,6 +48,8 @@ The web app and Workflow share **one Render API key**. Use a dedicated workspace
 ## 1. Deploy a private copy
 
 [Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots) starts the GitHub copy flow. Choose a private repository you control. Alternatively, [create a copy on GitHub](https://github.com/render-examples/render-bots/generate), then select **New → Blueprint** in the Render Dashboard and connect your copy's [render.yaml](../render.yaml).
+
+The Blueprint keeps the original `render-bots` resource names so existing installations can use the same setup instructions. Look for those names in the Render Dashboard.
 
 Use a workspace with access to Workflows and Sandboxes and no existing resources named `render-bots`, `render-bots-team`, `render-bots-vault`, `render-bots-db`, `render-bots-app` or `render-bots-tasks`. Use a new database. Leave private networking available between the Workflow and Postgres. [Network-isolated environments restrict Workflow connections](https://render.com/docs/workflows#faq).
 
@@ -197,7 +199,7 @@ Open **Team settings → Model providers** and click **Refresh** next to the pro
 
 ### Shared tools for Gemini and OpenRouter
 
-Render Bots automatically sets up [OpenBao](#private-vault), a private vault in your Render workspace. You don’t need a separate account. Your teammates can use the provider without seeing its API key.
+Pack o' Bots automatically sets up [OpenBao](#private-vault), a private vault in your Render workspace. You don’t need a separate account. Your teammates can use the provider without seeing its API key.
 
 1. Choose **Gemini** or **OpenRouter** under **Team settings → Model providers**. Under **Add a team API key**, follow the link to get a key from the provider. Paste it in the labeled field. Keep it out of chat.
 2. Select **Save, release and find models** on the first connection or **Save and find models** if bots are enabled. Checking access sends no model prompt. If you already saved a key, choose **Find models with the current key** or **Find models with an existing key**.
@@ -276,7 +278,7 @@ The browser wizard and invitation links use personal keys. OIDC is a separate, a
 
 ### Private vault
 
-OpenBao is the private vault that Render Bots sets up in your Render workspace. It stores team API keys for Gemini and OpenRouter and encrypts bot secrets.
+OpenBao is the private vault that Pack o' Bots sets up in your Render workspace. It stores team API keys for Gemini and OpenRouter and encrypts bot secrets.
 
 When you save a team API key, your browser encrypts it with a one-time public key from the authenticated app and sends it over HTTPS. The app decrypts it in memory and writes it to OpenBao over pinned TLS. The Workflow retrieves the key to call the provider. This protects the request body across internal HTTP hops. You still need to trust the served JavaScript, the app runtime, the Workflow and their administrators. Protect both services and restrict Render administration access.
 
