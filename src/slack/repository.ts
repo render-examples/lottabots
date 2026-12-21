@@ -68,7 +68,7 @@ export class SlackLinkConflict extends Error {
     super(
       kind === 'already_linked'
         ? 'Slack account is already linked'
-        : "This Slack account is linked to another Pack o' Bots account",
+        : 'This Slack account is linked to another LottaBots account',
     );
     this.kind = kind;
   }
@@ -128,7 +128,7 @@ export class SlackRepository {
         ...authority(account),
         channelId: message.channelId,
         threadTs: message.threadTs,
-        text: "Slack is linked to your Pack o' Bots account. Choose your bots and channel defaults in Pack o' Bots Connections → Slack.",
+        text: 'Slack is linked to your LottaBots account. Choose your bots and channel defaults in LottaBots Connections → Slack.',
       });
       return scope;
     });

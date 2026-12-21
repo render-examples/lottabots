@@ -12,12 +12,12 @@ process.stdout.write(
   JSON.stringify(
     {
       display_information: {
-        name: "Pack o' Bots",
+        name: 'LottaBots',
         description: 'Talk to your bots in Slack channels and direct messages.',
         background_color: '#151718',
       },
       features: {
-        bot_user: { display_name: 'packobots', always_online: false },
+        bot_user: { display_name: 'lottabots', always_online: false },
         app_home: { messages_tab_enabled: true, messages_tab_read_only_enabled: false },
       },
       oauth_config: {

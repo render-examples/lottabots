@@ -255,7 +255,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         },
       });
       await hosted.ready;
-      console.log(`Pack o' Bots ready on 0.0.0.0:${config.app.port}`);
+      console.log(`LottaBots ready on 0.0.0.0:${config.app.port}`);
     } catch {
       console.error(
         'Hosted startup failed. Check required configuration, database ownership and frontend build; no operation was automatically replayed.',

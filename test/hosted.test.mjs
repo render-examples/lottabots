@@ -46,9 +46,9 @@ test('execution-disabled hosted release uses the platform URL and rejects every 
 
 test('hosted ownership wait retries only known contention, is bounded and abortable',async()=>{
  let calls=0;const signal=new AbortController().signal;
- const owned={};assert.equal(await acquireStore(async()=>{if(++calls<3)throw new Error("Another Pack o' Bots process already owns this database");return owned;},{signal,waitMs:200,pollMs:1}),owned);assert.equal(calls,3);
+ const owned={};assert.equal(await acquireStore(async()=>{if(++calls<3)throw new Error("Another LottaBots process already owns this database");return owned;},{signal,waitMs:200,pollMs:1}),owned);assert.equal(calls,3);
  calls=0;await assert.rejects(acquireStore(async()=>{calls++;throw new Error('uncertain migration');},{signal,waitMs:200,pollMs:1}),/uncertain migration/);assert.equal(calls,1);
- await assert.rejects(acquireStore(async()=>{throw new Error("Another Pack o' Bots process already owns this database");},{signal,waitMs:5,pollMs:1}),/ownership wait expired/);
+ await assert.rejects(acquireStore(async()=>{throw new Error("Another LottaBots process already owns this database");},{signal,waitMs:5,pollMs:1}),/ownership wait expired/);
  const abort=new AbortController();abort.abort();calls=0;await assert.rejects(acquireStore(async()=>{calls++;},{signal:abort.signal}),{name:'AbortError'});assert.equal(calls,0);
 });
 
@@ -97,7 +97,7 @@ test('hosted candidate waits for actual Postgres owner release without taking th
  const incumbent=await testStore(),[{schema}]=await incumbent.query('SELECT current_schema() AS schema');
  let candidate,calls=0;const abort=new AbortController(),contention=Promise.withResolvers();
  const pending=acquireStore(async()=>{calls++;try{return await Store.open(process.env.TEST_DATABASE_URL,{schema});}catch(error){
-  if(error.message==="Another Pack o' Bots process already owns this database")contention.resolve();
+  if(error.message==="Another LottaBots process already owns this database")contention.resolve();
   throw error;
  }},{signal:abort.signal,waitMs:2000,pollMs:10});
  t.after(async()=>{abort.abort();try{await (await pending).close();}catch{}finally{await incumbent.close();}});

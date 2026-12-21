@@ -1,6 +1,6 @@
-# Install Pack o' Bots on Render
+# Install LottaBots on Render
 
-[← Back to Pack o' Bots](../README.md)
+[← Back to LottaBots](../README.md)
 
 For a new installation, use the Render Dashboard and the browser wizard. No terminal, shared login server or Google OAuth app is required. Each team runs its own services. Tasks stay disabled until you configure the Workflow and enable execution.
 
@@ -29,7 +29,7 @@ Add your workspace plan, applicable bandwidth, build and storage usage, Workflow
 
 The web app and Workflow share **one Render API key**. Use a dedicated workspace because the key can manage other Workflows and sandboxes in that workspace.
 
-1. Open [Create API key](https://dashboard.render.com/u/settings?add-api-key=) in **Account Settings → API Keys**. Name the key `Pack o' Bots` and select the workspace where you’ll deploy.
+1. Open [Create API key](https://dashboard.render.com/u/settings?add-api-key=) in **Account Settings → API Keys**. Name the key `LottaBots` and select the workspace where you’ll deploy.
 2. Click **Clear all** on the new key and select the recommended permissions below. Under **Services**, set **Web and private services, static sites, background workers, and cron jobs** to **Read** for automatic environment detection. Leave **Environment variables and secret files** off.
 3. Click **Generate API key** and save it in a password manager. Render shows the full key once.
 
@@ -199,7 +199,7 @@ Open **Team settings → Model providers** and click **Refresh** next to the pro
 
 ### Shared tools for Gemini and OpenRouter
 
-Pack o' Bots automatically sets up [OpenBao](#private-vault), a private vault in your Render workspace. You don’t need a separate account. Your teammates can use the provider without seeing its API key.
+LottaBots automatically sets up [OpenBao](#private-vault), a private vault in your Render workspace. You don’t need a separate account. Your teammates can use the provider without seeing its API key.
 
 1. Choose **Gemini** or **OpenRouter** under **Team settings → Model providers**. Under **Add a team API key**, follow the link to get a key from the provider. Paste it in the labeled field. Keep it out of chat.
 2. Select **Save, release and find models** on the first connection or **Save and find models** if bots are enabled. Checking access sends no model prompt. If you already saved a key, choose **Find models with the current key** or **Find models with an existing key**.
@@ -278,7 +278,7 @@ The browser wizard and invitation links use personal keys. OIDC is a separate, a
 
 ### Private vault
 
-OpenBao is the private vault that Pack o' Bots sets up in your Render workspace. It stores team API keys for Gemini and OpenRouter and encrypts bot secrets.
+OpenBao is the private vault that LottaBots sets up in your Render workspace. It stores team API keys for Gemini and OpenRouter and encrypts bot secrets.
 
 When you save a team API key, your browser encrypts it with a one-time public key from the authenticated app and sends it over HTTPS. The app decrypts it in memory and writes it to OpenBao over pinned TLS. The Workflow retrieves the key to call the provider. This protects the request body across internal HTTP hops. You still need to trust the served JavaScript, the app runtime, the Workflow and their administrators. Protect both services and restrict Render administration access.
 

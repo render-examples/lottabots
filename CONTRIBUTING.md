@@ -1,4 +1,4 @@
-# Contributing to Pack o' Bots
+# Contributing to LottaBots
 
 For security issues, follow [SECURITY.md](SECURITY.md). For other bugs, include the commit, expected behavior, a minimal reproduction and redacted logs. Use fictional teams and disposable test data.
 

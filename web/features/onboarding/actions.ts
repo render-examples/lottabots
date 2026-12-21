@@ -18,7 +18,7 @@ export type OnboardingAction = {
       setupTarget?: { pluginId: string; definitionId: string; connectionId?: string };
     }
 );
-export const PERSONAL_FIRST_PROMPT = "Explain Pack o' Bots in three short bullets.";
+export const PERSONAL_FIRST_PROMPT = "Explain LottaBots in three short bullets.";
 export const SAMPLE_FILE_PROMPT = 'Summarize the attached sample guide in three short bullets.';
 export const SAMPLE_FILE_CONTENT =
   '# A small release update\n\nThe team added search, fixed duplicate notifications, and improved upload errors.\n\nNext: try search with a real question, check that a notification appears only once, and confirm failed uploads explain what to do next.\n';

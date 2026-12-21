@@ -170,7 +170,7 @@ export class OAuthDiscovery {
         redirect: 'error',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
-          client_name: "Pack o' Bots",
+          client_name: 'LottaBots',
           redirect_uris: [this.#redirectUri],
           grant_types: ['authorization_code'],
           response_types: ['code'],

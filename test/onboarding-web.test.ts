@@ -44,7 +44,7 @@ test('guide actions use authorized template identities, preserve exact first pro
     botId: 'private-personal',
     prompt: PERSONAL_FIRST_PROMPT,
   });
-  assert.equal(PERSONAL_FIRST_PROMPT, "Explain Pack o' Bots in three short bullets.");
+  assert.equal(PERSONAL_FIRST_PROMPT, "Explain LottaBots in three short bullets.");
   assert.equal(
     onboardingAction(
       { ...snapshot, companions: [{ templateId: 'unrelated', botId: 'wrong', name: 'Personal' }] },
