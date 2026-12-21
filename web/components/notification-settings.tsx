@@ -87,7 +87,7 @@ export function NotificationSettings() {
               status={{ label: state.enabled ? 'On' : 'Off', active: state.enabled }}
               meta={
                 !state.supported
-                  ? 'This browser does not support push notifications here. On iPhone, add Render Bots to your Home Screen, then open it from there.'
+                  ? "This browser does not support push notifications here. On iPhone, add Pack o' Bots to your Home Screen, then open it from there."
                   : state.permission === 'denied'
                     ? 'Notifications are blocked in your browser’s site settings. Allow them there to enable alerts.'
                     : !state.configuration?.webPushAvailable

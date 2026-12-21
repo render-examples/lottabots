@@ -32,7 +32,7 @@ const unavailable = (res: ServerResponse) => {
     'cache-control': 'no-store',
     'retry-after': '2',
   });
-  res.end('{"error":"Render Bots is temporarily unavailable"}');
+  res.end(JSON.stringify({ error: "Pack o' Bots is temporarily unavailable" }));
 };
 /** Stream once, including binary frames and long polls; never retry a mutation. */
 export function createGateway({

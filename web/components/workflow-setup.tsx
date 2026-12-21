@@ -376,7 +376,7 @@ export function ProviderDialog({
                       }}
                     >
                       <p>
-                        Your team can use {label} without seeing the key. Render Bots stores it in
+                        Your team can use {label} without seeing the key. Pack o' Bots stores it in
                         OpenBao, a private vault set up automatically in your Render workspace.
                       </p>
                       <label>

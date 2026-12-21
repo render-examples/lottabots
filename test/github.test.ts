@@ -101,7 +101,7 @@ async function setup(t: TestContext, scope?: ConnectionScope) {
         return gitFetch(url, init);
       }
       assert.equal(u.hostname, 'api.github.com');
-      assert.equal(new Headers(init?.headers).get('user-agent'), 'render-bots');
+      assert.equal(new Headers(init?.headers).get('user-agent'), 'packobots');
       assert.equal(new Headers(init?.headers).get('authorization'), `Bearer ${access}`);
       if (u.pathname === '/user') return Response.json({ id: 7 });
       if (u.pathname === '/user/installations')

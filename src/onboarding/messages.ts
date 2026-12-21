@@ -35,7 +35,7 @@ export function completionMessage(
     connections:
       'Connect Slack, GitHub or Notion from Getting started so your bots can use them. This step is optional; skip it and connect later from Connections.',
 
-    'personal-chat': `Open ${companion('personal', 'Personal')} and send “Explain Render Bots in three short bullets.”`,
+    'personal-chat': `Open ${companion('personal', 'Personal')} and send “Explain Pack o' Bots in three short bullets.”`,
     'attach-file': `Open ${companion('personal', 'Personal')}, attach a small non-sensitive file, and ask “Summarize the attached file in three bullets.”`,
     'save-note': `In ${companion('personal', 'Personal')}, send “Remember that I prefer concise answers with a concrete example.”`,
     'create-bot':

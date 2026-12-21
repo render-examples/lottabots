@@ -26,8 +26,8 @@ export function setupServer() {
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Set up Render Bots</title><main>
-   <h1>Set up Render Bots</h1><p>This installation is waiting for its administrator. Sign-in and task execution are disabled.</p>
+    res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Set up Pack o' Bots</title><main>
+   <h1>Set up Pack o' Bots</h1><p>This installation is waiting for its administrator. Sign-in and task execution are disabled.</p>
    <ol><li>Follow the repository README to initialize a new Postgres database and add team members.</li>
    <li>Configure the web and Workflow services with their separate database logins. Set the Workflow relay URL to this site's HTTPS origin.</li>
    <li>Switch off setup mode and change the Blueprint health check to <code>/healthz</code>. Verify two accounts before enabling tasks.</li></ol>

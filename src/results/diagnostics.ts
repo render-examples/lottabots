@@ -10,7 +10,7 @@ type DiagnosticWriter = {
   save: (reservation: ResultReservation, result: unknown) => Promise<ResultReference>;
 };
 const diagnosticResult = Object.freeze({
-  stdout: 'Render Bots durable result storage check',
+  stdout: "Pack o' Bots durable result storage check",
   exitCode: 0,
 });
 

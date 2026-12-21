@@ -165,8 +165,8 @@
     padding: 9px;
     font-size: 13px;
   }
-  .owner-screen header .brand-lockup img {
-    max-width: 90px;
+  .owner-screen header .brand-lockup {
+    font-size: 16px;
   }
   .owner-screen .team-links form > * {
     width: 100%;

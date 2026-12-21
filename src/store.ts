@@ -8,7 +8,12 @@ import { createVaultTables } from './vault/schema.ts';
 import { deploymentModel } from './providers/configuration.ts';
 import * as modelSettings from './storage/model-settings.ts';
 import { randomUUID } from 'node:crypto';
-import { createOwnershipTable, claimOwnership, type Ownership } from './hosted/ownership.ts';
+import {
+  createOwnershipTable,
+  claimOwnership,
+  ownershipConflictMessage,
+  type Ownership,
+} from './hosted/ownership.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import pg from 'pg';
 import { defaultAvatar } from '../shared/contracts/avatar.ts';
@@ -130,8 +135,7 @@ export class Store {
       const lock = await client.query<{ acquired: boolean }>(
         "SELECT pg_try_advisory_lock(hashtextextended(current_database() || '.' || current_schema(), 0)) AS acquired",
       );
-      if (!lock.rows[0].acquired)
-        throw new Error('Another Render Bots process already owns this database');
+      if (!lock.rows[0].acquired) throw new Error(ownershipConflictMessage);
       if (
         (
           await client.query<{ tenant_schema: string | null }>(

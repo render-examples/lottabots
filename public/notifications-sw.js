@@ -62,7 +62,7 @@ self.addEventListener("push", (event) => {
 		].includes(String(data.kind));
 		const accepted = valid && record(data) ? data : null;
 		const body = accepted?.kind === "reminder" ? "You have a reminder." : accepted?.kind === "task-failed" ? "A bot task needs your attention." : accepted?.kind === "task-completed" ? "A bot task has finished." : accepted?.kind === "reply" ? "A bot has replied." : "Open your Bot Hub to check for updates.";
-		await self.registration.showNotification("Render Bots", {
+		await self.registration.showNotification("Pack o' Bots", {
 			body,
 			icon: "/assets/brand/pixel-bot-app-icon-192.png",
 			tag: accepted ? `render-bots:${String(accepted.notificationId)}` : "render-bots:update",

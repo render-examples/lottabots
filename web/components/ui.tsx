@@ -2,7 +2,7 @@ import { useEffect, useRef, useId } from 'react'
 import type { ReactNode } from 'react'
 import {Icon} from './icons'
 export {Icon} from './icons'
-export function Logo(){return <a href="/" className="brand-lockup" aria-label="Render Bots home"><img className="logo-light h-6 w-auto" src="/assets/logo/render-logo-black-full.svg" alt="Render"/><img className="logo-dark h-6 w-auto" src="/assets/logo/render-logo-white-full.svg" alt="Render"/><span className="brand-section">Bots</span></a>}
+export function Logo(){return <a href="/" className="brand-lockup" aria-label="Pack o' Bots home"><img src="/assets/brand/pixel-bot-logo.svg" alt="" width="24" height="24"/><span>Pack o' Bots</span></a>}
 export function Modal({title,subtitle,children,onClose,leadingAction,className=''}:{title:string;subtitle?:string;children:ReactNode;onClose:()=>void;leadingAction?:ReactNode;className?:string}){
  const ref=useRef<HTMLDialogElement>(null),titleId=useId()
  useEffect(()=>{const dialog=ref.current,previous=document.activeElement;dialog?.showModal();return()=>{dialog?.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus()}},[])

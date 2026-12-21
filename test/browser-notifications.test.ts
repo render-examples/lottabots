@@ -133,7 +133,7 @@ async function worker(current: string | null = installationId) {
 test('real push worker displays only generic previews and routes to a same-origin encoded bot', async () => {
   const fixture = await worker();
   await fixture.dispatch('push', { data: { json: () => payload } });
-  assert.equal(fixture.shown[0].title, 'Render Bots');
+  assert.equal(fixture.shown[0].title, "Pack o' Bots");
   assert.equal(fixture.shown[0].options.body, 'A bot has replied.');
   assert.equal(fixture.shown[0].options.tag, 'render-bots:reply-1');
   await fixture.dispatch('notificationclick', {
