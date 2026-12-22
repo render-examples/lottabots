@@ -20,14 +20,16 @@ Connect **OpenAI, Anthropic, Gemini and OpenRouter** in the same workspace. Choo
 
 ## Deploy on Render
 
+Already running LottaBots? [Keep your existing resource names when upgrading](docs/install.md#upgrade-an-installation).
+
 The default Blueprint costs about [**$63 per month in fixed infrastructure**](docs/install.md#what-runs-in-your-account) in Oregon, plus usage and any workspace subscription. You’ll need GitHub, a Render workspace with Workflows and Sandboxes, and access to one model provider.
 
 1. **[Create one Render API key](docs/install.md#render-api-key-permissions)** for the workspace. Include **Services → Read** so setup can find the environment for you.
-2. **Deploy a private copy.** Enter the key once as `RENDER_API_KEY` on `render-bots-tasks`. If you don’t see the field, [start from New → Blueprint](docs/install.md#1-deploy-a-private-copy) before syncing.
+2. **Deploy a private copy.** Enter the key once as `RENDER_API_KEY` on `lottabots-tasks`. If you don’t see the field, [start from New → Blueprint](docs/install.md#1-deploy-a-private-copy) before syncing.
 
-   [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy-template/api/github/start?template_repo=render-bots)
+   [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy-template/api/github/start?template_repo=lottabots)
 
-3. **[Create your account](docs/install.md#2-create-the-owner-account).** Copy `SETUP_CODE` from **render-bots-team → Environment** in Render. Open **render-bots-app**, enter the code and save your personal sign-in key. Choose **Skip team setup** if you’re starting solo.
+3. **[Create your account](docs/install.md#2-create-the-owner-account).** Copy `SETUP_CODE` from **lottabots-team → Environment** in Render. Open **lottabots-app**, enter the code and save your personal sign-in key. Choose **Skip team setup** if you’re starting solo.
 4. **[Connect one provider](#choose-a-model-provider).** Open **Team settings → Model providers** in the Bot Hub sidebar. You can leave setup and come back here at any time.
 5. **Choose the team default** and select **Finish setup**. This lets everyone on the team run bots and incur charges. Review the first draft message and send it when you’re ready.
 

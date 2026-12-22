@@ -1,13 +1,14 @@
+# Existing installations should keep their resource names. See docs/install.md#upgrade-an-installation.
 # Create one workspace key before deploying. See docs/install.md#render-api-key-permissions.
 previews:
   generation: off
 projects:
-  - name: render-bots
+  - name: lottabots
     environments:
       - name: production
         services:
           - type: pserv
-            name: render-bots-team
+            name: lottabots-team
             runtime: node
             region: oregon
             plan: starter
@@ -22,7 +23,7 @@ projects:
                 value: '10000'
               - key: TENANCY_ADMIN_DATABASE_URL
                 fromDatabase:
-                  name: render-bots-db
+                  name: lottabots-db
                   property: connectionString
               - key: SETUP_CODE
                 generateValue: true
@@ -33,7 +34,7 @@ projects:
               - key: WRITER_PASSWORD
                 generateValue: true
           - type: pserv
-            name: render-bots-vault
+            name: lottabots-vault
             runtime: docker
             region: oregon
             plan: starter
@@ -42,7 +43,7 @@ projects:
             dockerContext: ./infra/openbao
             autoDeployTrigger: off
             disk:
-              name: render-bots-vault-data
+              name: lottabots-vault-data
               mountPath: /var/data/openbao
               sizeGB: 1
             envVars:
@@ -60,7 +61,7 @@ projects:
               - key: BOT_VAULT_WORKER_PIN
                 generateValue: true
           - type: web
-            name: render-bots-app
+            name: lottabots-app
             runtime: node
             region: oregon
             plan: 1c-2g
@@ -83,17 +84,17 @@ projects:
               - key: BOT_VAULT_HOST
                 fromService:
                   type: pserv
-                  name: render-bots-vault
+                  name: lottabots-vault
                   property: host
               - key: BOT_VAULT_TLS_PIN
                 fromService:
                   type: pserv
-                  name: render-bots-vault
+                  name: lottabots-vault
                   envVarKey: BOT_VAULT_WEB_PIN
               - key: BOT_VAULT_SECRET_ID
                 fromService:
                   type: pserv
-                  name: render-bots-vault
+                  name: lottabots-vault
                   envVarKey: BOT_VAULT_SECRET_ID
               - key: MULTI_USER
                 value: 'true'
@@ -104,42 +105,42 @@ projects:
               - key: TEAM_SERVICE
                 fromService:
                   type: pserv
-                  name: render-bots-team
+                  name: lottabots-team
                   property: hostport
               - key: TEAM_SECRET
                 fromService:
                   type: pserv
-                  name: render-bots-team
+                  name: lottabots-team
                   envVarKey: TEAM_SECRET
               - key: RUNTIME_PASSWORD
                 fromService:
                   type: pserv
-                  name: render-bots-team
+                  name: lottabots-team
                   envVarKey: RUNTIME_PASSWORD
               - key: TEAM_DATABASE_HOST
                 fromDatabase:
-                  name: render-bots-db
+                  name: lottabots-db
                   property: host
               - key: BOTS_DATABASE_NAME
                 fromDatabase:
-                  name: render-bots-db
+                  name: lottabots-db
                   property: database
               - key: RENDER_API_KEY
                 fromService:
                   type: workflow
-                  name: render-bots-tasks
+                  name: lottabots-tasks
                   envVarKey: RENDER_API_KEY
               - key: GUIDED_TEAM_SETUP
                 value: 'true'
               - key: WORKFLOW_SLUG
                 fromService:
                   type: workflow
-                  name: render-bots-tasks
+                  name: lottabots-tasks
                   property: slug
               - key: BRIDGE_SECRET
                 fromService:
                   type: workflow
-                  name: render-bots-tasks
+                  name: lottabots-tasks
                   envVarKey: BRIDGE_SECRET
               # Starts off. Only the installation owner can enable tasks in Team setup.
               - key: EXECUTION_ENABLED
@@ -153,7 +154,7 @@ projects:
               - key: HOSTED_OVERLAP_ENABLED
                 value: 'false'
           - type: workflow
-            name: render-bots-tasks
+            name: lottabots-tasks
             runtime: node
             region: oregon
             autoDeployTrigger: off
@@ -167,17 +168,17 @@ projects:
               - key: BOT_VAULT_HOST
                 fromService:
                   type: pserv
-                  name: render-bots-vault
+                  name: lottabots-vault
                   property: host
               - key: BOT_VAULT_TLS_PIN
                 fromService:
                   type: pserv
-                  name: render-bots-vault
+                  name: lottabots-vault
                   envVarKey: BOT_VAULT_WORKER_PIN
               - key: BOT_VAULT_WORKER_SECRET_ID
                 fromService:
                   type: pserv
-                  name: render-bots-vault
+                  name: lottabots-vault
                   envVarKey: BOT_VAULT_WORKER_SECRET_ID
               - key: SANDBOX_AGENT_BUNDLE
                 value: dist/sandbox-agent.mjs
@@ -192,18 +193,18 @@ projects:
               - key: WRITER_PASSWORD
                 fromService:
                   type: pserv
-                  name: render-bots-team
+                  name: lottabots-team
                   envVarKey: WRITER_PASSWORD
               - key: RESULT_PRIVATE_HOST
                 fromDatabase:
-                  name: render-bots-db
+                  name: lottabots-db
                   property: host
               - key: BOTS_DATABASE_NAME
                 fromDatabase:
-                  name: render-bots-db
+                  name: lottabots-db
                   property: database
         databases:
-          - name: render-bots-db
+          - name: lottabots-db
             region: oregon
             plan: 0.5c-1g
             postgresMajorVersion: '18'

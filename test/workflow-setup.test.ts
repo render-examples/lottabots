@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { environment, fixture, workflow } from './workflow-fixture.ts';
+import { environment, fixture, legacyWorkflow, workflow } from './workflow-fixture.ts';
 import { createWorkflowSetup, discoverWorkspace } from '../src/installation/workflow-setup.ts';
 import { record } from '../shared/contracts/validation.ts';
 
@@ -234,19 +234,20 @@ test('deployment metadata is required and the browser cannot choose target, revi
   }
   assert.deepEqual(render.reads, []);
   for (const patch of [
+    { name: workflow.name },
     { ownerId: 'another' },
     { slug: 'another' },
     { autoDeployTrigger: 'commit' },
     { runCommand: 'another' },
     { buildConfig: { ...workflow.buildConfig, repo: 'https://github.com/demo/other' } },
   ]) {
-    render.target = { ...workflow, ...patch };
+    render.target = { ...legacyWorkflow, ...patch };
     assert.equal(
       (await setup.release({ ...openai, revision: (await setup.status()).revision }, yes)).code,
       502,
     );
   }
-  render.target = workflow;
+  render.target = legacyWorkflow;
   render.provider = 'gemini';
   assert.equal(
     (await setup.release({ ...openai, revision: (await setup.status()).revision }, yes)).code,

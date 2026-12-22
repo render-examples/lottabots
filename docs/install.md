@@ -47,15 +47,15 @@ The web app and Workflow share **one Render API key**. Use a dedicated workspace
 
 ## 1. Deploy a private copy
 
-[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=render-bots) starts the GitHub copy flow. Choose a private repository you control. Alternatively, [create a copy on GitHub](https://github.com/render-examples/render-bots/generate), then select **New → Blueprint** in the Render Dashboard and connect your copy's [render.yaml](../render.yaml).
+[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=lottabots) starts the GitHub copy flow. Choose a private repository you control. Alternatively, [create a copy on GitHub](https://github.com/render-examples/lottabots/generate), then select **New → Blueprint** in the Render Dashboard and connect your copy's [render.yaml](../render.yaml).
 
-The Blueprint keeps the original `render-bots` resource names so existing installations can use the same setup instructions. Look for those names in the Render Dashboard.
+**Already running an earlier version?** [Upgrade your existing installation](#upgrade-an-installation) and keep its resource names.
 
-Use a workspace with access to Workflows and Sandboxes and no existing resources named `render-bots`, `render-bots-team`, `render-bots-vault`, `render-bots-db`, `render-bots-app` or `render-bots-tasks`. Use a new database. Leave private networking available between the Workflow and Postgres. [Network-isolated environments restrict Workflow connections](https://render.com/docs/workflows#faq).
+Use a workspace with access to Workflows and Sandboxes and no existing resources named `lottabots`, `lottabots-team`, `lottabots-vault`, `lottabots-db`, `lottabots-app` or `lottabots-tasks`. Use a new database. Leave private networking available between the Workflow and Postgres. [Network-isolated environments restrict Workflow connections](https://render.com/docs/workflows#faq).
 
 Before applying, check that the plan **creates** a project, a database, two private services, a Workflow and a web service. Keep the names in the Blueprint. Automatic resource renaming can break the Workflow's database and writer references. Stop if the plan would adopt or modify existing resources.
 
-Enter the [Render key](#render-api-key-permissions) once in **render-bots-tasks → `RENDER_API_KEY`** during Blueprint creation. Keep the key out of Git and chat. You’ll choose a model provider in the app after deployment.
+Enter the [Render key](#render-api-key-permissions) once in **lottabots-tasks → `RENDER_API_KEY`** during Blueprint creation. Keep the key out of Git and chat. You’ll choose a model provider in the app after deployment.
 
 > [!IMPORTANT]
 > If a **Sync** page shows no input for the key, pause before applying. A link to a preplanned sync can skip the initial Dashboard form. For a fresh install use **New → Blueprint**, or supply the key when approving the plan through your deployment tool. If the Workflow already exists, [recover the partial install](#recover-a-partial-install).
@@ -67,7 +67,7 @@ The web service and Workflow share the key and its permissions. To use separate 
   sync: false
 ```
 
-The names in this guide are Blueprint defaults. If you rename a resource, update every matching Blueprint reference. The app uses the assigned web URL, private service address and Workflow slug.
+The names in this guide are Blueprint defaults. If you customize a name before the first deploy, update every matching Blueprint reference. The app uses the assigned web URL, private service address and Workflow slug.
 
 Render may add a suffix to the requested Postgres database name. The Blueprint sets `BOTS_DATABASE_NAME` on both the web service and Workflow from the [allocated database name](https://render.com/docs/blueprint-spec). Keep this reference when customizing the Blueprint.
 
@@ -85,8 +85,8 @@ You’ll use three different credentials during setup.
 
 ![Set up your team with the setup code, team name and owner’s name, or skip team setup.](media/claim.png)
 
-1. Open **render-bots-team → Environment** in the Dashboard. Copy the generated `SETUP_CODE`. Treat it as an administrator credential.
-2. Visit the HTTPS URL for **render-bots-app**. Enter the code and your name, then continue. The app looks up the workspace using the linked Workflow. If the lookup fails, paste the ID starting with `tea-` from the top of **Workspace Settings** in Render. Enter a team name or choose **Skip team setup** to start on your own.
+1. Open **lottabots-team → Environment** in the Dashboard. Copy the generated `SETUP_CODE`. Treat it as an administrator credential.
+2. Visit the HTTPS URL for **lottabots-app**. Enter the code and your name, then continue. The app looks up the workspace using the linked Workflow. If the lookup fails, paste the ID starting with `tea-` from the top of **Workspace Settings** in Render. Enter a team name or choose **Skip team setup** to start on your own.
 3. Save your personal sign-in key in a password manager. Select **Create team** or **Create account** to initialize Postgres, install schema 20, create the limited database roles and register your account as the owner.
 4. Provider setup opens after you create the team. If you skipped team setup, you’ll go straight to your personal Bot Hub. Expand **Team settings** in the sidebar and select **Model providers** when you’re ready. Use **Edit team name** to change the default name, **My team**.
 
@@ -157,7 +157,7 @@ Keep Anthropic API keys in Render. The web service still has a Render workspace 
 
 The guided release sets the Workflow’s `MODEL_PROVIDER` to the saved team default. It sets `RENDER_WORKSPACE_ID` if missing and stops on a workspace mismatch. For a manual release, set those two variables yourself before releasing.
 
-For workload identity, the web service forwards the submitted IDs to Render over HTTPS. It does not save them to the app database or return stored credentials to the browser. The app updates individual Workflow variables. If a save fails, some values may already have changed. Check **render-bots-tasks → Environment** in the Render Dashboard. If a release is uncertain or the web service restarted, check the Workflow’s release history before requesting another release. Progress tracking lasts for the current web process.
+For workload identity, the web service forwards the submitted IDs to Render over HTTPS. It does not save them to the app database or return stored credentials to the browser. The app updates individual Workflow variables. If a save fails, some values may already have changed. Check **lottabots-tasks → Environment** in the Render Dashboard. If a release is uncertain or the web service restarted, check the Workflow’s release history before requesting another release. Progress tracking lasts for the current web process.
 
 ### Connect another provider
 
@@ -252,7 +252,7 @@ If **Model providers** shows **Requires setup on the web service**, open the pro
 <details>
 <summary>Optional operator checks that incur model charges</summary>
 
-A ready release confirms task registration. Verify your provider and the Workflow’s access to sandbox group credentials separately. For an optional provider check, run `verify-model-tools` with no arguments on `render-bots-tasks` in the Render Dashboard and look for `ok: true`. To check Claude Sonnet 5.5 computer tools even when another provider is the default, pass `["claude-sonnet-5-5"]` as the input to the same task. Either check makes a billable model request.
+A ready release confirms task registration. Verify your provider and the Workflow’s access to sandbox group credentials separately. For an optional provider check, run `verify-model-tools` with no arguments on `lottabots-tasks` in the Render Dashboard and look for `ok: true`. To check Claude Sonnet 5.5 computer tools even when another provider is the default, pass `["claude-sonnet-5-5"]` as the input to the same task. Either check makes a billable model request.
 
 For a separate Claude Sonnet 5.5 keyboard check, run `diagnose-computer-protocol` with `["desktop-input"]`. This makes one billable model request for a simulated browser address bar. The result reports whether the model requested a URL paste followed by a separate Return keypress. The check starts no sandbox and executes no desktop actions.
 
@@ -310,6 +310,10 @@ There is no self-service key reset. The database stores a digest, so an operator
 
 ### Upgrade an installation
 
+**Keep your existing resource names.** The `lottabots` defaults apply only to new installations. If you deployed with the `render-bots` prefix, look for `render-bots-team` wherever this guide says `lottabots-team`, and so on. Older installations that use owner task controls without guided setup still check for a Workflow named `render-bots-tasks`.
+
+You can skip the rename entirely. When merging other updates into your private `render.yaml`, preserve the project, service, Workflow, database and disk names and all matching `fromService` and `fromDatabase` references. Keep the Postgres database name and user, disk mount paths, and [vault disk and secrets](#private-vault) unchanged. If a sync plan proposes replacing existing resources, stop and check the names before approving it.
+
 **Already claimed the installation on an earlier version?** Keep the existing `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER` on both services. The guided wizard records these choices only for new owner accounts. Update the private service before deploying the web service.
 
 **Upgrading from two Render keys?** The new Blueprint takes the web service’s key from the Workflow. Before syncing, either keep your existing web `RENDER_API_KEY` entry to retain separate keys or verify the Workflow key has the permissions [listed above](#render-api-key-permissions). Retire the old web key only after checking that no other service uses it and the new deployment works.
@@ -322,9 +326,9 @@ There is no self-service key reset. The database stores a digest, so an operator
 
 ### Recover a partial install
 
-If **Create web service** fails with `environment variable not found` and **render-bots-tasks** already exists, keep the current Blueprint, database and private service.
+If **Create web service** fails with `environment variable not found` and **lottabots-tasks** already exists, keep the current Blueprint, database and private service.
 
-1. Open **render-bots-tasks → Environment** in the Render Dashboard. Check that `RENDER_API_KEY` is set. Add the [workspace key](#render-api-key-permissions) if missing and save. [Render only prompts for manual inputs when creating a resource](https://render.com/docs/blueprint-spec).
+1. Open **lottabots-tasks → Environment** in the Render Dashboard. Check that `RENDER_API_KEY` is set. Add the [workspace key](#render-api-key-permissions) if missing and save. [Render only prompts for manual inputs when creating a resource](https://render.com/docs/blueprint-spec).
 2. Check the revision you’re syncing. The guided Blueprint needs only the key. If you’re staying on an older revision that still references `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER`, set both on the Workflow now. Use the ID from **Workspace Settings** and one of `anthropic`, `openai`, `gemini` or `openrouter`.
 3. Review a new sync plan for the **same Blueprint**. Confirm it keeps the existing resources and creates the missing web service. If switching to guided setup, deploy the matching private service revision before claiming the owner account.
 

@@ -11,7 +11,7 @@ export const environment = {
 };
 export const workflow = {
   id: 'wfl-example',
-  name: 'render-bots-tasks',
+  name: 'lottabots-tasks',
   slug: 'bots',
   ownerId: 'workspace',
   autoDeployTrigger: 'off',
@@ -22,12 +22,14 @@ export const workflow = {
     buildCommand: 'npm ci --include=dev && npm run check:agent-contracts && npm run build:agent',
   },
 };
+export const legacyWorkflow = { ...workflow, name: 'render-bots-tasks' };
+
 export function fixture(provider: ModelProvider = 'openai') {
   const render = {
     writes: [] as { key: string; body: unknown }[],
     releases: [] as unknown[],
     reads: [] as string[],
-    target: structuredClone(workflow),
+    target: structuredClone(legacyWorkflow),
     provider,
     status: 'created',
     failWrite: 0,
@@ -47,8 +49,10 @@ export function fixture(provider: ModelProvider = 'openai') {
     const value = { id: 'wfv-test', workflowId: render.versionWorkflow, status: render.status };
     if (init?.method === 'GET') {
       render.reads.push(path);
-      if (path === '/v1/workflows' && full.searchParams.get('ownerId') === 'workspace')
+      if (path === '/v1/workflows' && full.searchParams.get('ownerId') === 'workspace') {
+        assert.equal(full.searchParams.get('name'), legacyWorkflow.name);
         return Response.json([{ workflow: render.target }]);
+      }
       if (path === '/v1/services/wfl-example/env-vars/MODEL_PROVIDER')
         return Response.json({ key: 'MODEL_PROVIDER', value: render.provider });
       if (path === '/v1/services/wfl-example/env-vars/ANTHROPIC_FEDERATION_RULE_ID')
