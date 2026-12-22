@@ -4,7 +4,7 @@
 
 For a new installation, use the Render Dashboard and the browser wizard. No terminal, shared login server or Google OAuth app is required. Each team runs its own services. Tasks stay disabled until you configure the Workflow and enable execution.
 
-[Deploy](#1-deploy-a-private-copy) · [Claim the installation](#2-create-the-owner-account) · [Invite teammates](#3-invite-teammates) · [Connect a provider](#4-connect-your-model-provider) · [Enable replies](#5-enable-tasks) · [Troubleshooting](#troubleshooting)
+[Deploy](#1-deploy-the-github-template) · [Claim the installation](#2-create-the-owner-account) · [Invite teammates](#3-invite-teammates) · [Connect a provider](#4-connect-your-model-provider) · [Enable replies](#5-enable-tasks) · [Troubleshooting](#troubleshooting)
 
 Screenshots use a fictional team and simulated provider responses. Your model list depends on your accounts.
 
@@ -45,11 +45,11 @@ The web app and Workflow share **one Render API key**. Use a dedicated workspace
 
 **Already have a key for this installation?** Open [API Keys](https://dashboard.render.com/u/settings#api-keys), select the key’s [permissions](https://render.com/docs/api-keys) (for example, **Restricted**) and add **Services → Read**. Leave its other permissions unchanged. Click **Save changes** and reload **Team settings → Model providers**. No redeploy is needed. If you prefer to keep this permission off, paste the environment link during provider setup.
 
-## 1. Deploy a private copy
+<a name="1-deploy-a-private-copy"></a>
 
-[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=lottabots) starts the GitHub copy flow. Choose a private repository you control. Alternatively, [create a copy on GitHub](https://github.com/render-examples/lottabots/generate), then select **New → Blueprint** in the Render Dashboard and connect your copy's [render.yaml](../render.yaml).
+## 1. Deploy the GitHub template
 
-**Already running an earlier version?** [Upgrade your existing installation](#upgrade-an-installation) and keep its resource names.
+Click [Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=lottabots) to start setup from the LottaBots GitHub template. If you already generated a repository with [Use this template](https://github.com/render-examples/lottabots/generate), select **New → Blueprint** in the Render Dashboard and connect that repository’s [render.yaml](../render.yaml).
 
 Use a workspace with access to Workflows and Sandboxes and no existing resources named `lottabots`, `lottabots-team`, `lottabots-vault`, `lottabots-db`, `lottabots-app` or `lottabots-tasks`. Use a new database. Leave private networking available between the Workflow and Postgres. [Network-isolated environments restrict Workflow connections](https://render.com/docs/workflows#faq).
 
@@ -310,9 +310,7 @@ There is no self-service key reset. The database stores a digest, so an operator
 
 ### Upgrade an installation
 
-**Keep your existing resource names.** The `lottabots` defaults apply only to new installations. If you deployed with the `render-bots` prefix, look for `render-bots-team` wherever this guide says `lottabots-team`, and so on. Older installations that use owner task controls without guided setup still check for a Workflow named `render-bots-tasks`.
-
-You can skip the rename entirely. When merging other updates into your private `render.yaml`, preserve the project, service, Workflow, database and disk names and all matching `fromService` and `fromDatabase` references. Keep the Postgres database name and user, disk mount paths, and [vault disk and secrets](#private-vault) unchanged. If a sync plan proposes replacing existing resources, stop and check the names before approving it.
+When updating `render.yaml`, preserve resource names, matching `fromService` and `fromDatabase` references, disk mounts and [vault secrets](#private-vault). Stop if the sync plan proposes replacing resources you want to keep.
 
 **Already claimed the installation on an earlier version?** Keep the existing `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER` on both services. The guided wizard records these choices only for new owner accounts. Update the private service before deploying the web service.
 
