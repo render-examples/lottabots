@@ -15,7 +15,11 @@ import {
 import { deploymentModel } from '../providers/configuration.ts';
 import { isModelProvider, type ModelProvider } from '../../shared/contracts/model-settings.ts';
 
-function variables(provider: ModelProvider, input: Record<string, unknown>, scoped = false) {
+function variables(
+  provider: ModelProvider,
+  input: Record<string, unknown>,
+  guided: boolean,
+): [string, string][] | undefined {
   const { mode, fields } = input;
   if (
     input.provider !== provider ||
@@ -23,10 +27,15 @@ function variables(provider: ModelProvider, input: Record<string, unknown>, scop
     Object.keys(input).some(
       (k) => !['mode', 'provider', 'fields', 'confirmed', 'revision'].includes(k),
     ) ||
-    !isRecord(fields) ||
-    (mode !== 'workload-identity' && mode !== 'existing')
+    !isRecord(fields)
   )
     return;
+  // The key stays in Render. The owner can only select the authentication mode.
+  if (mode === 'api-key') {
+    if (!guided || provider !== 'anthropic' || Object.keys(fields).length) return;
+    return [['ANTHROPIC_AUTH_MODE', mode]];
+  }
+  if (mode !== 'workload-identity' && mode !== 'existing') return;
   const schema = mode === 'existing' ? {} : workflowFields[provider];
   if (!schema || Object.keys(schema).length !== Object.keys(fields).length) return;
   const updates: [string, string][] = [];
@@ -36,7 +45,7 @@ function variables(provider: ModelProvider, input: Record<string, unknown>, scop
     updates.push([key, value]);
   }
   if (provider === 'anthropic' && mode !== 'existing')
-    updates.push([scoped ? 'ANTHROPIC_AUTH_MODE' : 'MODEL_AUTH_MODE', mode]);
+    updates.push([guided ? 'ANTHROPIC_AUTH_MODE' : 'MODEL_AUTH_MODE', mode]);
   return updates;
 }
 
@@ -176,7 +185,8 @@ export function createWorkflowSetup(
   const { api, read, target, commit, repo } = client;
 
   // This process owns the installation lock. Keep only release metadata between requests.
-  const canSwitch = editable && env.GUIDED_TEAM_SETUP === 'true';
+  const guided = env.GUIDED_TEAM_SETUP === 'true';
+  const canSwitch = editable && guided;
   let current: Version | undefined;
   let state: WorkflowSetupState = {
     provider,
@@ -317,7 +327,7 @@ export function createWorkflowSetup(
         !pending() &&
         state.connection !== 'checking' &&
         state.status !== 'uncertain' &&
-        !!variables(next, fields, canSwitch)
+        !!variables(next, fields, guided)
       );
     },
     setDefault(next: ModelProvider) {
@@ -488,7 +498,11 @@ export function createWorkflowSetup(
         };
       }
     },
-    async release(input: Record<string, unknown>, authorize: () => Promise<boolean>) {
+    async release(
+      input: Record<string, unknown>,
+      authorize: () => Promise<boolean>,
+      beforeWrite?: () => Promise<void>,
+    ) {
       // An additional release only writes the selected provider's own fields.
       const additional =
         input.action === 'release-provider' &&
@@ -498,7 +512,7 @@ export function createWorkflowSetup(
       const selected = additional && isModelProvider(input.provider) ? input.provider : provider;
       const fields = { ...input };
       if (additional) delete fields.action;
-      const updates = variables(selected, fields, canSwitch);
+      const updates = variables(selected, fields, guided);
       if (!updates)
         return {
           code: 400,
@@ -524,11 +538,28 @@ export function createWorkflowSetup(
         revision: randomUUID(),
         status: 'saving',
       };
-      let phase: 'lookup' | 'saving' | 'release' = 'lookup';
+      let phase: 'lookup' | 'pausing' | 'saving' | 'release' = 'lookup';
       try {
         const { id: workflowId } = await target();
         if (previous.identity && previous.identity.workflowId !== workflowId) throw Error();
         const path = 'services/' + workflowId + '/env-vars/';
+        if (input.mode === 'api-key') {
+          // A configured federation ID, even an empty one, disables key auth on the worker.
+          // Inspect only the nonsecret ID fields. Never fetch the API key or clear settings.
+          for (const name of Object.keys(workflowFields.anthropic!)) {
+            const response = await api(path + name);
+            await response.body?.cancel();
+            if (response.status === 404) continue;
+            if (response.status !== 200) throw Error();
+            state = previous;
+            return {
+              code: 409,
+              body: {
+                error: `Remove the Anthropic federation variables (including ${name}) from the Workflow in Render before switching to an API key.`,
+              },
+            };
+          }
+        }
         const ensureSetting = async (name: string, value: string) => {
           const response = await api(path + name);
           if (response.status === 404 && env.GUIDED_TEAM_SETUP === 'true') {
@@ -550,6 +581,11 @@ export function createWorkflowSetup(
         }
         if (env.GUIDED_TEAM_SETUP === 'true')
           await ensureSetting('RENDER_WORKSPACE_ID', workspaceId(ownerId));
+        if (beforeWrite) {
+          phase = 'pausing';
+          await beforeWrite();
+          phase = 'lookup';
+        }
         for (const [name, value] of updates) {
           if (!(await authorize())) throw Error();
           phase = 'saving';
@@ -566,7 +602,11 @@ export function createWorkflowSetup(
         );
         state = { ...state, status: current.status };
         return { code: 200, body: state };
-      } catch {
+      } catch (cause) {
+        if (phase === 'pausing') {
+          state = previous;
+          throw cause;
+        }
         state = { ...state, status: phase === 'lookup' ? previous.status : 'uncertain' };
         const error =
           phase === 'lookup'

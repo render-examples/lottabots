@@ -124,6 +124,7 @@ export function ProviderDialog({
   const selected = id ?? state.provider;
   const label = PROVIDER_LABELS[selected];
   const identity = selected === 'openai' || selected === 'anthropic';
+  const managedKey = selected === 'anthropic' && apiKey && !!state.identity;
   const automatic = catalog.mode === 'legacy' && requiresCheck(selected);
   const useCurrentKey =
     automatic &&
@@ -136,7 +137,7 @@ export function ProviderDialog({
     window.location.protocol === 'https:' &&
     !!window.crypto.subtle;
   const start = async (
-    mode: 'existing' | 'workload-identity' | 'check',
+    mode: 'existing' | 'workload-identity' | 'api-key' | 'check',
     testModel?: string,
     key?: string,
     reuse = false,
@@ -176,7 +177,7 @@ export function ProviderDialog({
           ...(update ? { action: 'update-connection' } : {}),
           provider: selected,
           revision: current.revision,
-          fields: mode === 'existing' ? {} : fields,
+          fields: mode === 'workload-identity' ? fields : {},
           mode,
           confirmed: true,
         });
@@ -313,8 +314,15 @@ export function ProviderDialog({
               <>
                 <h3>Review changes</h3>
                 <p>
-                  Save the {label} IDs on <strong>{state.slug}</strong>, release the Workflow and
-                  verify access. The check can incur compute charges. It sends no prompt.
+                  {managedKey ? (
+                    <>
+                      Set <code>ANTHROPIC_AUTH_MODE=api-key</code>
+                    </>
+                  ) : (
+                    <>Save the {label} IDs</>
+                  )}{' '}
+                  on <strong>{state.slug}</strong>, release the Workflow and verify access. The
+                  check can incur compute charges. It sends no prompt.
                 </p>
                 {enabled && (
                   <div className="update-note">
@@ -335,7 +343,7 @@ export function ProviderDialog({
                   <button
                     className="button primary"
                     disabled={workflowPending(state)}
-                    onClick={() => void start('workload-identity')}
+                    onClick={() => void start(managedKey ? 'api-key' : 'workload-identity')}
                   >
                     {initial && enabled ? 'Update connection' : 'Connect ' + label}
                     <ArrowRight size={16} />
@@ -419,7 +427,7 @@ export function ProviderDialog({
                     </form>
                   </details>
                 )}
-                {!inline && !useCurrentKey && (
+                {!inline && !useCurrentKey && !managedKey && (
                   <details className="connection-options">
                     <summary>Already configured in Render?</summary>
                     <p>
@@ -469,19 +477,31 @@ export function ProviderDialog({
                         {selected !== 'openai' && (
                           <KeyInstructions provider={selected} state={state} />
                         )}
-                        <p>
-                          {enabled
-                            ? 'Save and release the Workflow in Render, then return here.'
-                            : 'Save the variables in Render, then return here to release the Workflow.'}{' '}
-                          Keep keys out of Bot Hub.
-                        </p>
-                        <button
-                          className="button primary"
-                          disabled={workflowPending(state)}
-                          onClick={() => void start(enabled ? 'check' : 'existing')}
-                        >
-                          {enabled ? 'Check connection' : 'Release and check connection'}
-                        </button>
+                        {managedKey ? (
+                          <button
+                            className="button primary"
+                            disabled={workflowPending(state)}
+                            onClick={() => (enabled ? review({}) : void start('api-key'))}
+                          >
+                            {enabled ? 'Review changes' : 'Release and check connection'}
+                          </button>
+                        ) : (
+                          <>
+                            <p>
+                              {enabled
+                                ? 'Save and release the Workflow in Render, then return here.'
+                                : 'Save the variables in Render, then return here to release the Workflow.'}{' '}
+                              Keep keys out of Bot Hub.
+                            </p>
+                            <button
+                              className="button primary"
+                              disabled={workflowPending(state)}
+                              onClick={() => void start(enabled ? 'check' : 'existing')}
+                            >
+                              {enabled ? 'Check connection' : 'Release and check connection'}
+                            </button>
+                          </>
+                        )}
                       </>
                     )}
                   </>

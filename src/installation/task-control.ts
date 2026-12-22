@@ -297,17 +297,20 @@ export async function teamTaskControl(
                 'Finish or cancel running tasks and stop active sandboxes before updating. No settings have changed.',
             });
           if (!(await authorize())) return json(res, 403, { error: 'Owner session required.' });
-          // A restart in the middle of a release must leave execution off.
-          const paused = await service({ action: 'set-tasks', scope, enabled: false });
-          if (paused.owner !== true || paused.enabled !== false) throw Error();
-          setEnabled(false);
-          maintenance = 'updating';
           const payload = { ...input };
           delete payload.action;
           if (input.provider !== state.provider) payload.action = 'release-provider';
-          const release = await setup.release(payload, authorize);
+          const release = await setup.release(payload, authorize, async () => {
+            // Validate the target and settings before pausing the team.
+            if (!(await authorize())) throw Error();
+            // A restart in the middle of a release must leave execution off.
+            const paused = await service({ action: 'set-tasks', scope, enabled: false });
+            if (paused.owner !== true || paused.enabled !== false) throw Error();
+            setEnabled(false);
+            maintenance = 'updating';
+          });
           if (release.code !== 200) {
-            maintenance = 'failed';
+            if (!enabled) maintenance = 'failed';
             return json(res, release.code, release.body);
           }
           accepted = true;

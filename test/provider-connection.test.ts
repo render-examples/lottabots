@@ -307,3 +307,28 @@ for (const provider of ['gemini', 'openrouter'] as const) {
     },
   );
 }
+
+test('a hosted Anthropic key requires explicit mode and no leftover federation settings', async () => {
+  const nonce = randomUUID();
+  const input = { provider: 'anthropic', nonce, workspaceId, workflowId };
+  const key = { RENDER: 'true', MODEL_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: secret };
+  const configured = { ...key, ANTHROPIC_AUTH_MODE: 'api-key' };
+  let requests = 0;
+  const fetch: typeof globalThis.fetch = async (_, init) => {
+    requests++;
+    assert.equal(new Headers(init?.headers).get('x-api-key'), secret);
+    return Response.json({ data: [{ id: 'claude-test' }] });
+  };
+  for (const env of [key, { ...configured, ANTHROPIC_FEDERATION_RULE_ID: '' }]) {
+    assert.deepEqual(await testProviderConnection(input, { env, fetch }), {
+      provider: 'anthropic',
+      nonce,
+      status: 'missing',
+    });
+  }
+  assert.equal(requests, 0);
+  const result = await testProviderConnection(input, { env: configured, fetch });
+  assert.equal(result.status, 'verified');
+  assert.ok(requests > 0);
+  assert.doesNotMatch(JSON.stringify(result), /private-fixture-do-not-return/);
+});

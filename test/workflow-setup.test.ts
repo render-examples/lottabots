@@ -319,3 +319,89 @@ test('a different Workflow cannot confirm readiness and failed registration stay
   assert.equal((await setup.status()).status, 'failed');
   assert.equal(setup.canEnable, false);
 });
+
+test('guided Anthropic key setup writes only the mode and never reads the key', async () => {
+  const ownerId = 'tea-' + '1'.repeat(20);
+  const env = {
+    ...environment,
+    RENDER_WORKSPACE_ID: ownerId,
+    GUIDED_TEAM_SETUP: 'true',
+    BRIDGE_SECRET: 'b'.repeat(40),
+  };
+  const settings = new Map([
+    ['BRIDGE_SECRET', env.BRIDGE_SECRET],
+    ['RENDER_WORKSPACE_ID', ownerId],
+    ['MODEL_PROVIDER', 'openai'],
+    ['MODEL_AUTH_MODE', 'workload-identity'],
+    ['ANTHROPIC_API_KEY', secret],
+  ]);
+  const reads: string[] = [];
+  const events: string[] = [];
+  const transport: typeof fetch = async (url, init) => {
+    const { pathname } = new URL(String(url));
+    if (pathname === '/v1/workflows')
+      return Response.json([{ workflow: { ...workflow, ownerId } }]);
+    if (pathname === '/v1/workflowversions') {
+      events.push('release');
+      return Response.json(
+        { id: 'wfv-example', workflowId: workflow.id, status: 'ready' },
+        { status: 201 },
+      );
+    }
+    const key = pathname.split('/').at(-1)!;
+    if (init?.method === 'PUT') {
+      const { value } = record(JSON.parse(String(init.body)));
+      assert.equal(typeof value, 'string');
+      events.push(key + '=' + value);
+      settings.set(key, String(value));
+    } else reads.push(key);
+    return settings.has(key)
+      ? Response.json({ key, value: settings.get(key) })
+      : new Response(null, { status: 404 });
+  };
+  const setup = createWorkflowSetup(env, 'openai', transport, true)!;
+  await setup.status();
+  const input = {
+    provider: 'anthropic',
+    mode: 'api-key',
+    confirmed: true,
+    fields: {},
+    revision: setup.revision,
+    action: 'release-provider',
+  };
+  const pause = async () => {
+    events.push('pause');
+  };
+  assert.equal(setup.canUpdate({ ...input, action: 'update-connection' }), true);
+  for (const patch of [
+    { fields: { ANTHROPIC_API_KEY: secret } },
+    { fields: { ANTHROPIC_AUTH_MODE: 'api-key' } },
+    { confirmed: false },
+    { action: undefined, provider: 'openai' },
+  ]) {
+    assert.equal((await setup.release({ ...input, ...patch }, yes, pause)).code, 400);
+  }
+  settings.set('ANTHROPIC_WORKSPACE_ID', '');
+  const conflict = await setup.release(input, yes, pause);
+  assert.equal(conflict.code, 409);
+  assert.match(JSON.stringify(conflict.body), /ANTHROPIC_WORKSPACE_ID/);
+  assert.deepEqual(events, []);
+  settings.delete('ANTHROPIC_WORKSPACE_ID');
+  const result = await setup.release(input, yes, pause);
+  assert.equal(result.code, 200);
+  assert.deepEqual(events, ['pause', 'ANTHROPIC_AUTH_MODE=api-key', 'release']);
+  assert.equal(settings.get('MODEL_PROVIDER'), 'openai');
+  assert.equal(settings.get('MODEL_AUTH_MODE'), 'workload-identity');
+  assert.equal(settings.get('ANTHROPIC_API_KEY'), secret);
+  assert.doesNotMatch(JSON.stringify(result), /fake-provider-secret/);
+
+  // A fresh installation also needs the default provider on its first release.
+  events.length = 0;
+  settings.delete('MODEL_PROVIDER');
+  settings.delete('ANTHROPIC_AUTH_MODE');
+  const first = createWorkflowSetup(env, 'anthropic', transport, true)!;
+  const { action, ...keyMode } = input;
+  assert.equal((await first.release({ ...keyMode, revision: first.revision }, yes)).code, 200);
+  assert.deepEqual(events, ['MODEL_PROVIDER=anthropic', 'ANTHROPIC_AUTH_MODE=api-key', 'release']);
+  assert.ok(!reads.includes('ANTHROPIC_API_KEY'));
+});

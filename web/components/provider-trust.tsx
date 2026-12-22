@@ -205,8 +205,8 @@ export function ProviderTrust({
                   >
                     Developer service account
                   </a>
-                  , add the issuer and create a federation rule. You can also use an API key in
-                  Render below.
+                  , add the issuer and create a federation rule. To use a key instead, select
+                  <strong> Use an API key in Render</strong> above.
                 </>
               )}
             </p>
