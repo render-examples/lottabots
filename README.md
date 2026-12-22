@@ -7,13 +7,13 @@
 
 <table align="center">
   <tr>
-    <td align="center" width="50%" valign="top">
-      <strong><a href="https://render.com/deploy-template/api/github/start?template_repo=lottabots">Deploy to Render</a></strong><br>
-      Create a private copy and follow the <a href="#deploy-on-render">Dashboard setup steps</a>.
+    <td align="center" width="50%" valign="middle">
+      <a href="https://render.com/deploy-template/api/github/start?template_repo=lottabots"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"></a><br>
+      <a href="#deploy-on-render">View setup steps</a>
     </td>
-    <td align="center" width="50%" valign="top">
+    <td align="center" width="50%" valign="middle">
       <strong><a href="#deploy-with-an-ai-agent">Deploy with an AI agent</a></strong><br>
-      Copy a prompt for Codex, Claude Code or Cursor to guide you through setup.
+      Copy the prompt for Codex, Claude Code or Cursor.
     </td>
   </tr>
 </table>
@@ -37,10 +37,7 @@ Already running LottaBots? [Keep your existing resource names when upgrading](do
 The default Blueprint costs about [**$63 per month in fixed infrastructure**](docs/install.md#what-runs-in-your-account) in Oregon, plus usage and any workspace subscription. You’ll need GitHub, a Render workspace with Workflows and Sandboxes, and access to one model provider.
 
 1. **[Create one Render API key](docs/install.md#render-api-key-permissions)** for the workspace. Include **Services → Read** so setup can find the environment for you.
-2. **Deploy a private copy.** Enter the key once as `RENDER_API_KEY` on `lottabots-tasks`. If you don’t see the field, [start from New → Blueprint](docs/install.md#1-deploy-a-private-copy) before syncing.
-
-   [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy-template/api/github/start?template_repo=lottabots)
-
+2. **[Deploy the GitHub template](https://render.com/deploy-template/api/github/start?template_repo=lottabots).** Enter the key once as `RENDER_API_KEY` on `lottabots-tasks`. If you don’t see the field, [start from New → Blueprint](docs/install.md#1-deploy-the-github-template) before syncing.
 3. **[Create your account](docs/install.md#2-create-the-owner-account).** Copy `SETUP_CODE` from **lottabots-team → Environment** in Render. Open **lottabots-app**, enter the code and save your personal sign-in key. Choose **Skip team setup** if you’re starting solo.
 4. **[Connect one provider](#choose-a-model-provider).** Open **Team settings → Model providers** in the Bot Hub sidebar. You can leave setup and come back here at any time.
 5. **Choose the team default** and select **Finish setup**. This lets everyone on the team run bots and incur charges. Review the first draft message and send it when you’re ready.
@@ -69,12 +66,12 @@ The default Blueprint costs about [**$63 per month in fixed infrastructure**](do
 Copy this prompt into your coding agent to deploy LottaBots and get your first reply.
 
 ```text
-Deploy LottaBots to my Render workspace using
+Deploy LottaBots to my Render workspace using this GitHub template
 https://github.com/render-examples/lottabots
 
-Read docs/install.md and render.yaml first. Create a private copy
-of the repository, validate the Blueprint, and explain the estimated
-monthly cost and usage charges. Ask me before provisioning resources.
+Read docs/install.md and render.yaml first. Validate the Blueprint
+and explain the estimated monthly cost and usage charges. Ask me
+before provisioning resources.
 
 Guide me through entering secrets directly in Render and LottaBots.
 Never ask me to paste keys or setup codes into chat.

@@ -4,7 +4,7 @@
 
 For a new installation, use the Render Dashboard and the browser wizard. No terminal, shared login server or Google OAuth app is required. Each team runs its own services. Tasks stay disabled until you configure the Workflow and enable execution.
 
-[Deploy](#1-deploy-a-private-copy) · [Claim the installation](#2-create-the-owner-account) · [Invite teammates](#3-invite-teammates) · [Connect a provider](#4-connect-your-model-provider) · [Enable replies](#5-enable-tasks) · [Troubleshooting](#troubleshooting)
+[Deploy](#1-deploy-the-github-template) · [Claim the installation](#2-create-the-owner-account) · [Invite teammates](#3-invite-teammates) · [Connect a provider](#4-connect-your-model-provider) · [Enable replies](#5-enable-tasks) · [Troubleshooting](#troubleshooting)
 
 Screenshots use a fictional team and simulated provider responses. Your model list depends on your accounts.
 
@@ -45,9 +45,11 @@ The web app and Workflow share **one Render API key**. Use a dedicated workspace
 
 **Already have a key for this installation?** Open [API Keys](https://dashboard.render.com/u/settings#api-keys), select the key’s [permissions](https://render.com/docs/api-keys) (for example, **Restricted**) and add **Services → Read**. Leave its other permissions unchanged. Click **Save changes** and reload **Team settings → Model providers**. No redeploy is needed. If you prefer to keep this permission off, paste the environment link during provider setup.
 
-## 1. Deploy a private copy
+<a name="1-deploy-a-private-copy"></a>
 
-[Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=lottabots) starts the GitHub copy flow. Choose a private repository you control. Alternatively, [create a copy on GitHub](https://github.com/render-examples/lottabots/generate), then select **New → Blueprint** in the Render Dashboard and connect your copy's [render.yaml](../render.yaml).
+## 1. Deploy the GitHub template
+
+Click [Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=lottabots) to start setup from the LottaBots GitHub template. If you already generated a repository with [Use this template](https://github.com/render-examples/lottabots/generate), select **New → Blueprint** in the Render Dashboard and connect that repository’s [render.yaml](../render.yaml).
 
 **Already running an earlier version?** [Upgrade your existing installation](#upgrade-an-installation) and keep its resource names.
 
