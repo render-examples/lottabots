@@ -62,7 +62,7 @@ export async function syncProvider(
     );
   if (state.connection === 'missing' && provider === 'anthropic')
     throw Error(
-      'Check the linked Workflow in Render. For API key access, set ANTHROPIC_AUTH_MODE=api-key and ANTHROPIC_API_KEY, remove old Anthropic federation variables, then release the Workflow. For workload identity, check the federation settings instead.',
+      'For API key access, save ANTHROPIC_API_KEY on the linked Workflow in Render. Remove old Anthropic federation variables, then choose “Use an API key in Render” and release the Workflow to set ANTHROPIC_AUTH_MODE=api-key. For workload identity, check the federation settings.',
     );
   if (state.connection === 'missing')
     throw Error(

@@ -149,7 +149,7 @@ Check [Services → Read](#render-api-key-permissions) on your Render key and re
 
 ### Using a key in the Render Dashboard
 
-- **Anthropic** — Choose **Use an API key in Render**. On the linked Workflow’s **Environment** page, save `ANTHROPIC_AUTH_MODE=api-key` and `ANTHROPIC_API_KEY`. For your first provider, return to Bot Hub and select **Release and check connection**. If bots are already enabled, release the Workflow in Render and select **Check connection** in Bot Hub.
+- **Anthropic** — Choose **Use an API key in Render**. Save `ANTHROPIC_API_KEY` on the linked Workflow’s **Environment** page. Return to LottaBots and select **Release and check connection**. If bots are already enabled, select **Review changes** and confirm the update. LottaBots sets `ANTHROPIC_AUTH_MODE=api-key`, releases the Workflow and checks access. Bots pause during an update and resume after verification. If you manage releases manually, set both variables in Render before releasing.
 - **Gemini or OpenRouter** — You can use a Workflow variable if you haven’t saved a [team key](#shared-tools-for-gemini-and-openrouter). Expand **Use a Workflow environment variable**. Open the linked Environment page, save `GEMINI_API_KEY` or `OPENROUTER_API_KEY` and release the Workflow. Return to Bot Hub and select **Find models with an existing key**.
 - **OpenAI** — Use [workload identity](#workload-identity-for-openai-and-anthropic).
 
@@ -164,7 +164,7 @@ For workload identity, the web service forwards the submitted IDs to Render over
 You can keep OpenAI as the team default and use Claude for individual bots. Each provider has its own credentials and model list.
 
 1. Open **Team settings → Model providers → Add provider** and choose **Anthropic**.
-2. For workload identity, follow the guide above. For an API key, set `ANTHROPIC_AUTH_MODE=api-key` and `ANTHROPIC_API_KEY` on the Workflow in Render. Keep `MODEL_PROVIDER`, the global auth mode and your OpenAI credentials unchanged. Save and release the Workflow in Render.
+2. Follow the [workload identity](#workload-identity-for-openai-and-anthropic) or [API key](#using-a-key-in-the-render-dashboard) steps above. Adding Anthropic keeps your team default and OpenAI credentials unchanged.
 3. If the credentials are already on a released Workflow, expand **Already configured in Render?** and select **Check connection**. Once verified, choose **View models** to inspect the list.
 4. Choose **Anthropic** and a Claude model in **Bot settings → AI model** for one bot, or **Settings → AI defaults** for your Hub. Other teammates keep their defaults.
 
@@ -339,7 +339,7 @@ If **Create web service** fails with `environment variable not found` and **lott
 | The plan says the Workflow depends on a missing database or private service | Check for automatic suffixes. Plan again with the original names in an empty workspace. Confirm the plan creates the project, database, both private services, Workflow and web app before applying. |
 | Setup loads but `/healthz` fails | Before the owner claims the installation, check `/setup-health`. After the claim, inspect the private service and web logs for database role, migration or ownership errors. |
 | Workspace detection or Workflow release fails | Check the [key permissions](#render-api-key-permissions), especially Workflows and Workflow secrets. Confirm the Workflow slug, repository, build commands and shared bridge secret match the Blueprint. Keep automatic Workflow deploys off. |
-| Anthropic reports missing credentials even though you saved a key | Open the linked Workflow’s **Environment** page. Set both `ANTHROPIC_AUTH_MODE=api-key` and `ANTHROPIC_API_KEY`. If switching from workload identity, remove the [Anthropic federation variables](#workflow-configuration), including empty entries. [Release the Workflow and check again](#using-a-key-in-the-render-dashboard). Rebuilding the web app alone won’t update the Workflow. |
+| Anthropic reports missing credentials even though you saved a key | Open the linked Workflow’s **Environment** page. Check that you saved `ANTHROPIC_API_KEY` and the release includes `ANTHROPIC_AUTH_MODE=api-key`. If switching from workload identity, remove the [Anthropic federation variables](#workflow-configuration), including empty entries. [Release the Workflow and check again](#using-a-key-in-the-render-dashboard). Rebuilding the web app alone won’t update the Workflow. |
 | A run cannot persist results | Check same-region private networking, `RESULT_PRIVATE_HOST` and writer provisioning. Keep the database closed to public traffic. |
 | Desktop startup fails after upgrading a custom image | Rebuild the image with the new runtime and CLI pins. Replace any snapshot based on the old image before running more tasks. |
 

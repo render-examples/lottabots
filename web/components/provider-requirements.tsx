@@ -132,21 +132,28 @@ export function KeyInstructions({
       {provider === 'anthropic' ? (
         <>
           <p>
-            Under <strong>Environment Variables</strong>, select <strong>Edit</strong> and set both
-            variables on this Workflow.
+            Under <strong>Environment Variables</strong>, select <strong>Edit</strong>. Save your
+            key as <code>ANTHROPIC_API_KEY</code> in Render.
           </p>
-          <ul>
-            <li>
-              <code>ANTHROPIC_AUTH_MODE</code> = <code>api-key</code>
-            </li>
-            <li>
-              <code>ANTHROPIC_API_KEY</code> = your Anthropic API key
-            </li>
-          </ul>
           <p>
-            If you’re switching from workload identity, remove the old Anthropic federation
-            variables. Even empty entries block API key access.
+            {state.identity ? (
+              <>
+                LottaBots will set <code>ANTHROPIC_AUTH_MODE=api-key</code> when you release the
+                Workflow here.
+              </>
+            ) : (
+              <>
+                Also set <code>ANTHROPIC_AUTH_MODE=api-key</code> in Render.
+              </>
+            )}
           </p>
+          <details className="connection-options">
+            <summary>Switching from workload identity?</summary>
+            <p>
+              Remove the old Anthropic federation variables in Render. Even empty entries block
+              API key access.
+            </p>
+          </details>
         </>
       ) : (
         <p>

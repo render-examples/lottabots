@@ -97,7 +97,7 @@ test('missing Anthropic configuration explains both auth paths without publishin
       },
       tick,
     ),
-    /ANTHROPIC_AUTH_MODE=api-key.*ANTHROPIC_API_KEY.*federation.*release the Workflow.*workload identity/,
+    /ANTHROPIC_API_KEY.*Use an API key in Render.*ANTHROPIC_AUTH_MODE=api-key.*workload identity/,
   );
   assert.deepEqual(actions, ['test']);
 });
