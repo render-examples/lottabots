@@ -129,14 +129,29 @@ export function KeyInstructions({
         or use an existing key.
       </p>
       <EnvironmentLink state={state} />
-      <p>
-        Under <strong>Environment Variables</strong>, select <strong>Edit</strong>. Add{' '}
-        <code>{provider.toUpperCase()}_API_KEY</code> and paste the key there.
-      </p>
-      {provider === 'anthropic' && (
+      {provider === 'anthropic' ? (
+        <>
+          <p>
+            Under <strong>Environment Variables</strong>, select <strong>Edit</strong> and set both
+            variables on this Workflow.
+          </p>
+          <ul>
+            <li>
+              <code>ANTHROPIC_AUTH_MODE</code> = <code>api-key</code>
+            </li>
+            <li>
+              <code>ANTHROPIC_API_KEY</code> = your Anthropic API key
+            </li>
+          </ul>
+          <p>
+            If you’re switching from workload identity, remove the old Anthropic federation
+            variables. Even empty entries block API key access.
+          </p>
+        </>
+      ) : (
         <p>
-          Set <code>{state.canSwitch ? 'ANTHROPIC_AUTH_MODE' : 'MODEL_AUTH_MODE'}</code> to{' '}
-          <code>api-key</code>. Remove any previous Anthropic federation settings.
+          Under <strong>Environment Variables</strong>, select <strong>Edit</strong>. Add{' '}
+          <code>{provider.toUpperCase()}_API_KEY</code> and paste the key there.
         </p>
       )}
     </>

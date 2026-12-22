@@ -60,6 +60,10 @@ export async function syncProvider(
     throw Error(
       'This model didn’t pass the tool and image test. Check provider access and credits, or choose another model.',
     );
+  if (state.connection === 'missing' && provider === 'anthropic')
+    throw Error(
+      'Check the linked Workflow in Render. For API key access, set ANTHROPIC_AUTH_MODE=api-key and ANTHROPIC_API_KEY, remove old Anthropic federation variables, then release the Workflow. For workload identity, check the federation settings instead.',
+    );
   if (state.connection === 'missing')
     throw Error(
       'Missing credentials. Check the Workflow settings in Render and release your changes.',

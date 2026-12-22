@@ -84,3 +84,20 @@ test('an uncertain provider save is never retried or reported as a successful co
   );
   assert.equal(saves, 1);
 });
+
+test('missing Anthropic configuration explains both auth paths without publishing', async () => {
+  const actions: string[] = [];
+  await assert.rejects(
+    syncProvider(
+      'anthropic',
+      initial,
+      async (payload) => {
+        if (payload) actions.push(payload.action);
+        return { ...initial, target: 'anthropic', connection: 'missing' };
+      },
+      tick,
+    ),
+    /ANTHROPIC_AUTH_MODE=api-key.*ANTHROPIC_API_KEY.*federation.*release the Workflow.*workload identity/,
+  );
+  assert.deepEqual(actions, ['test']);
+});
