@@ -29,6 +29,28 @@ The default Blueprint costs about [**$63 per month in fixed infrastructure**](do
 
    [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy-template/api/github/start?template_repo=lottabots)
 
+   <details>
+   <summary>Deploy with your AI coding agent</summary>
+
+   Copy this prompt into your coding agent to get help from deployment through your first reply.
+
+   ```text
+   Deploy LottaBots to my Render workspace using
+   https://github.com/render-examples/lottabots
+
+   Read docs/install.md and render.yaml first. Create a private copy
+   of the repository, validate the Blueprint, and explain the estimated
+   monthly cost and usage charges. Ask me before provisioning resources.
+
+   Guide me through entering secrets directly in Render and LottaBots.
+   Never ask me to paste keys or setup codes into chat.
+
+   Help me create my owner account, connect my preferred model provider,
+   choose the team default, and verify that my first bot replies.
+   ```
+
+   </details>
+
 3. **[Create your account](docs/install.md#2-create-the-owner-account).** Copy `SETUP_CODE` from **lottabots-team → Environment** in Render. Open **lottabots-app**, enter the code and save your personal sign-in key. Choose **Skip team setup** if you’re starting solo.
 4. **[Connect one provider](#choose-a-model-provider).** Open **Team settings → Model providers** in the Bot Hub sidebar. You can leave setup and come back here at any time.
 5. **Choose the team default** and select **Finish setup**. This lets everyone on the team run bots and incur charges. Review the first draft message and send it when you’re ready.
@@ -39,6 +61,10 @@ The default Blueprint costs about [**$63 per month in fixed infrastructure**](do
 **Pick your first provider.** You can add others later.
 
 ![Team settings shows four provider choices and Skip for now.](docs/media/install.png)
+
+**Using an Anthropic API key?** Choose **Anthropic → Use an API key in Render**. Save `ANTHROPIC_API_KEY` on the linked Workflow in Render. Return to LottaBots and select **Release and check connection**. LottaBots sets the authentication mode and verifies access.
+
+![Connect Anthropic with a link to the Workflow environment and a Release and check connection button.](docs/media/anthropic-api-key.png)
 
 **Choose a default.** Review the usage notice before enabling replies for the whole team.
 
