@@ -1,7 +1,7 @@
 <h1 align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/lottabots.png">
-    <img src="docs/media/lottabots.svg" alt="LottaBots. A private AI workspace for your team" width="100%">
+    <img src="docs/media/lottabots.svg" alt="LottaBots" width="100%">
   </picture>
 </h1>
 

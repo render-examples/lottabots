@@ -1,67 +1,427 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="250" viewBox="0 0 1280 250" role="img" aria-labelledby="title description">
- <title id="title">LottaBots</title>
- <desc id="description">Three pixel bots pass a message along a dotted line. The final bot checks it off.</desc>
- <style>
- @keyframes hop {0%,6%,27%,100%{transform:translateY(0)}16%{transform:translateY(-13px)}}
- @keyframes blink {0%,8%,14%,100%{transform:scaleY(1)}11%{transform:scaleY(.13)}}
- @keyframes travel {0%,5%{transform:translateX(0);opacity:0}10%,27%{opacity:1}32%,100%{transform:translateX(90px);opacity:0}}
- @keyframes check {0%,65%,100%{opacity:0}69%,93%{opacity:1}}
- @media (prefers-reduced-motion:no-preference) {
- .bob{animation:hop 4.5s ease-in-out infinite}
- .eyes{transform-origin:32px 28px;animation:blink 4.5s infinite}
- .packet{animation:travel 4.5s ease-in-out infinite;opacity:0}
- .done{animation:check 4.5s ease-in-out infinite;opacity:0}
- }
- </style>
- <defs>
-  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.25" fill="#5c5678"/></pattern>
-  <linearGradient id="fade"><stop stop-color="#13131b" offset=".32"/><stop stop-color="#13131b" stop-opacity=".12" offset=".9"/></linearGradient>
-  <radialGradient id="haze"><stop stop-color="#312653"/><stop offset="1" stop-color="#161522"/></radialGradient>
-  <clipPath id="panel"><rect width="1280" height="250" rx="18"/></clipPath>
- </defs>
- <g clip-path="url(#panel)">
-  <rect width="1280" height="250" fill="url(#haze)"/><rect width="1280" height="250" fill="url(#grid)"/><rect width="1280" height="250" fill="url(#fade)"/>
-  <text x="61" y="126" font-family="Helvetica Neue,Arial,sans-serif" font-weight="700" font-size="80" letter-spacing="-3" fill="#f8f6ff">Lotta<tspan fill="#c6a9ff">Bots</tspan></text>
-  <text x="65" y="181" font-family="Helvetica Neue,Arial,sans-serif" font-size="28" fill="#d1cedf">A private AI workspace for your team</text>
-  <path d="M735 132H880M990 132H1120" stroke="#a591c2" stroke-width="2.5" stroke-dasharray="4 8"/>
-  <g transform="translate(745 122)"><g class="packet" style="animation-delay:0s"><rect width="30" height="21" rx="3" fill="#f3edff"/><path d="M1 2L15 12L29 2" stroke="#7f619f" stroke-width="2.5" fill="none"/></g></g>
-<g transform="translate(990 122)"><g class="packet" style="animation-delay:1.35s"><rect width="30" height="21" rx="3" fill="#f3edff"/><path d="M1 2L15 12L29 2" stroke="#7f619f" stroke-width="2.5" fill="none"/></g></g>
-  <g transform="translate(626 73)">
-  <ellipse cx="64" cy="137" rx="43" ry="5" fill="#060610"/>
-  <g class="bob" style="animation-delay:0s">
-   <g transform="scale(2)">
-    <clipPath id="body-0"><path d="M20 8H44V12H52V20H56V56H48V48H40V56H32V48H24V56H16V48H8V20H12V12H20Z"/></clipPath>
-    <path d="M20 8H44V12H52V20H56V56H48V48H40V56H32V48H24V56H16V48H8V20H12V12H20Z" fill="#d392aa"/>
-    <path d="M20 8H44V12H52V20H56V56H48V48H40V56H32V48H24V56H16V48H8V20H12V12H20Z" transform="translate(4 -4)" fill="#eaa1bb" clip-path="url(#body-0)"/>
-    <g class="eyes" style="animation-delay:0s"><path fill="#292537" d="M24 24H32V32H24ZM40 24H48V32H40Z"/></g>
-
-   </g>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-labelledby="name description" width="1600" height="250" viewBox="160 415 1600 250" shape-rendering="crispEdges">
+  <title id="name">LottaBots</title>
+  <desc id="description">The LottaBots wordmark formed by 416 colorful pixel bots.</desc>
+  <defs><g id="unit-0"><defs><clipPath id="body-0"><path d="M20 8H44V12H52V20H56V44H52V52H44V56H20V52H12V44H8V20H12V12H20Z"/></clipPath></defs><path d="M20 8H44V12H52V20H56V44H52V52H44V56H20V52H12V44H8V20H12V12H20Z" fill="#298dbc"/><g clip-path="url(#body-0)"><path d="M20 8H44V12H52V20H56V44H52V52H44V56H20V52H12V44H8V20H12V12H20Z" transform="translate(4 -4)" fill="#49a9d7"/></g><path fill="#302b32" d="M20 24H28V32H20ZM36 24H44V32H36Z"/></g>
+<g id="unit-1"><defs><clipPath id="body-1"><path d="M12 8H24V16H40V8H52V48H48V56H16V48H12Z"/></clipPath></defs><path d="M12 8H24V16H40V8H52V48H48V56H16V48H12Z" fill="#9070dc"/><g clip-path="url(#body-1)"><path d="M12 8H24V16H40V8H52V48H48V56H16V48H12Z" transform="translate(4 -4)" fill="#ad91f0"/></g><path fill="#302b32" d="M24 24H32V32H24ZM40 24H48V32H40Z"/></g>
+<g id="unit-2"><defs><clipPath id="body-2"><path d="M12 8H52V40H48V48H40V52H36V56H28V52H24V48H16V40H12Z"/></clipPath></defs><path d="M12 8H52V40H48V48H40V52H36V56H28V52H24V48H16V40H12Z" fill="#39a686"/><g clip-path="url(#body-2)"><path d="M12 8H52V40H48V48H40V52H36V56H28V52H24V48H16V40H12Z" transform="translate(4 -4)" fill="#60c8a5"/></g><path fill="#302b32" d="M16 28H20V24H24V28H28V32H24V28H20V32H16ZM36 28H40V24H44V28H48V32H44V28H40V32H36Z"/></g>
+<g id="unit-3"><defs><clipPath id="body-3"><path d="M20 8H44V12H52V20H56V56H48V48H40V56H32V48H24V56H16V48H8V20H12V12H20Z"/></clipPath></defs><path d="M20 8H44V12H52V20H56V56H48V48H40V56H32V48H24V56H16V48H8V20H12V12H20Z" fill="#dc6156"/><g clip-path="url(#body-3)"><path d="M20 8H44V12H52V20H56V56H48V48H40V56H32V48H24V56H16V48H8V20H12V12H20Z" transform="translate(4 -4)" fill="#ff7669"/></g><path fill="#302b32" d="M20 24H28V32H20ZM36 24H44V32H36Z"/></g>
+<g id="unit-4" transform="translate(4 0) scale(.875 1)"><defs><clipPath id="body-4"><path d="M12 16H20V8H32V12H44V8H52V20H60V40H56V48H48V52H16V48H8V40H4V24H12Z"/></clipPath></defs><path d="M12 16H20V8H32V12H44V8H52V20H60V40H56V48H48V52H16V48H8V40H4V24H12Z" fill="#da9043"/><g clip-path="url(#body-4)"><path d="M12 16H20V8H32V12H44V8H52V20H60V40H56V48H48V52H16V48H8V40H4V24H12Z" transform="translate(4 -4)" fill="#ffad55"/></g><path fill="#302b32" d="M20 28H28V32H20ZM36 24H44V32H36Z"/></g></defs>
+  <g transform="translate(198 438) scale(.390625)">
+    <use xlink:href="#unit-2" x="0" y="0"/>
+    <use xlink:href="#unit-4" x="51.2" y="0"/>
+    <use xlink:href="#unit-2" x="102.4" y="0"/>
+    <use xlink:href="#unit-1" x="0" y="51.2"/>
+    <use xlink:href="#unit-3" x="51.2" y="51.2"/>
+    <use xlink:href="#unit-4" x="102.4" y="51.2"/>
+    <use xlink:href="#unit-1" x="0" y="102.4"/>
+    <use xlink:href="#unit-0" x="51.2" y="102.4"/>
+    <use xlink:href="#unit-2" x="102.4" y="102.4"/>
+    <use xlink:href="#unit-0" x="0" y="153.6"/>
+    <use xlink:href="#unit-3" x="51.2" y="153.6"/>
+    <use xlink:href="#unit-2" x="102.4" y="153.6"/>
+    <use xlink:href="#unit-2" x="0" y="204.8"/>
+    <use xlink:href="#unit-0" x="51.2" y="204.8"/>
+    <use xlink:href="#unit-1" x="102.4" y="204.8"/>
+    <use xlink:href="#unit-1" x="0" y="256"/>
+    <use xlink:href="#unit-2" x="51.2" y="256"/>
+    <use xlink:href="#unit-4" x="102.4" y="256"/>
+    <use xlink:href="#unit-1" x="0" y="307.2"/>
+    <use xlink:href="#unit-0" x="51.2" y="307.2"/>
+    <use xlink:href="#unit-3" x="102.4" y="307.2"/>
+    <use xlink:href="#unit-4" x="0" y="358.4"/>
+    <use xlink:href="#unit-2" x="51.2" y="358.4"/>
+    <use xlink:href="#unit-2" x="102.4" y="358.4"/>
+    <use xlink:href="#unit-4" x="0" y="409.6"/>
+    <use xlink:href="#unit-1" x="51.2" y="409.6"/>
+    <use xlink:href="#unit-2" x="102.4" y="409.6"/>
+    <use xlink:href="#unit-4" x="153.6" y="409.6"/>
+    <use xlink:href="#unit-0" x="204.8" y="409.6"/>
+    <use xlink:href="#unit-4" x="256" y="409.6"/>
+    <use xlink:href="#unit-0" x="307.2" y="409.6"/>
+    <use xlink:href="#unit-3" x="358.4" y="409.6"/>
+    <use xlink:href="#unit-0" x="0" y="460.8"/>
+    <use xlink:href="#unit-2" x="51.2" y="460.8"/>
+    <use xlink:href="#unit-3" x="102.4" y="460.8"/>
+    <use xlink:href="#unit-1" x="153.6" y="460.8"/>
+    <use xlink:href="#unit-3" x="204.8" y="460.8"/>
+    <use xlink:href="#unit-0" x="256" y="460.8"/>
+    <use xlink:href="#unit-2" x="307.2" y="460.8"/>
+    <use xlink:href="#unit-0" x="358.4" y="460.8"/>
+    <use xlink:href="#unit-2" x="563.2" y="102.4"/>
+    <use xlink:href="#unit-4" x="614.4" y="102.4"/>
+    <use xlink:href="#unit-1" x="665.6" y="102.4"/>
+    <use xlink:href="#unit-3" x="716.8" y="102.4"/>
+    <use xlink:href="#unit-0" x="768" y="102.4"/>
+    <use xlink:href="#unit-0" x="512" y="153.6"/>
+    <use xlink:href="#unit-1" x="563.2" y="153.6"/>
+    <use xlink:href="#unit-2" x="614.4" y="153.6"/>
+    <use xlink:href="#unit-4" x="665.6" y="153.6"/>
+    <use xlink:href="#unit-3" x="716.8" y="153.6"/>
+    <use xlink:href="#unit-1" x="768" y="153.6"/>
+    <use xlink:href="#unit-2" x="819.2" y="153.6"/>
+    <use xlink:href="#unit-3" x="460.8" y="204.8"/>
+    <use xlink:href="#unit-1" x="512" y="204.8"/>
+    <use xlink:href="#unit-3" x="563.2" y="204.8"/>
+    <use xlink:href="#unit-3" x="768" y="204.8"/>
+    <use xlink:href="#unit-1" x="819.2" y="204.8"/>
+    <use xlink:href="#unit-2" x="870.4" y="204.8"/>
+    <use xlink:href="#unit-2" x="460.8" y="256"/>
+    <use xlink:href="#unit-0" x="512" y="256"/>
+    <use xlink:href="#unit-3" x="563.2" y="256"/>
+    <use xlink:href="#unit-2" x="768" y="256"/>
+    <use xlink:href="#unit-0" x="819.2" y="256"/>
+    <use xlink:href="#unit-4" x="870.4" y="256"/>
+    <use xlink:href="#unit-0" x="460.8" y="307.2"/>
+    <use xlink:href="#unit-3" x="512" y="307.2"/>
+    <use xlink:href="#unit-2" x="563.2" y="307.2"/>
+    <use xlink:href="#unit-3" x="768" y="307.2"/>
+    <use xlink:href="#unit-1" x="819.2" y="307.2"/>
+    <use xlink:href="#unit-3" x="870.4" y="307.2"/>
+    <use xlink:href="#unit-2" x="460.8" y="358.4"/>
+    <use xlink:href="#unit-1" x="512" y="358.4"/>
+    <use xlink:href="#unit-0" x="563.2" y="358.4"/>
+    <use xlink:href="#unit-1" x="768" y="358.4"/>
+    <use xlink:href="#unit-2" x="819.2" y="358.4"/>
+    <use xlink:href="#unit-0" x="870.4" y="358.4"/>
+    <use xlink:href="#unit-1" x="512" y="409.6"/>
+    <use xlink:href="#unit-4" x="563.2" y="409.6"/>
+    <use xlink:href="#unit-4" x="614.4" y="409.6"/>
+    <use xlink:href="#unit-4" x="665.6" y="409.6"/>
+    <use xlink:href="#unit-0" x="716.8" y="409.6"/>
+    <use xlink:href="#unit-2" x="768" y="409.6"/>
+    <use xlink:href="#unit-4" x="819.2" y="409.6"/>
+    <use xlink:href="#unit-0" x="563.2" y="460.8"/>
+    <use xlink:href="#unit-3" x="614.4" y="460.8"/>
+    <use xlink:href="#unit-4" x="665.6" y="460.8"/>
+    <use xlink:href="#unit-4" x="716.8" y="460.8"/>
+    <use xlink:href="#unit-0" x="768" y="460.8"/>
+    <use xlink:href="#unit-4" x="1075.2" y="0"/>
+    <use xlink:href="#unit-2" x="1126.4" y="0"/>
+    <use xlink:href="#unit-0" x="1024" y="51.2"/>
+    <use xlink:href="#unit-4" x="1075.2" y="51.2"/>
+    <use xlink:href="#unit-2" x="1126.4" y="51.2"/>
+    <use xlink:href="#unit-3" x="972.8" y="102.4"/>
+    <use xlink:href="#unit-3" x="1024" y="102.4"/>
+    <use xlink:href="#unit-1" x="1075.2" y="102.4"/>
+    <use xlink:href="#unit-4" x="1126.4" y="102.4"/>
+    <use xlink:href="#unit-1" x="1177.6" y="102.4"/>
+    <use xlink:href="#unit-3" x="1228.8" y="102.4"/>
+    <use xlink:href="#unit-3" x="972.8" y="153.6"/>
+    <use xlink:href="#unit-3" x="1024" y="153.6"/>
+    <use xlink:href="#unit-4" x="1075.2" y="153.6"/>
+    <use xlink:href="#unit-2" x="1126.4" y="153.6"/>
+    <use xlink:href="#unit-4" x="1177.6" y="153.6"/>
+    <use xlink:href="#unit-0" x="1228.8" y="153.6"/>
+    <use xlink:href="#unit-4" x="1024" y="204.8"/>
+    <use xlink:href="#unit-3" x="1075.2" y="204.8"/>
+    <use xlink:href="#unit-3" x="1126.4" y="204.8"/>
+    <use xlink:href="#unit-2" x="1024" y="256"/>
+    <use xlink:href="#unit-4" x="1075.2" y="256"/>
+    <use xlink:href="#unit-3" x="1126.4" y="256"/>
+    <use xlink:href="#unit-2" x="1024" y="307.2"/>
+    <use xlink:href="#unit-4" x="1075.2" y="307.2"/>
+    <use xlink:href="#unit-2" x="1126.4" y="307.2"/>
+    <use xlink:href="#unit-3" x="1024" y="358.4"/>
+    <use xlink:href="#unit-1" x="1075.2" y="358.4"/>
+    <use xlink:href="#unit-4" x="1126.4" y="358.4"/>
+    <use xlink:href="#unit-2" x="1024" y="409.6"/>
+    <use xlink:href="#unit-4" x="1075.2" y="409.6"/>
+    <use xlink:href="#unit-3" x="1126.4" y="409.6"/>
+    <use xlink:href="#unit-0" x="1177.6" y="409.6"/>
+    <use xlink:href="#unit-2" x="1228.8" y="409.6"/>
+    <use xlink:href="#unit-1" x="1075.2" y="460.8"/>
+    <use xlink:href="#unit-1" x="1126.4" y="460.8"/>
+    <use xlink:href="#unit-1" x="1177.6" y="460.8"/>
+    <use xlink:href="#unit-0" x="1228.8" y="460.8"/>
+    <use xlink:href="#unit-0" x="1433.6" y="0"/>
+    <use xlink:href="#unit-3" x="1484.8" y="0"/>
+    <use xlink:href="#unit-2" x="1382.4" y="51.2"/>
+    <use xlink:href="#unit-3" x="1433.6" y="51.2"/>
+    <use xlink:href="#unit-3" x="1484.8" y="51.2"/>
+    <use xlink:href="#unit-1" x="1331.2" y="102.4"/>
+    <use xlink:href="#unit-0" x="1382.4" y="102.4"/>
+    <use xlink:href="#unit-4" x="1433.6" y="102.4"/>
+    <use xlink:href="#unit-0" x="1484.8" y="102.4"/>
+    <use xlink:href="#unit-3" x="1536" y="102.4"/>
+    <use xlink:href="#unit-4" x="1587.2" y="102.4"/>
+    <use xlink:href="#unit-0" x="1331.2" y="153.6"/>
+    <use xlink:href="#unit-2" x="1382.4" y="153.6"/>
+    <use xlink:href="#unit-2" x="1433.6" y="153.6"/>
+    <use xlink:href="#unit-3" x="1484.8" y="153.6"/>
+    <use xlink:href="#unit-1" x="1536" y="153.6"/>
+    <use xlink:href="#unit-3" x="1587.2" y="153.6"/>
+    <use xlink:href="#unit-2" x="1382.4" y="204.8"/>
+    <use xlink:href="#unit-1" x="1433.6" y="204.8"/>
+    <use xlink:href="#unit-2" x="1484.8" y="204.8"/>
+    <use xlink:href="#unit-1" x="1382.4" y="256"/>
+    <use xlink:href="#unit-0" x="1433.6" y="256"/>
+    <use xlink:href="#unit-3" x="1484.8" y="256"/>
+    <use xlink:href="#unit-4" x="1382.4" y="307.2"/>
+    <use xlink:href="#unit-0" x="1433.6" y="307.2"/>
+    <use xlink:href="#unit-1" x="1484.8" y="307.2"/>
+    <use xlink:href="#unit-1" x="1382.4" y="358.4"/>
+    <use xlink:href="#unit-1" x="1433.6" y="358.4"/>
+    <use xlink:href="#unit-3" x="1484.8" y="358.4"/>
+    <use xlink:href="#unit-3" x="1382.4" y="409.6"/>
+    <use xlink:href="#unit-0" x="1433.6" y="409.6"/>
+    <use xlink:href="#unit-2" x="1484.8" y="409.6"/>
+    <use xlink:href="#unit-4" x="1536" y="409.6"/>
+    <use xlink:href="#unit-1" x="1587.2" y="409.6"/>
+    <use xlink:href="#unit-0" x="1433.6" y="460.8"/>
+    <use xlink:href="#unit-2" x="1484.8" y="460.8"/>
+    <use xlink:href="#unit-0" x="1536" y="460.8"/>
+    <use xlink:href="#unit-4" x="1587.2" y="460.8"/>
+    <use xlink:href="#unit-1" x="1740.8" y="102.4"/>
+    <use xlink:href="#unit-3" x="1792" y="102.4"/>
+    <use xlink:href="#unit-0" x="1843.2" y="102.4"/>
+    <use xlink:href="#unit-4" x="1894.4" y="102.4"/>
+    <use xlink:href="#unit-0" x="1945.6" y="102.4"/>
+    <use xlink:href="#unit-3" x="1996.8" y="102.4"/>
+    <use xlink:href="#unit-3" x="1740.8" y="153.6"/>
+    <use xlink:href="#unit-4" x="1792" y="153.6"/>
+    <use xlink:href="#unit-0" x="1843.2" y="153.6"/>
+    <use xlink:href="#unit-0" x="1894.4" y="153.6"/>
+    <use xlink:href="#unit-3" x="1945.6" y="153.6"/>
+    <use xlink:href="#unit-0" x="1996.8" y="153.6"/>
+    <use xlink:href="#unit-2" x="2048" y="153.6"/>
+    <use xlink:href="#unit-0" x="1945.6" y="204.8"/>
+    <use xlink:href="#unit-3" x="1996.8" y="204.8"/>
+    <use xlink:href="#unit-0" x="2048" y="204.8"/>
+    <use xlink:href="#unit-0" x="1740.8" y="256"/>
+    <use xlink:href="#unit-2" x="1792" y="256"/>
+    <use xlink:href="#unit-4" x="1843.2" y="256"/>
+    <use xlink:href="#unit-0" x="1894.4" y="256"/>
+    <use xlink:href="#unit-1" x="1945.6" y="256"/>
+    <use xlink:href="#unit-3" x="1996.8" y="256"/>
+    <use xlink:href="#unit-1" x="2048" y="256"/>
+    <use xlink:href="#unit-0" x="1689.6" y="307.2"/>
+    <use xlink:href="#unit-1" x="1740.8" y="307.2"/>
+    <use xlink:href="#unit-4" x="1792" y="307.2"/>
+    <use xlink:href="#unit-2" x="1945.6" y="307.2"/>
+    <use xlink:href="#unit-0" x="1996.8" y="307.2"/>
+    <use xlink:href="#unit-2" x="2048" y="307.2"/>
+    <use xlink:href="#unit-4" x="1689.6" y="358.4"/>
+    <use xlink:href="#unit-2" x="1740.8" y="358.4"/>
+    <use xlink:href="#unit-3" x="1792" y="358.4"/>
+    <use xlink:href="#unit-3" x="1945.6" y="358.4"/>
+    <use xlink:href="#unit-4" x="1996.8" y="358.4"/>
+    <use xlink:href="#unit-4" x="2048" y="358.4"/>
+    <use xlink:href="#unit-3" x="1689.6" y="409.6"/>
+    <use xlink:href="#unit-1" x="1740.8" y="409.6"/>
+    <use xlink:href="#unit-4" x="1792" y="409.6"/>
+    <use xlink:href="#unit-1" x="1843.2" y="409.6"/>
+    <use xlink:href="#unit-4" x="1894.4" y="409.6"/>
+    <use xlink:href="#unit-4" x="1945.6" y="409.6"/>
+    <use xlink:href="#unit-1" x="1996.8" y="409.6"/>
+    <use xlink:href="#unit-1" x="2048" y="409.6"/>
+    <use xlink:href="#unit-2" x="1740.8" y="460.8"/>
+    <use xlink:href="#unit-3" x="1792" y="460.8"/>
+    <use xlink:href="#unit-3" x="1843.2" y="460.8"/>
+    <use xlink:href="#unit-2" x="1894.4" y="460.8"/>
+    <use xlink:href="#unit-2" x="1996.8" y="460.8"/>
+    <use xlink:href="#unit-3" x="2048" y="460.8"/>
+    <use xlink:href="#unit-3" x="2150.4" y="0"/>
+    <use xlink:href="#unit-2" x="2201.6" y="0"/>
+    <use xlink:href="#unit-1" x="2252.8" y="0"/>
+    <use xlink:href="#unit-2" x="2304" y="0"/>
+    <use xlink:href="#unit-2" x="2355.2" y="0"/>
+    <use xlink:href="#unit-4" x="2406.4" y="0"/>
+    <use xlink:href="#unit-1" x="2457.6" y="0"/>
+    <use xlink:href="#unit-0" x="2150.4" y="51.2"/>
+    <use xlink:href="#unit-3" x="2201.6" y="51.2"/>
+    <use xlink:href="#unit-4" x="2252.8" y="51.2"/>
+    <use xlink:href="#unit-2" x="2304" y="51.2"/>
+    <use xlink:href="#unit-0" x="2355.2" y="51.2"/>
+    <use xlink:href="#unit-2" x="2406.4" y="51.2"/>
+    <use xlink:href="#unit-1" x="2457.6" y="51.2"/>
+    <use xlink:href="#unit-4" x="2508.8" y="51.2"/>
+    <use xlink:href="#unit-2" x="2150.4" y="102.4"/>
+    <use xlink:href="#unit-4" x="2201.6" y="102.4"/>
+    <use xlink:href="#unit-3" x="2252.8" y="102.4"/>
+    <use xlink:href="#unit-2" x="2406.4" y="102.4"/>
+    <use xlink:href="#unit-1" x="2457.6" y="102.4"/>
+    <use xlink:href="#unit-1" x="2508.8" y="102.4"/>
+    <use xlink:href="#unit-3" x="2150.4" y="153.6"/>
+    <use xlink:href="#unit-0" x="2201.6" y="153.6"/>
+    <use xlink:href="#unit-1" x="2252.8" y="153.6"/>
+    <use xlink:href="#unit-0" x="2406.4" y="153.6"/>
+    <use xlink:href="#unit-0" x="2457.6" y="153.6"/>
+    <use xlink:href="#unit-0" x="2508.8" y="153.6"/>
+    <use xlink:href="#unit-0" x="2150.4" y="204.8"/>
+    <use xlink:href="#unit-3" x="2201.6" y="204.8"/>
+    <use xlink:href="#unit-3" x="2252.8" y="204.8"/>
+    <use xlink:href="#unit-4" x="2304" y="204.8"/>
+    <use xlink:href="#unit-3" x="2355.2" y="204.8"/>
+    <use xlink:href="#unit-2" x="2406.4" y="204.8"/>
+    <use xlink:href="#unit-0" x="2457.6" y="204.8"/>
+    <use xlink:href="#unit-1" x="2508.8" y="204.8"/>
+    <use xlink:href="#unit-3" x="2150.4" y="256"/>
+    <use xlink:href="#unit-1" x="2201.6" y="256"/>
+    <use xlink:href="#unit-0" x="2252.8" y="256"/>
+    <use xlink:href="#unit-3" x="2304" y="256"/>
+    <use xlink:href="#unit-4" x="2355.2" y="256"/>
+    <use xlink:href="#unit-3" x="2406.4" y="256"/>
+    <use xlink:href="#unit-4" x="2457.6" y="256"/>
+    <use xlink:href="#unit-0" x="2508.8" y="256"/>
+    <use xlink:href="#unit-4" x="2560" y="256"/>
+    <use xlink:href="#unit-2" x="2150.4" y="307.2"/>
+    <use xlink:href="#unit-0" x="2201.6" y="307.2"/>
+    <use xlink:href="#unit-0" x="2252.8" y="307.2"/>
+    <use xlink:href="#unit-2" x="2457.6" y="307.2"/>
+    <use xlink:href="#unit-2" x="2508.8" y="307.2"/>
+    <use xlink:href="#unit-3" x="2560" y="307.2"/>
+    <use xlink:href="#unit-2" x="2150.4" y="358.4"/>
+    <use xlink:href="#unit-4" x="2201.6" y="358.4"/>
+    <use xlink:href="#unit-2" x="2252.8" y="358.4"/>
+    <use xlink:href="#unit-2" x="2457.6" y="358.4"/>
+    <use xlink:href="#unit-2" x="2508.8" y="358.4"/>
+    <use xlink:href="#unit-1" x="2560" y="358.4"/>
+    <use xlink:href="#unit-2" x="2150.4" y="409.6"/>
+    <use xlink:href="#unit-0" x="2201.6" y="409.6"/>
+    <use xlink:href="#unit-4" x="2252.8" y="409.6"/>
+    <use xlink:href="#unit-2" x="2304" y="409.6"/>
+    <use xlink:href="#unit-2" x="2355.2" y="409.6"/>
+    <use xlink:href="#unit-0" x="2406.4" y="409.6"/>
+    <use xlink:href="#unit-3" x="2457.6" y="409.6"/>
+    <use xlink:href="#unit-4" x="2508.8" y="409.6"/>
+    <use xlink:href="#unit-0" x="2560" y="409.6"/>
+    <use xlink:href="#unit-4" x="2150.4" y="460.8"/>
+    <use xlink:href="#unit-4" x="2201.6" y="460.8"/>
+    <use xlink:href="#unit-2" x="2252.8" y="460.8"/>
+    <use xlink:href="#unit-4" x="2304" y="460.8"/>
+    <use xlink:href="#unit-3" x="2355.2" y="460.8"/>
+    <use xlink:href="#unit-0" x="2406.4" y="460.8"/>
+    <use xlink:href="#unit-2" x="2457.6" y="460.8"/>
+    <use xlink:href="#unit-2" x="2508.8" y="460.8"/>
+    <use xlink:href="#unit-4" x="2764.8" y="102.4"/>
+    <use xlink:href="#unit-1" x="2816" y="102.4"/>
+    <use xlink:href="#unit-2" x="2867.2" y="102.4"/>
+    <use xlink:href="#unit-4" x="2918.4" y="102.4"/>
+    <use xlink:href="#unit-1" x="2969.6" y="102.4"/>
+    <use xlink:href="#unit-3" x="2713.6" y="153.6"/>
+    <use xlink:href="#unit-2" x="2764.8" y="153.6"/>
+    <use xlink:href="#unit-2" x="2816" y="153.6"/>
+    <use xlink:href="#unit-1" x="2867.2" y="153.6"/>
+    <use xlink:href="#unit-3" x="2918.4" y="153.6"/>
+    <use xlink:href="#unit-4" x="2969.6" y="153.6"/>
+    <use xlink:href="#unit-3" x="3020.8" y="153.6"/>
+    <use xlink:href="#unit-1" x="2662.4" y="204.8"/>
+    <use xlink:href="#unit-0" x="2713.6" y="204.8"/>
+    <use xlink:href="#unit-3" x="2764.8" y="204.8"/>
+    <use xlink:href="#unit-3" x="2969.6" y="204.8"/>
+    <use xlink:href="#unit-3" x="3020.8" y="204.8"/>
+    <use xlink:href="#unit-1" x="3072" y="204.8"/>
+    <use xlink:href="#unit-0" x="2662.4" y="256"/>
+    <use xlink:href="#unit-3" x="2713.6" y="256"/>
+    <use xlink:href="#unit-2" x="2764.8" y="256"/>
+    <use xlink:href="#unit-4" x="2969.6" y="256"/>
+    <use xlink:href="#unit-4" x="3020.8" y="256"/>
+    <use xlink:href="#unit-0" x="3072" y="256"/>
+    <use xlink:href="#unit-1" x="2662.4" y="307.2"/>
+    <use xlink:href="#unit-0" x="2713.6" y="307.2"/>
+    <use xlink:href="#unit-0" x="2764.8" y="307.2"/>
+    <use xlink:href="#unit-0" x="2969.6" y="307.2"/>
+    <use xlink:href="#unit-2" x="3020.8" y="307.2"/>
+    <use xlink:href="#unit-4" x="3072" y="307.2"/>
+    <use xlink:href="#unit-4" x="2662.4" y="358.4"/>
+    <use xlink:href="#unit-1" x="2713.6" y="358.4"/>
+    <use xlink:href="#unit-4" x="2764.8" y="358.4"/>
+    <use xlink:href="#unit-4" x="2969.6" y="358.4"/>
+    <use xlink:href="#unit-2" x="3020.8" y="358.4"/>
+    <use xlink:href="#unit-4" x="3072" y="358.4"/>
+    <use xlink:href="#unit-2" x="2713.6" y="409.6"/>
+    <use xlink:href="#unit-4" x="2764.8" y="409.6"/>
+    <use xlink:href="#unit-1" x="2816" y="409.6"/>
+    <use xlink:href="#unit-4" x="2867.2" y="409.6"/>
+    <use xlink:href="#unit-2" x="2918.4" y="409.6"/>
+    <use xlink:href="#unit-3" x="2969.6" y="409.6"/>
+    <use xlink:href="#unit-0" x="3020.8" y="409.6"/>
+    <use xlink:href="#unit-4" x="2764.8" y="460.8"/>
+    <use xlink:href="#unit-4" x="2816" y="460.8"/>
+    <use xlink:href="#unit-3" x="2867.2" y="460.8"/>
+    <use xlink:href="#unit-3" x="2918.4" y="460.8"/>
+    <use xlink:href="#unit-3" x="2969.6" y="460.8"/>
+    <use xlink:href="#unit-2" x="3276.8" y="0"/>
+    <use xlink:href="#unit-2" x="3328" y="0"/>
+    <use xlink:href="#unit-1" x="3225.6" y="51.2"/>
+    <use xlink:href="#unit-4" x="3276.8" y="51.2"/>
+    <use xlink:href="#unit-4" x="3328" y="51.2"/>
+    <use xlink:href="#unit-3" x="3174.4" y="102.4"/>
+    <use xlink:href="#unit-2" x="3225.6" y="102.4"/>
+    <use xlink:href="#unit-3" x="3276.8" y="102.4"/>
+    <use xlink:href="#unit-4" x="3328" y="102.4"/>
+    <use xlink:href="#unit-4" x="3379.2" y="102.4"/>
+    <use xlink:href="#unit-0" x="3430.4" y="102.4"/>
+    <use xlink:href="#unit-4" x="3174.4" y="153.6"/>
+    <use xlink:href="#unit-2" x="3225.6" y="153.6"/>
+    <use xlink:href="#unit-2" x="3276.8" y="153.6"/>
+    <use xlink:href="#unit-0" x="3328" y="153.6"/>
+    <use xlink:href="#unit-4" x="3379.2" y="153.6"/>
+    <use xlink:href="#unit-1" x="3430.4" y="153.6"/>
+    <use xlink:href="#unit-4" x="3225.6" y="204.8"/>
+    <use xlink:href="#unit-0" x="3276.8" y="204.8"/>
+    <use xlink:href="#unit-3" x="3328" y="204.8"/>
+    <use xlink:href="#unit-3" x="3225.6" y="256"/>
+    <use xlink:href="#unit-0" x="3276.8" y="256"/>
+    <use xlink:href="#unit-2" x="3328" y="256"/>
+    <use xlink:href="#unit-4" x="3225.6" y="307.2"/>
+    <use xlink:href="#unit-4" x="3276.8" y="307.2"/>
+    <use xlink:href="#unit-3" x="3328" y="307.2"/>
+    <use xlink:href="#unit-1" x="3225.6" y="358.4"/>
+    <use xlink:href="#unit-4" x="3276.8" y="358.4"/>
+    <use xlink:href="#unit-4" x="3328" y="358.4"/>
+    <use xlink:href="#unit-1" x="3225.6" y="409.6"/>
+    <use xlink:href="#unit-2" x="3276.8" y="409.6"/>
+    <use xlink:href="#unit-1" x="3328" y="409.6"/>
+    <use xlink:href="#unit-3" x="3379.2" y="409.6"/>
+    <use xlink:href="#unit-1" x="3430.4" y="409.6"/>
+    <use xlink:href="#unit-2" x="3276.8" y="460.8"/>
+    <use xlink:href="#unit-2" x="3328" y="460.8"/>
+    <use xlink:href="#unit-4" x="3379.2" y="460.8"/>
+    <use xlink:href="#unit-4" x="3430.4" y="460.8"/>
+    <use xlink:href="#unit-3" x="3584" y="102.4"/>
+    <use xlink:href="#unit-0" x="3635.2" y="102.4"/>
+    <use xlink:href="#unit-3" x="3686.4" y="102.4"/>
+    <use xlink:href="#unit-0" x="3737.6" y="102.4"/>
+    <use xlink:href="#unit-3" x="3788.8" y="102.4"/>
+    <use xlink:href="#unit-0" x="3840" y="102.4"/>
+    <use xlink:href="#unit-2" x="3532.8" y="153.6"/>
+    <use xlink:href="#unit-2" x="3584" y="153.6"/>
+    <use xlink:href="#unit-1" x="3635.2" y="153.6"/>
+    <use xlink:href="#unit-1" x="3686.4" y="153.6"/>
+    <use xlink:href="#unit-1" x="3737.6" y="153.6"/>
+    <use xlink:href="#unit-3" x="3788.8" y="153.6"/>
+    <use xlink:href="#unit-4" x="3840" y="153.6"/>
+    <use xlink:href="#unit-1" x="3532.8" y="204.8"/>
+    <use xlink:href="#unit-1" x="3584" y="204.8"/>
+    <use xlink:href="#unit-2" x="3635.2" y="204.8"/>
+    <use xlink:href="#unit-3" x="3532.8" y="256"/>
+    <use xlink:href="#unit-0" x="3584" y="256"/>
+    <use xlink:href="#unit-4" x="3635.2" y="256"/>
+    <use xlink:href="#unit-3" x="3686.4" y="256"/>
+    <use xlink:href="#unit-2" x="3737.6" y="256"/>
+    <use xlink:href="#unit-1" x="3788.8" y="256"/>
+    <use xlink:href="#unit-1" x="3584" y="307.2"/>
+    <use xlink:href="#unit-0" x="3635.2" y="307.2"/>
+    <use xlink:href="#unit-0" x="3686.4" y="307.2"/>
+    <use xlink:href="#unit-3" x="3737.6" y="307.2"/>
+    <use xlink:href="#unit-4" x="3788.8" y="307.2"/>
+    <use xlink:href="#unit-0" x="3840" y="307.2"/>
+    <use xlink:href="#unit-2" x="3737.6" y="358.4"/>
+    <use xlink:href="#unit-2" x="3788.8" y="358.4"/>
+    <use xlink:href="#unit-4" x="3840" y="358.4"/>
+    <use xlink:href="#unit-3" x="3532.8" y="409.6"/>
+    <use xlink:href="#unit-0" x="3584" y="409.6"/>
+    <use xlink:href="#unit-1" x="3635.2" y="409.6"/>
+    <use xlink:href="#unit-3" x="3686.4" y="409.6"/>
+    <use xlink:href="#unit-2" x="3737.6" y="409.6"/>
+    <use xlink:href="#unit-0" x="3788.8" y="409.6"/>
+    <use xlink:href="#unit-3" x="3840" y="409.6"/>
+    <use xlink:href="#unit-4" x="3532.8" y="460.8"/>
+    <use xlink:href="#unit-1" x="3584" y="460.8"/>
+    <use xlink:href="#unit-2" x="3635.2" y="460.8"/>
+    <use xlink:href="#unit-2" x="3686.4" y="460.8"/>
+    <use xlink:href="#unit-2" x="3737.6" y="460.8"/>
+    <use xlink:href="#unit-0" x="3788.8" y="460.8"/>
   </g>
- </g>
-  <g transform="translate(868 73)">
-  <ellipse cx="64" cy="137" rx="43" ry="5" fill="#060610"/>
-  <g class="bob" style="animation-delay:1.35s">
-   <g transform="scale(2)">
-    <clipPath id="body-1"><path d="M12 8H24V16H40V8H52V48H48V56H16V48H12Z"/></clipPath>
-    <path d="M12 8H24V16H40V8H52V48H48V56H16V48H12Z" fill="#a28dd1"/>
-    <path d="M12 8H24V16H40V8H52V48H48V56H16V48H12Z" transform="translate(4 -4)" fill="#b49be8" clip-path="url(#body-1)"/>
-    <g class="eyes" style="animation-delay:1.35s"><path fill="#292537" d="M20 24H28V32H20ZM36 24H44V32H36Z"/></g>
-    <path d="M17 24H31V37H17ZM35 24H49V37H35ZM31 29H35" stroke="#292537" stroke-width="3" fill="none"/>
-   </g>
-  </g>
- </g>
-  <g transform="translate(1102 73)">
-  <ellipse cx="64" cy="137" rx="43" ry="5" fill="#060610"/>
-  <g class="bob" style="animation-delay:2.7s">
-   <g transform="scale(2)">
-    <clipPath id="body-2"><path d="M12 8H52V40H48V48H40V52H36V56H28V52H24V48H16V40H12Z"/></clipPath>
-    <path d="M12 8H52V40H48V48H40V52H36V56H28V52H24V48H16V40H12Z" fill="#84b8a1"/>
-    <path d="M12 8H52V40H48V48H40V52H36V56H28V52H24V48H16V40H12Z" transform="translate(4 -4)" fill="#93ccb1" clip-path="url(#body-2)"/>
-    <g class="eyes" style="animation-delay:2.7s"><path fill="#292537" d="M16 28H20V24H24V28H28V32H24V28H20V32H16ZM36 28H40V24H44V28H48V32H44V28H40V32H36Z"/></g>
-
-   </g>
-  </g>
- </g>
-  <g class="done"><path fill="#efe9ff" d="M1194 30H1244V68H1207L1194 80Z"/><path d="M1207 49L1216 57L1231 40" fill="none" stroke="#2f7854" stroke-width="5"/></g>
- </g>
 </svg>
