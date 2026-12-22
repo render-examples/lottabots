@@ -11,9 +11,11 @@
   <a href="#ai-setup-prompt">AI setup prompt</a>
 </p>
 
-LottaBots gives each teammate a private Bot Hub. Create bots with their own instructions, tools and files, then share individual bots with coworkers. Each bot runs tasks in its own [Render Sandbox](https://render.com/docs/sandboxes).
+**Self-host an AI workspace for your team on Render.**
 
-Connect **OpenAI, Anthropic, Gemini and OpenRouter** in the same workspace. Choose a default for the team and give individual bots a different model when they need one.
+Everyone on your team gets a private Bot Hub. Create bots with their own instructions, choose which tools they can use and share individual bots with teammates. Each bot has [its own computer](https://render.com/docs/sandboxes) where it can browse the web, run code and work with files.
+
+Bring your own models from OpenAI, Anthropic, Gemini and OpenRouter. Set a team default or choose a different model for each bot.
 
 [Setup steps](#deploy-on-render) · [Take a tour](#take-a-tour) · [Model providers](#choose-a-model-provider) · [Installation guide](docs/install.md)
 
@@ -21,26 +23,30 @@ Connect **OpenAI, Anthropic, Gemini and OpenRouter** in the same workspace. Choo
 
 ## Deploy on Render
 
-The default Blueprint costs about [**$63 per month in fixed infrastructure**](docs/install.md#what-runs-in-your-account) in Oregon, plus usage and any workspace subscription. You’ll need GitHub, a Render workspace with Workflows and Sandboxes, and access to one model provider.
+You’ll need a GitHub account, a Render workspace with Workflows and Sandboxes, and access to a model provider.
 
-1. **[Create one Render API key](docs/install.md#render-api-key-permissions)** for the workspace. Include **Services → Read** so setup can find the environment for you.
-2. **[Deploy the GitHub template](https://render.com/deploy-template/api/github/start?template_repo=lottabots).** Enter the key once as `RENDER_API_KEY` on `lottabots-tasks`. If you don’t see the field, [start from New → Blueprint](docs/install.md#1-deploy-the-github-template) before syncing.
-3. **[Create your account](docs/install.md#2-create-the-owner-account).** Copy `SETUP_CODE` from **lottabots-team → Environment** in Render. Open **lottabots-app**, enter the code and save your personal sign-in key. Choose **Skip team setup** if you’re starting solo.
-4. **[Connect one provider](#choose-a-model-provider).** Open **Team settings → Model providers** in the Bot Hub sidebar. You can leave setup and come back here at any time.
-5. **Choose the team default** and select **Finish setup**. This lets everyone on the team run bots and incur charges. Review the first draft message and send it when you’re ready.
+In Oregon, the default Blueprint costs about [**$63 per month**](docs/install.md#what-runs-in-your-account) for fixed resources. That estimate excludes usage charges, model calls and any workspace subscription.
+
+1. **[Create a Render API key](docs/install.md#render-api-key-permissions)** for your workspace. Include **Services → Read** so LottaBots can find your Render environment.
+2. **[Deploy the GitHub template](https://render.com/deploy-template/api/github/start?template_repo=lottabots).** Enter the key once as `RENDER_API_KEY` on `lottabots-tasks`. If the field is missing, [start from New → Blueprint](docs/install.md#1-deploy-the-github-template) before syncing.
+3. **[Create your owner account](docs/install.md#2-create-the-owner-account).** In Render, copy `SETUP_CODE` from **lottabots-team → Environment**. Open **lottabots-app** and enter the code and your name. If you’re starting solo, choose **Skip team setup**. Save your personal sign-in key in a password manager.
+4. **[Connect a model provider](#choose-a-model-provider).** Provider setup opens when you create a team. If you skipped that step, open **Team settings → Model providers** in the Bot Hub sidebar.
+5. **Choose the team’s default model.** Review the costs. Selecting **Finish setup** lets anyone on the team run bots and incur charges.
+
+Open your starter bot, review the draft message and send it to check that the bot replies.
 
 <details>
 <summary>Preview the setup screens</summary>
 
-**Pick your first provider.** You can add others later.
+Choose your first provider. You can add others later.
 
 ![Team settings shows four provider choices and Skip for now.](docs/media/install.png)
 
-**Using an Anthropic API key?** Choose **Anthropic → Use an API key in Render**. Save `ANTHROPIC_API_KEY` on the linked Workflow in Render. Return to LottaBots and select **Release and check connection**. LottaBots sets the authentication mode and verifies access.
+For an Anthropic API key, choose **Anthropic → Use an API key in Render**. Save `ANTHROPIC_API_KEY` under **lottabots-tasks → Environment** in Render. Back in LottaBots, select **Release and check connection**. LottaBots sets the authentication mode, releases the Workflow and checks access.
 
 ![Connect Anthropic with a link to the Workflow environment and a Release and check connection button.](docs/media/anthropic-api-key.png)
 
-**Choose a default.** Review the usage notice before enabling replies for the whole team.
+Select the model your bots will use by default.
 
 ![Team default selection with Finish setup and Do this later.](docs/media/enable-tasks.png)
 
@@ -50,7 +56,7 @@ The default Blueprint costs about [**$63 per month in fixed infrastructure**](do
 
 ### AI setup prompt
 
-Paste this prompt into Codex, Claude Code or Cursor for help deploying LottaBots on Render.
+Paste this into Codex, Claude Code or Cursor to walk through setup on Render.
 
 ```text
 Deploy LottaBots to my Render workspace using this GitHub template
@@ -76,22 +82,22 @@ choose the team default, and verify that my first bot replies.
 | Gemini | [Save a team key](docs/install.md#shared-tools-for-gemini-and-openrouter) and test a model. |
 | OpenRouter | [Save a team key](docs/install.md#shared-tools-for-gemini-and-openrouter) and test a model. Bots use the provider route that passed. |
 
-The Blueprint sets up a [private vault](docs/install.md#private-vault) for Gemini and OpenRouter. Your browser encrypts the key before sending it. The app briefly decrypts it to store it in the vault. Teammates can use the provider without seeing its key.
+For Gemini and OpenRouter, your browser encrypts the team key before sending it to LottaBots. The app decrypts it in memory and saves it in a [private vault](docs/install.md#private-vault). Teammates can use the provider without seeing the key.
 
-To use **multiple models**, open **Team settings → Model providers**. Choose **Add provider** to connect more providers, then **View models** to see the choices for each one. **Refresh** checks the list without changing the team default.
+Under **Team settings → Model providers**, use **Add provider** to connect a new provider or **View models** to see what’s available. **Refresh** updates the list without changing the team default.
 
 ![Gemini is the team default. OpenRouter is also connected and its model list is expanded.](docs/media/providers.png)
 
-For Gemini and OpenRouter, **Test and connect** can send up to three billable model requests. **Verified** means you can select **Connect** to [reuse a recent test](docs/install.md#reuse-a-model-test) without a new model prompt. **Connected** models are ready to use in Bot settings.
+For Gemini and OpenRouter, **Test and connect** can send up to three billable requests. If a model shows **Verified**, select **Connect** to [reuse the recent test](docs/install.md#reuse-a-model-test) without sending another prompt. You can choose any **Connected** model in Bot settings.
 
 ## Take a tour
 
-The [interactive tour](docs/tour.html#setup) starts with account setup and walks through connecting your first model, enabling replies and sharing a bot. Open it in a browser from your local copy. It works offline.
+The [interactive tour](docs/tour.html#setup) walks you through setup and sharing your first bot. To try it offline, open `docs/tour.html` in your browser from a local copy of the repo.
 
-Once you’ve [enabled replies](docs/install.md#5-enable-tasks), try a task you repeat every week. Ask **Personal** to draft a release note from your engineering notes. When you like the result, turn the instructions into a bot your coworkers can use.
+Once you’ve [enabled replies](docs/install.md#5-enable-tasks), ask **Personal** to draft a release note from your engineering notes. If you do this every week, save the instructions in a bot your teammates can use.
 
 <details>
-<summary><strong>1. Build a release editor</strong> · Start with a template and give it a brief</summary>
+<summary>1. Build a release editor</summary>
 
 Choose **New bot → Public Comms**, name your bot **Release editor** and try these instructions.
 
@@ -104,54 +110,54 @@ Choose **New bot → Public Comms**, name your bot **Release editor** and try th
 </details>
 
 <details>
-<summary><strong>2. Give the editor its own model</strong> · Keep the team default for everyone else</summary>
+<summary>2. Choose a model for the editor</summary>
 
-Open **Configure model and tools → AI model**. Keep **Use hub default** or choose a connected provider and model for Release editor. Other bots keep their settings.
+Open **Configure model and tools → AI model**. Leave **Use hub default** selected or pick a provider and model just for Release editor.
 
 ![The AI model tab for a new bot shows separate provider and model choices.](docs/media/models.png)
 
 </details>
 
 <details>
-<summary><strong>3. Decide what the editor can do</strong> · Choose tools and permissions</summary>
+<summary>3. Set tools and permissions</summary>
 
-Open **Tools &amp; access**. If the editor needs to read a changelog, enable **Work with files**. Leave browser access and shell commands off unless the task needs them. Use **Permissions** to control which actions need approval. Select **Create bot**.
+If the editor needs to read a changelog, enable **Work with files** under **Tools &amp; access**. Leave browser access and shell commands off unless the task needs them. In **Permissions**, choose which actions require your approval. Select **Create bot**.
 
 ![File access is enabled. Document tools, browsing, computer use and commands are unchecked.](docs/media/tools.png)
 
 </details>
 
 <details>
-<summary><strong>4. Bring in a teammate</strong> · Invite a coworker and share the bot</summary>
+<summary>4. Invite a teammate and share the bot</summary>
 
-Expand **Team settings → Teammates** in the sidebar. Select **Invite teammate**, label the link and choose **Create link**. Copy it immediately and send it privately. Anyone with the link can use it once within seven days. The recipient chooses a display name and saves their own sign-in key.
+Open **Team settings → Teammates** and select **Invite teammate**. Label the link and choose **Create link**. Copy it right away and send it privately. Anyone with the link can join. It expires after one use or seven days.
 
 ![Team invitations showing a pending invitation and the option to revoke it.](docs/media/invite.png)
 
-Inviting someone gives them a separate Hub. To share the editor, open **Bot settings → Access &amp; collaboration**. The bot owner can see shared conversations with that bot. Personal chats stay private.
+Your teammate chooses a display name, saves a personal sign-in key and gets a private Bot Hub. To share Release editor with them, open **Bot settings → Access &amp; collaboration**. As the bot owner, you can see shared conversations with that bot. Personal chats stay private.
 
 </details>
 
 <details>
-<summary><strong>5. Pick up the conversation on your phone</strong> · Use the same Hub in a mobile browser</summary>
+<summary>5. Continue the conversation on your phone</summary>
 
 <p align="center"><img src="docs/media/phone.png" width="310" alt="The same release-note conversation on a phone, with the shorter draft and a follow-up message field."></p>
 
 </details>
 
-Screenshots show the app with fictional accounts, a sample conversation and simulated provider responses. Available models vary by account.
+The screenshots use fictional accounts, a sample conversation and simulated provider responses. Available models vary by account.
 
 ## How it runs
 
-| Component | Responsibility |
+| Component | What it does |
 | --- | --- |
-| Web app | Serves the Hub, checks membership and coordinates tasks. |
-| Private team service | Initializes a fresh database and manages invitations. Only this service gets the database administrator URL. |
+| Web app | Serves the Bot Hub, checks team membership and coordinates tasks. |
+| Private team service | Sets up the database and manages invitations. Only this service gets the database administrator URL. |
 | Private OpenBao service | Encrypts bot secrets and stores team provider keys on its own persistent disk. |
 | Postgres | Stores accounts, conversations, files and task results. |
-| Workflow | Calls the model and coordinates the agent’s work in its sandbox. |
-| Sandbox | Gives each bot an isolated computer for tasks, commands and desktop tools. |
+| Workflow | Calls the model and coordinates the bot’s work in its sandbox. |
+| Sandbox | Gives each bot an isolated computer where it can work with files, run commands and use desktop apps. |
 
-The default setup uses personal keys. Teammates need neither a Render account nor a Google OAuth app. If your organization already uses an identity provider, choose [administrator-provisioned OIDC](MANUAL.md) before creating accounts.
+By default, teammates sign in with personal keys. They don’t need Render accounts, and you don’t need to set up a Google OAuth app. To use your organization’s identity provider, follow the [OIDC setup guide](MANUAL.md) before deploying.
 
 [Recover access](docs/install.md#lost-or-exposed-sign-in-keys) · [Upgrades](docs/install.md#upgrade-an-installation) · [Troubleshooting](docs/install.md#troubleshooting) · [Operations and backups](docs/install.md#operations) · [Development and testing](docs/install.md#development-and-release)
