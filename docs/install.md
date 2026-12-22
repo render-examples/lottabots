@@ -51,8 +51,6 @@ The web app and Workflow share **one Render API key**. Use a dedicated workspace
 
 Click [Deploy to Render](https://render.com/deploy-template/api/github/start?template_repo=lottabots) to start setup from the LottaBots GitHub template. If you already generated a repository with [Use this template](https://github.com/render-examples/lottabots/generate), select **New → Blueprint** in the Render Dashboard and connect that repository’s [render.yaml](../render.yaml).
 
-**Already running an earlier version?** [Upgrade your existing installation](#upgrade-an-installation) and keep its resource names.
-
 Use a workspace with access to Workflows and Sandboxes and no existing resources named `lottabots`, `lottabots-team`, `lottabots-vault`, `lottabots-db`, `lottabots-app` or `lottabots-tasks`. Use a new database. Leave private networking available between the Workflow and Postgres. [Network-isolated environments restrict Workflow connections](https://render.com/docs/workflows#faq).
 
 Before applying, check that the plan **creates** a project, a database, two private services, a Workflow and a web service. Keep the names in the Blueprint. Automatic resource renaming can break the Workflow's database and writer references. Stop if the plan would adopt or modify existing resources.
@@ -312,9 +310,7 @@ There is no self-service key reset. The database stores a digest, so an operator
 
 ### Upgrade an installation
 
-**Keep your existing resource names.** The `lottabots` defaults apply only to new installations. If you deployed with the `render-bots` prefix, look for `render-bots-team` wherever this guide says `lottabots-team`, and so on. Older installations that use owner task controls without guided setup still check for a Workflow named `render-bots-tasks`.
-
-You can skip the rename entirely. When merging other updates into your private `render.yaml`, preserve the project, service, Workflow, database and disk names and all matching `fromService` and `fromDatabase` references. Keep the Postgres database name and user, disk mount paths, and [vault disk and secrets](#private-vault) unchanged. If a sync plan proposes replacing existing resources, stop and check the names before approving it.
+When updating `render.yaml`, preserve resource names, matching `fromService` and `fromDatabase` references, disk mounts and [vault secrets](#private-vault). Stop if the sync plan proposes replacing resources you want to keep.
 
 **Already claimed the installation on an earlier version?** Keep the existing `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER` on both services. The guided wizard records these choices only for new owner accounts. Update the private service before deploying the web service.
 

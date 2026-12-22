@@ -5,34 +5,21 @@
   </picture>
 </h1>
 
-<table align="center">
-  <tr>
-    <td align="center" width="50%" valign="middle">
-      <a href="https://render.com/deploy-template/api/github/start?template_repo=lottabots"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render"></a><br>
-      <a href="#deploy-on-render">View setup steps</a>
-    </td>
-    <td align="center" width="50%" valign="middle">
-      <strong><a href="#deploy-with-an-ai-agent">Deploy with an AI agent</a></strong><br>
-      Copy the prompt for Codex, Claude Code or Cursor.
-    </td>
-  </tr>
-</table>
-
 <p align="center">
-  <a href="#take-a-tour">Take a tour</a> &nbsp; · &nbsp;
-  <a href="#choose-a-model-provider">Model providers</a> &nbsp; · &nbsp;
-  <a href="docs/install.md">Installation guide</a>
+  <a href="https://render.com/deploy-template/api/github/start?template_repo=lottabots"><img src="https://render.com/images/deploy-to-render-button.svg" alt="Deploy to Render" align="middle"></a>
+  &nbsp; &nbsp;
+  <a href="#ai-setup-prompt">AI setup prompt</a>
 </p>
 
 LottaBots gives each teammate a private Bot Hub. Create bots with their own instructions, tools and files, then share individual bots with coworkers. Each bot runs tasks in its own [Render Sandbox](https://render.com/docs/sandboxes).
 
 Connect **OpenAI, Anthropic, Gemini and OpenRouter** in the same workspace. Choose a default for the team and give individual bots a different model when they need one.
 
+[Setup steps](#deploy-on-render) · [Take a tour](#take-a-tour) · [Model providers](#choose-a-model-provider) · [Installation guide](docs/install.md)
+
 ![A conversation in Personal, with Team settings in the sidebar and the bot’s model and activity on the right.](docs/media/workspace.png)
 
 ## Deploy on Render
-
-Already running LottaBots? [Keep your existing resource names when upgrading](docs/install.md#upgrade-an-installation).
 
 The default Blueprint costs about [**$63 per month in fixed infrastructure**](docs/install.md#what-runs-in-your-account) in Oregon, plus usage and any workspace subscription. You’ll need GitHub, a Render workspace with Workflows and Sandboxes, and access to one model provider.
 
@@ -61,9 +48,9 @@ The default Blueprint costs about [**$63 per month in fixed infrastructure**](do
 
 [Full installation guide](docs/install.md) · [Use your own identity provider for sign-in](MANUAL.md) · [Stop charges](docs/install.md#remove-a-test-installation)
 
-### Deploy with an AI agent
+### AI setup prompt
 
-Copy this prompt into your coding agent to deploy LottaBots and get your first reply.
+Paste this prompt into Codex, Claude Code or Cursor for help deploying LottaBots on Render.
 
 ```text
 Deploy LottaBots to my Render workspace using this GitHub template
