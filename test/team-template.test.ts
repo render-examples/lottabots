@@ -69,15 +69,27 @@ test('template enforces separate setup, private team login and disabled executio
   const yaml = await readFile(new URL('../render.yaml', import.meta.url), 'utf8');
   const config = record(parse(yaml));
   assert.ok(Array.isArray(config.projects));
-  const envs = record(config.projects[0]).environments;
+  const project = record(config.projects[0]);
+  assert.equal(project.name, 'lottabots');
+  const envs = project.environments;
   assert.ok(Array.isArray(envs));
-  const services = record(envs[0]).services;
+  const { services, databases } = record(envs[0]);
+  assert.ok(Array.isArray(databases));
+  const database = record(databases[0]);
+  assert.equal(database.name, 'lottabots-db');
+  assert.equal(database.databaseName, 'render_bots');
+  assert.equal(database.user, 'render_bots');
   assert.ok(Array.isArray(services));
-  const web = services.map(record).find((x) => x.type === 'web');
-  assert.ok(web);
+  const byName = new Map(services.map(record).map((service) => [service.name, service]));
+  assert.equal(byName.get('lottabots-team')?.type, 'pserv');
+  const vault = byName.get('lottabots-vault');
+  assert.equal(vault?.type, 'pserv');
+  assert.equal(record(vault.disk).name, 'lottabots-vault-data');
+  const web = byName.get('lottabots-app');
+  assert.equal(web?.type, 'web');
   assert.equal(web.healthCheckPath, '/setup-health');
   assert.equal(web.numInstances, 1);
-  assert.ok(web.disk);
+  assert.equal(record(web.disk).mountPath, '/var/data/render-bots-deploy');
   assert.ok(Array.isArray(web.envVars));
   const vars = new Map(web.envVars.map(record).map((x) => [x.key, x.value]));
   for (const name of ['MULTI_USER', 'TEAM_KEYS', 'DURABLE_RESULT_STORAGE_ENABLED'])
@@ -133,8 +145,20 @@ test('template enforces separate setup, private team login and disabled executio
     assert.equal(service.autoDeployTrigger, 'off');
     assert.ok(Array.isArray(service.envVars));
     const entries = service.envVars.map(record);
-    for (const entry of entries)
+    for (const entry of entries) {
       if (entry.sync === false) prompts.push(`${service.name}.${entry.key}`);
+      if (entry.fromDatabase) assert.equal(record(entry.fromDatabase).name, database.name);
+      if (entry.fromService) {
+        const ref = record(entry.fromService);
+        const source = byName.get(ref.name);
+        assert.ok(source, `Missing service for ${service.name}.${entry.key}`);
+        assert.equal(source.type, ref.type);
+        if (ref.envVarKey) {
+          assert.ok(Array.isArray(source.envVars));
+          assert.ok(source.envVars.some((variable) => record(variable).key === ref.envVarKey));
+        }
+      }
+    }
     const keys = entries.filter((entry) => entry.key === 'RENDER_API_KEY');
     if (service.type === 'web')
       assert.deepEqual(keys, [
@@ -152,7 +176,7 @@ test('template enforces separate setup, private team login and disabled executio
         [
           {
             key: 'BOTS_DATABASE_NAME',
-            fromDatabase: { name: 'render-bots-db', property: 'database' },
+            fromDatabase: { name: 'lottabots-db', property: 'database' },
           },
         ],
       );
@@ -166,7 +190,7 @@ test('template enforces separate setup, private team login and disabled executio
   assert.ok(vars.has('TEAM_SERVICE'));
   assert.equal(vars.get('GUIDED_TEAM_SETUP'), 'true');
   assert.ok(!vars.has('MODEL_PROVIDER') && !vars.has('RENDER_WORKSPACE_ID'));
-  assert.deepEqual(prompts, ['render-bots-tasks.RENDER_API_KEY']);
+  assert.deepEqual(prompts, ['lottabots-tasks.RENDER_API_KEY']);
   const team = hostedConfig(env).app;
   assert.ok('teamKeys' in team && team.teamKeys);
   for (const patch of [

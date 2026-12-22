@@ -6,7 +6,7 @@ Use this path for administrator-provisioned accounts, including [OIDC sign-in](#
 
 Review the [workspace requirements and Render key permissions](docs/install.md#render-api-key-permissions). Edit your copy of [render.yaml](render.yaml) before deploying.
 
-1. Remove the entire `render-bots-team` service. Keep the private vault and its disk.
+1. Remove the entire `lottabots-team` service. Keep the private vault and its disk.
 2. On the web service, remove `TEAM_DATABASE_HOST`, `TEAM_SERVICE`, `TEAM_SECRET`, `RUNTIME_PASSWORD` and `GUIDED_TEAM_SETUP`. Set `BOTS_SETUP` to `'true'` and change `EXECUTION_ENABLED` from `'owner'` to `'false'`. Keep `MULTI_USER` set to `'true'`.
 3. On the Workflow, remove `RESULT_PRIVATE_HOST` and `WRITER_PASSWORD`.
 4. On both services, remove `BOTS_DATABASE_NAME`. Set the same `RENDER_WORKSPACE_ID` and `MODEL_PROVIDER` on both. Use a provider from the [Workflow configuration table](docs/install.md#workflow-configuration). For OIDC, configure the [sign-in variables](#optional-oidc-sign-in) before starting the full app.
